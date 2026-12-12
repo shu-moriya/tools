@@ -11,6 +11,7 @@ GitHub Pages で公開しています（URLを知っている人だけがアク�
 | `tools/` | 各ツールのHTML（1ツール1ファイル） |
 | `templates/tool-template.html` | 新しいツールを作るときのひな形（安全設定入り） |
 | `scripts/check_tools.py` | 公開前の安全チェック（GitHub上で自動実行） |
+| `scripts/test_url_checker.mjs` / `tests/url-checker-cases.json` | URL危険サインチェッカーの判定テスト（GitHub上で自動実行。例を足すときはJSONに1件追加） |
 
 ## 安全ルール
 

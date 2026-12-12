@@ -1,0 +1,530 @@
+{
+  "_説明": "URL危険サインチェッカーの自動テスト。level は high(70+) / warn(40+) / caution(15+) / low(15未満) / error。rules は必ず検出されるべきルール、notRules は検出されてはいけないルール。",
+  "single": [
+    {
+      "name": "Amazon公式",
+      "url": "https://www.amazon.co.jp/dp/B0CXYZ1234?ref=abc",
+      "level": "low",
+      "rules": [
+        "official",
+        "https"
+      ],
+      "notRules": [
+        "brand_in_domain",
+        "lookalike"
+      ]
+    },
+    {
+      "name": "楽天公式",
+      "url": "https://www.rakuten.co.jp/",
+      "level": "low",
+      "rules": [
+        "official"
+      ]
+    },
+    {
+      "name": "楽天カード公式ログイン",
+      "url": "https://www.rakuten-card.co.jp/e-navi/index.xhtml",
+      "level": "low",
+      "rules": [
+        "official"
+      ],
+      "notRules": [
+        "phish_words"
+      ]
+    },
+    {
+      "name": "Microsoftログイン公式",
+      "url": "https://login.microsoftonline.com/common/oauth2/authorize",
+      "level": "low",
+      "rules": [
+        "official"
+      ]
+    },
+    {
+      "name": "三菱UFJ公式",
+      "url": "https://www.bk.mufg.jp/",
+      "level": "low",
+      "rules": [
+        "official"
+      ]
+    },
+    {
+      "name": "日本郵便公式",
+      "url": "https://www.japanpost.jp/",
+      "level": "low"
+    },
+    {
+      "name": "国税庁",
+      "url": "https://www.nta.go.jp/taxes/",
+      "level": "low",
+      "rules": [
+        "official"
+      ]
+    },
+    {
+      "name": "GitHub",
+      "url": "https://github.com/shu-moriya/tools",
+      "level": "low"
+    },
+    {
+      "name": "onlineを含む普通の会社",
+      "url": "https://www.online-shop.co.jp/",
+      "level": "low",
+      "notRules": [
+        "brand_in_domain",
+        "brand_in_sub",
+        "lookalike"
+      ],
+      "rules": [
+        "jp_restricted"
+      ]
+    },
+    {
+      "name": "pineappleを含む普通のサイト",
+      "url": "https://pineapple-cafe.jp/menu",
+      "level": "low",
+      "notRules": [
+        "brand_in_domain"
+      ]
+    },
+    {
+      "name": "スキーム省略",
+      "url": "www.yahoo.co.jp",
+      "level": "low",
+      "notRules": [
+        "http"
+      ]
+    },
+    {
+      "name": "日本語ドメイン",
+      "url": "https://日本語.jp/",
+      "level": "low",
+      "rules": [
+        "idn_japanese"
+      ]
+    },
+    {
+      "name": "社内アドレス",
+      "url": "http://192.168.1.10/",
+      "rules": [
+        "local_host"
+      ],
+      "notRules": [
+        "ip_host"
+      ]
+    },
+    {
+      "name": "誤検出しない: digitals.example.jp",
+      "url": "https://digitals.example.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.officer-recruit.jp",
+      "url": "https://www.officer-recruit.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: window-shop.jp",
+      "url": "https://window-shop.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.kuronekoyamato.co.jp",
+      "url": "https://www.kuronekoyamato.co.jp/ytc/customer/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.yamato-hd.co.jp",
+      "url": "https://www.yamato-hd.co.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.city.yokohama.lg.jp",
+      "url": "https://www.city.yokohama.lg.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.youtube.com",
+      "url": "https://www.youtube.com/watch?v=abc123",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: x.com",
+      "url": "https://x.com/home",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: line.me",
+      "url": "https://line.me/R/ti/p/abc",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.smbc-card.com",
+      "url": "https://www.smbc-card.com/mem/index.jsp",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.mizuhobank.co.jp",
+      "url": "https://www.mizuhobank.co.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.apple.com",
+      "url": "https://www.apple.com/jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: zoom.us",
+      "url": "https://zoom.us/j/1234567890",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: teams.microsoft.com",
+      "url": "https://teams.microsoft.com/l/meetup-join/19%3ameeting",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.amazon.co.jp",
+      "url": "https://www.amazon.co.jp/gp/your-account/order-history",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: news.yahoo.co.jp",
+      "url": "https://news.yahoo.co.jp/articles/abc",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.docomo.ne.jp",
+      "url": "https://www.docomo.ne.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.mercari.com",
+      "url": "https://www.mercari.com/jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.sagawa-exp.co.jp",
+      "url": "https://www.sagawa-exp.co.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.aeon.com",
+      "url": "https://www.aeon.com/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.instagram.com",
+      "url": "https://www.instagram.com/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.mizuno.jp",
+      "url": "https://www.mizuno.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.resonac.com",
+      "url": "https://www.resonac.com/jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.yamano-music.co.jp",
+      "url": "https://www.yamano-music.co.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.lineo.co.jp",
+      "url": "https://www.lineo.co.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: jp.applied-example.com",
+      "url": "https://jp.applied-example.com/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.jalan.net",
+      "url": "https://www.jalan.net/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.e-gov.go.jp",
+      "url": "https://www.e-gov.go.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.jr-odekake.net",
+      "url": "https://www.jr-odekake.net/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.nikkei.com",
+      "url": "https://www.nikkei.com/article/DGXZQO",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.sharp.co.jp",
+      "url": "https://www.sharp.co.jp/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: www.yamaha.com",
+      "url": "https://www.yamaha.com/ja/",
+      "level": "low"
+    },
+    {
+      "name": "誤検出しない: kakaku.com",
+      "url": "https://kakaku.com/",
+      "level": "low"
+    },
+    {
+      "name": "サブドメイン偽装",
+      "url": "https://www.amazon.co.jp.account-update.secure-login.top/ap/signin",
+      "level": "high",
+      "rules": [
+        "brand_in_sub",
+        "risky_tld"
+      ]
+    },
+    {
+      "name": "@偽装＋IP",
+      "url": "http://www.rakuten.co.jp@198.51.100.23/login",
+      "level": "high",
+      "rules": [
+        "userinfo",
+        "ip_host",
+        "http"
+      ]
+    },
+    {
+      "name": "ホモグラフ（キリル文字のa）",
+      "url": "https://xn--pple-43d.com/",
+      "level": "high",
+      "rules": [
+        "homograph_brand"
+      ]
+    },
+    {
+      "name": "ホモグラフ（Unicode直接）",
+      "url": "https://аmazon.co.jp/",
+      "level": "high",
+      "rules": [
+        "homograph_brand"
+      ]
+    },
+    {
+      "name": "数字の1でl",
+      "url": "https://www.paypa1.com/signin",
+      "level": "warn",
+      "rules": [
+        "lookalike"
+      ]
+    },
+    {
+      "name": "rnでm",
+      "url": "https://rnicrosoft.com/",
+      "level": "warn",
+      "rules": [
+        "lookalike"
+      ]
+    },
+    {
+      "name": "1文字違い",
+      "url": "https://www.rakutem.co.jp/",
+      "rules": [
+        "lookalike"
+      ]
+    },
+    {
+      "name": "ブランド名入りドメイン",
+      "url": "https://rakuten-card-verify.xyz/login",
+      "level": "high",
+      "rules": [
+        "brand_in_domain",
+        "risky_tld",
+        "phish_words"
+      ]
+    },
+    {
+      "name": "ブランド名入り(ハイフン区切り)",
+      "url": "https://smbc-card-security.com/",
+      "level": "warn",
+      "rules": [
+        "brand_in_domain"
+      ]
+    },
+    {
+      "name": "短縮URL",
+      "url": "https://bit.ly/3abcDEF",
+      "level": "caution",
+      "rules": [
+        "shortener"
+      ]
+    },
+    {
+      "name": "javascriptスキーム",
+      "url": "javascript:alert(1)",
+      "level": "high",
+      "rules": [
+        "dangerous_scheme"
+      ]
+    },
+    {
+      "name": "10進数IP",
+      "url": "http://3232235777/",
+      "rules": [
+        "ip_obfuscated"
+      ]
+    },
+    {
+      "name": "二重拡張子",
+      "url": "https://files.example.net/invoice.pdf.exe",
+      "level": "warn",
+      "rules": [
+        "double_ext"
+      ]
+    },
+    {
+      "name": "Google転送",
+      "url": "https://www.google.com/url?q=https://mufg-security-check.xyz/login",
+      "level": "high",
+      "rules": [
+        "redirect_known"
+      ]
+    },
+    {
+      "name": "Outlook安全リンク(正規の中身)",
+      "url": "https://jpn01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.rakuten.co.jp%2F&data=05%7C01&sdata=abc&reserved=0",
+      "level": "low",
+      "rules": [
+        "safelinks"
+      ]
+    },
+    {
+      "name": "Outlook安全リンク(危険な中身)",
+      "url": "https://jpn01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.amazon.co.jp.verify.example.top%2F&data=05",
+      "level": "high",
+      "rules": [
+        "safelinks"
+      ]
+    },
+    {
+      "name": "無害化済みURL",
+      "url": "hxxps://amazon-security[.]com/",
+      "level": "warn",
+      "rules": [
+        "brand_in_domain"
+      ]
+    },
+    {
+      "name": "無料ホスティング",
+      "url": "https://mufg-login.pages.dev/",
+      "level": "high",
+      "rules": [
+        "free_hosting",
+        "brand_in_domain"
+      ]
+    },
+    {
+      "name": "ダイナミックDNS",
+      "url": "https://update-info.duckdns.org/",
+      "rules": [
+        "dyn_dns"
+      ]
+    },
+    {
+      "name": "Googleフォーム",
+      "url": "https://docs.google.com/forms/d/e/1FAIpQLSf/viewform",
+      "rules": [
+        "user_content",
+        "official"
+      ]
+    },
+    {
+      "name": "ポート指定",
+      "url": "http://example.com:8080/",
+      "rules": [
+        "port"
+      ]
+    },
+    {
+      "name": "見えない文字",
+      "url": "https://www.ama​zon.co.jp/",
+      "rules": [
+        "invisible_chars"
+      ]
+    },
+    {
+      "name": "ドメインらしきサブドメイン",
+      "url": "https://login.example.com.secure-check.net/",
+      "rules": [
+        "domain_in_sub"
+      ]
+    },
+    {
+      "name": "全角英字",
+      "url": "https://ｅｘａｍｐｌｅ.com/",
+      "rules": [
+        "fullwidth"
+      ]
+    },
+    {
+      "name": "読み取れない文字列",
+      "url": "これはURLではありません",
+      "level": "error"
+    }
+  ],
+  "anchors": [
+    {
+      "name": "表示と行き先が違う",
+      "text": "https://www.amazon.co.jp/",
+      "href": "https://amazon-verify.example.top/",
+      "level": "high",
+      "rules": [
+        "link_mismatch"
+      ]
+    },
+    {
+      "name": "表示と行き先が一致",
+      "text": "https://www.rakuten.co.jp/",
+      "href": "https://www.rakuten.co.jp/",
+      "level": "low",
+      "rules": [
+        "link_match"
+      ]
+    },
+    {
+      "name": "安全リンクで包まれていても一致",
+      "text": "www.rakuten.co.jp",
+      "href": "https://jpn01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.rakuten.co.jp%2F&data=05",
+      "rules": [
+        "link_match"
+      ],
+      "notRules": [
+        "link_mismatch"
+      ]
+    },
+    {
+      "name": "ブランド名のリンク文字",
+      "text": "三井住友カードにログイン",
+      "href": "https://vpass-jp.example.com/",
+      "rules": [
+        "link_brand_text"
+      ]
+    }
+  ],
+  "extract": [
+    {
+      "name": "メール本文から抽出",
+      "text": "ご確認ください https://example.com/a?b=1。\n詳細は（https://www.rakuten.co.jp/）をご覧ください。\n無害化: hxxps://evil[.]example[.]top/x\nwww.yahoo.co.jp もどうぞ。連絡先はメールで。",
+      "expect": [
+        "https://example.com/a?b=1",
+        "https://www.rakuten.co.jp/",
+        "hxxps://evil[.]example[.]top/x",
+        "www.yahoo.co.jp"
+      ]
+    }
+  ]
+}

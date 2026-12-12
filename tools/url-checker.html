@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>URL危険サインチェッカー</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7280; --line: #e3e6eb;
+    --accent: #2f6fdd; --accent-soft: #e8f0fd;
+    --high: #d0342c; --high-soft: #fdecea;
+    --warn: #e0700f; --warn-soft: #fff1e3;
+    --caution: #b8860b; --caution-soft: #fff8db;
+    --low: #2e8b57; --low-soft: #e7f5ec;
+    --info: #4b5563; --info-soft: #f1f3f5;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --card: #1d2128; --text: #e6e8eb; --muted: #9aa3ae; --line: #2e343d;
+      --accent: #6ea1ff; --accent-soft: #1f2d45;
+      --high: #ff6b61; --high-soft: #3a1f1d;
+      --warn: #ffa057; --warn-soft: #3a2a1a;
+      --caution: #e8c14a; --caution-soft: #343015;
+      --low: #5cc98b; --low-soft: #183025;
+      --info: #b4bcc6; --info-soft: #262b33;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; background: var(--bg); color: var(--text); max-width: 920px; margin: 0 auto; padding: 1.2rem 1rem 3rem; line-height: 1.65; }
+  a { color: var(--accent); }
+  a.back { font-size: .9rem; }
+  h1 { font-size: 1.6rem; margin: .6rem 0 .2rem; letter-spacing: .02em; }
+  .lead { color: var(--muted); margin: 0 0 .8rem; }
+  .badges { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+  .badge { font-size: .78rem; padding: .15rem .6rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid transparent; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+  textarea { width: 100%; min-height: 130px; resize: vertical; font: inherit; font-size: .95rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .6rem; }
+  button, select { font: inherit; font-size: .9rem; padding: .45rem .9rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:hover, select:hover { border-color: var(--accent); }
+  .hint { font-size: .82rem; color: var(--muted); }
+  .note-html { font-size: .85rem; background: var(--accent-soft); border-radius: 8px; padding: .4rem .7rem; margin-top: .6rem; }
+  .summary { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 .8rem; }
+  .summary .count { font-weight: 600; }
+  .chip { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; font-weight: 600; }
+  .lv-high .chip, .chip.lv-high { background: var(--high-soft); color: var(--high); }
+  .lv-warn .chip, .chip.lv-warn { background: var(--warn-soft); color: var(--warn); }
+  .lv-caution .chip, .chip.lv-caution { background: var(--caution-soft); color: var(--caution); }
+  .lv-low .chip, .chip.lv-low { background: var(--low-soft); color: var(--low); }
+  .lv-error .chip, .chip.lv-error { background: var(--info-soft); color: var(--info); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--info); border-radius: 14px; padding: 1rem 1.1rem; margin-bottom: 1rem; }
+  .card.lv-high { border-left-color: var(--high); }
+  .card.lv-warn { border-left-color: var(--warn); }
+  .card.lv-caution { border-left-color: var(--caution); }
+  .card.lv-low { border-left-color: var(--low); }
+  .card .nested { margin: .8rem 0 0; background: var(--bg); }
+  .card-head { display: flex; gap: 1rem; align-items: center; }
+  .ring { --p: 0; --c: var(--info); width: 76px; height: 76px; flex: none; border-radius: 50%; background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--line) 0); display: grid; place-items: center; }
+  .ring > div { width: 60px; height: 60px; border-radius: 50%; background: var(--card); display: grid; place-items: center; line-height: 1; text-align: center; }
+  .nested .ring > div { background: var(--bg); }
+  .ring b { font-size: 1.35rem; display: block; }
+  .ring small { font-size: .62rem; color: var(--muted); }
+  .lv-high > .card-head .ring { --c: var(--high); }
+  .lv-warn > .card-head .ring { --c: var(--warn); }
+  .lv-caution > .card-head .ring { --c: var(--caution); }
+  .lv-low > .card-head .ring { --c: var(--low); }
+  .head-text { min-width: 0; flex: 1; }
+  .verdict { font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .dest { margin-top: .15rem; font-size: .95rem; overflow-wrap: anywhere; }
+  .dest strong { font-family: var(--mono); font-size: 1.05rem; }
+  .dest .uni { color: var(--muted); font-size: .85rem; }
+  .urlbox { font-family: var(--mono); font-size: .85rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; margin: .7rem 0 .2rem; overflow-wrap: anywhere; word-break: break-all; }
+  .nested .urlbox { background: var(--card); }
+  .urlbox span { border-radius: 3px; }
+  .p-scheme { color: var(--muted); }
+  .p-user { background: var(--high-soft); color: var(--high); text-decoration: line-through; }
+  .p-sub { color: var(--muted); }
+  .p-reg { background: #ffe08a; color: #1d2330; font-weight: 700; padding: 0 .15rem; }
+  .p-port { color: var(--warn); font-weight: 600; }
+  .p-rest { color: var(--muted); }
+  .legend { font-size: .75rem; color: var(--muted); }
+  .linktext { font-size: .85rem; margin-top: .4rem; }
+  .linktext q { font-weight: 600; }
+  ul.findings { list-style: none; padding: 0; margin: .7rem 0 0; }
+  ul.findings li { display: grid; grid-template-columns: 1.5rem 1fr auto; gap: .2rem .4rem; padding: .45rem 0; border-top: 1px dashed var(--line); }
+  ul.findings li:first-child { border-top: 0; }
+  .ico { font-weight: 700; text-align: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; font-size: .78rem; line-height: 1.3rem; margin-top: .15rem; }
+  .f-bad .ico { background: var(--high-soft); color: var(--high); }
+  .f-warn .ico { background: var(--warn-soft); color: var(--warn); }
+  .f-info .ico { background: var(--info-soft); color: var(--info); }
+  .f-good .ico { background: var(--low-soft); color: var(--low); }
+  .f-title { font-weight: 600; }
+  .f-detail { grid-column: 2 / 4; font-size: .85rem; color: var(--muted); }
+  .pts { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+  .advice { margin: .8rem 0 0; padding: .6rem .8rem; border-radius: 8px; font-weight: 600; font-size: .92rem; }
+  .lv-high > .advice { background: var(--high-soft); color: var(--high); }
+  .lv-warn > .advice { background: var(--warn-soft); color: var(--warn); }
+  .lv-caution > .advice { background: var(--caution-soft); color: var(--caution); }
+  .lv-low > .advice { background: var(--low-soft); color: var(--low); }
+  .lv-error > .advice { background: var(--info-soft); color: var(--info); }
+  .actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
+  .actions button { font-size: .82rem; padding: .3rem .7rem; }
+  .ext { margin-top: .6rem; padding: .7rem .8rem; border: 1px solid var(--warn); border-radius: 10px; background: var(--warn-soft); font-size: .87rem; }
+  .ext p { margin: 0 0 .4rem; }
+  .ext label { display: inline-flex; gap: .35rem; align-items: center; margin-bottom: .4rem; cursor: pointer; }
+  .ext .links { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .ext .links a { display: inline-block; padding: .3rem .7rem; border-radius: 8px; background: var(--card); border: 1px solid var(--line); text-decoration: none; font-size: .84rem; }
+  .ext .links a small { color: var(--muted); }
+  .ext .sent { font-family: var(--mono); font-size: .8rem; overflow-wrap: anywhere; color: var(--muted); }
+  details.info { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .7rem 1rem; margin-bottom: .7rem; }
+  details.info summary { cursor: pointer; font-weight: 600; }
+  details.info table { width: 100%; border-collapse: collapse; font-size: .86rem; margin-top: .5rem; }
+  details.info th, details.info td { text-align: left; padding: .4rem .3rem; border-top: 1px solid var(--line); vertical-align: top; }
+  details.info td.n { white-space: nowrap; text-align: right; color: var(--muted); }
+  details.info ul { padding-left: 1.2rem; margin: .5rem 0; }
+  .empty { color: var(--muted); text-align: center; padding: 1.5rem 0; }
+  .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: .5rem 1rem; border-radius: 8px; font-size: .88rem; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: .95; }
+  footer { margin-top: 2rem; font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>URL危険サインチェッカー</h1>
+<p class="lead">URLやメール本文を貼り付けると、フィッシング詐欺などでよく使われる「危険サイン」を見つけて、理由と一緒に表示します。</p>
+<div class="badges">
+  <span class="badge">通信なし：入力はこの画面の中だけで処理</span>
+  <span class="badge">URLは開きません（リンクにもなりません）</span>
+  <span class="badge">メール本文の一括チェック対応</span>
+</div>
+
+<section class="panel">
+  <textarea id="input" placeholder="URLを1つ、またはメール本文をまるごと貼り付けてください。&#10;HTMLメールをコピーして貼ると「表示されている文字」と「実際のリンク先」のズレも確認できます。" spellcheck="false" autocomplete="off"></textarea>
+  <div class="row">
+    <button class="primary" id="run">チェックする</button>
+    <button id="clear">クリア</button>
+    <select id="samples" aria-label="例を試す">
+      <option value="">例を試す…</option>
+    </select>
+    <span class="hint">貼り付けると自動でチェックします</span>
+  </div>
+  <div class="note-html" id="htmlNote" hidden></div>
+</section>
+
+<section id="results" aria-live="polite"></section>
+
+<details class="info">
+  <summary>このツールでわかること・わからないこと</summary>
+  <ul>
+    <li><b>わかること：</b>URLの「書き方」に表れる危険サイン（偽装されたドメイン名、よく似た綴り、見た目そっくりの別の文字、IPアドレス直打ち、短縮URL、危ないファイルなど）。</li>
+    <li><b>わからないこと：</b>そのサイトが実際に危険か（ブラックリストに載っているか）、ドメインがいつ取得されたか、サイトの中身。これらは通信が必要なため、このツールでは調べません。必要なときだけ各結果の「外部サイトで確認」から自分で調べられます。</li>
+    <li><b>注意度スコアは「危険サインの多さ」です。</b>0点でも安全の保証にはなりません。乗っ取られた正規サイトや、公式サービス上に作られた偽ページは見分けられないことがあります。</li>
+  </ul>
+</details>
+<details class="info">
+  <summary>怪しいと思ったら</summary>
+  <ul>
+    <li>メールやSMSのリンクは開かず、<b>公式アプリやブックマーク、検索して自分で開いた公式サイト</b>から確認しましょう。</li>
+    <li>送信元に確認するときは、メールに書かれた連絡先ではなく、<b>名刺や公式サイトに載っている電話番号</b>を使いましょう。</li>
+    <li>パスワードやカード番号を入力してしまった場合は、すぐにパスワード変更・カード会社への連絡を。職場のメールなら情報システム担当へ相談してください（「無害化してコピー」で安全な形のURLを共有できます）。</li>
+    <li>フィッシングの最新事例：<a href="https://www.antiphishing.jp/" target="_blank" rel="noopener noreferrer">フィッシング対策協議会</a></li>
+  </ul>
+</details>
+<details class="info" id="rulesBox">
+  <summary>判定ルールの一覧（注意度スコアの内訳）</summary>
+  <p class="hint">各ルールの点数を足し合わせ、100点で頭打ちにしています。70点以上「危険の可能性大」／40点以上「警戒」／15点以上「注意」／それ未満「目立つサインなし」。</p>
+  <table id="rulesTable"><thead><tr><th>チェック内容</th><th>説明</th><th>点数</th></tr></thead><tbody></tbody></table>
+</details>
+<footer>このページは外部通信を禁止する設定（CSP）付きで公開しています。判定はページ内に書かれたルールだけで行います。</footer>
+<div class="toast" id="toast"></div>
+
+<script id="engine">
+// ============================================================
+//  判定エンジン（画面とは独立。scripts/test_url_checker.mjs から自動テストされます）
+// ============================================================
+(function (root) {
+  "use strict";
+
+  // ---- ルール定義（点数と説明。画面の「判定ルールの一覧」にもそのまま表示） ----
+  const RULES = {
+    dangerous_scheme: { pts: 70, kind: "bad",  title: "危険な種類のリンク", desc: "javascript: や data: などは、開いた瞬間にプログラムを動かしたり偽画面を表示したりできます。" },
+    invisible_chars:  { pts: 50, kind: "bad",  title: "見えない文字が混ざっている", desc: "ゼロ幅文字や文字の向きを変える制御文字は、URLの見た目をごまかすために使われます。" },
+    userinfo:         { pts: 45, kind: "bad",  title: "「@」で行き先をごまかす書き方", desc: "URLの「@」より前は飾り（ユーザー名扱い）で、実際の行き先は「@」の後ろです。" },
+    homograph_brand:  { pts: 70, kind: "bad",  title: "見た目そっくりの別の文字で有名サイトを偽装", desc: "キリル文字の「а」など、英字そっくりの別の文字を使って有名サイトに見せかけています。" },
+    homograph_mixed:  { pts: 50, kind: "bad",  title: "英字とそっくりな外国文字が混ざっている", desc: "英字とキリル文字・ギリシャ文字などが1つのドメイン名に混在しています。偽装の典型です。" },
+    lookalike:        { pts: 55, kind: "bad",  title: "有名サイトによく似た綴り", desc: "1文字違い・数字の0と英字のo・rnとmなど、有名サイトと見間違えやすい綴りです。" },
+    brand_in_domain:  { pts: 50, kind: "bad",  title: "有名サービス名を含むが公式ドメインではない", desc: "サービス名を含む別のドメインは、誰でも取得できます。" },
+    brand_in_sub:     { pts: 45, kind: "bad",  title: "有名サービス名がサブドメインに使われている", desc: "「amazon.co.jp.〇〇.com」のように、左側に有名サイト名を置いて本物に見せかける手口です。本当の行き先は右側です。" },
+    domain_in_sub:    { pts: 25, kind: "bad",  title: "サブドメインに別のドメイン名のような文字列", desc: "「〇〇.com.△△.xyz」のように、ドメイン名らしき文字列を左側に並べて行き先をごまかす手口です。" },
+    link_mismatch:    { pts: 50, kind: "bad",  title: "表示されている文字と実際のリンク先が違う", desc: "メールに見えている文字と、クリックしたときの本当の行き先が別のドメインです。フィッシングの典型です。" },
+    link_brand_text:  { pts: 20, kind: "warn", title: "リンク文字に有名サービス名があるが行き先は公式ではない", desc: "リンクの文字ではサービス名を名乗っていますが、行き先は公式ドメインではありません。" },
+    ip_host:          { pts: 30, kind: "bad",  title: "ドメイン名ではなくIPアドレス", desc: "正規のサービスがIPアドレスで案内することはほとんどありません。" },
+    ip_obfuscated:    { pts: 30, kind: "bad",  title: "IPアドレスを読めない形に変換", desc: "10進数・16進数などでIPアドレスを隠す書き方です。" },
+    double_ext:       { pts: 45, kind: "bad",  title: "二重拡張子のファイル", desc: "「請求書.pdf.exe」のように、文書に見せかけたプログラムです。" },
+    dangerous_ext:    { pts: 30, kind: "bad",  title: "プログラムなど危険な種類のファイル", desc: ".exe / .js / .vbs / .apk / .lnk などは開くとプログラムが動きます。" },
+    archive_ext:      { pts: 10, kind: "warn", title: "圧縮ファイル", desc: "圧縮ファイルの中にウイルスを入れて送る手口があります。" },
+    shortener:        { pts: 15, kind: "warn", title: "短縮URL", desc: "最終的な行き先が見えません。中身を確認してから開きましょう。" },
+    shortener_official:{ pts: 5, kind: "info", title: "公式の短縮URL", desc: "サービス公式の短縮URLですが、最終的な行き先は見えません。" },
+    free_hosting:     { pts: 15, kind: "warn", title: "誰でも無料で作れるサイト", desc: "無料ホスティングやトンネルサービスのドメインです。正規の利用もありますが、偽サイトにもよく使われます。" },
+    user_content:     { pts: 10, kind: "warn", title: "公式サービス上の、誰でも作れるページ", desc: "共有ファイルやフォームなど、ドメインは公式でも中身は誰でも作れます。パスワード入力を求められたら要注意です。" },
+    rental_server:    { pts: 10, kind: "info", title: "レンタルサーバーの初期ドメイン", desc: "個人・小規模サイトに多いドメインです。企業の正式な案内で使われることは多くありません。" },
+    dyn_dns:          { pts: 20, kind: "warn", title: "ダイナミックDNSのドメイン", desc: "無料で次々に作れるため、攻撃用サーバーによく使われます。" },
+    redirect:         { pts: 15, kind: "warn", title: "別のサイトへ転送するURL", desc: "URLの中に別のURLが埋め込まれています。転送先を下に分けて判定しました。" },
+    redirect_known:   { pts: 10, kind: "warn", title: "大手サイトの転送機能を経由", desc: "大手サイトの転送機能を経由して、別のサイトへ移動します。転送先を下に分けて判定しました。" },
+    safelinks:        { pts: 0,  kind: "info", title: "メールの安全リンクで包まれたURL", desc: "Outlook等のセキュリティ機能が元のURLを包んだものです。中身のURLを取り出して判定しました。" },
+    http:             { pts: 15, kind: "warn", title: "暗号化されていない通信（http）", desc: "入力内容が盗み見られるおそれがあります。ログインや支払いには使わないでください。" },
+    port:             { pts: 15, kind: "warn", title: "通常使わないポート番号", desc: "「:8080」などの指定は、一般向けの正規サイトではあまり使われません。" },
+    risky_tld:        { pts: 10, kind: "warn", title: "悪用報告の多いトップレベルドメイン", desc: "安価に大量取得できるため悪用が多い末尾（.top / .xyz など）です。それだけで危険とは言えません。" },
+    phish_words:      { pts: 10, kind: "warn", title: "ログイン・本人確認などを連想させる単語", desc: "公式ではないドメインに login / verify / account などが含まれています。" },
+    encoded:          { pts: 15, kind: "warn", title: "普通の文字をわざわざ記号に変換", desc: "英数字を「%61」のような形に変換して中身を読みにくくしています。" },
+    many_sub:         { pts: 10, kind: "warn", title: "サブドメインの階層が深い", desc: "左側に長くつなげて、本当の行き先を見えにくくしている可能性があります。" },
+    many_hyphens:     { pts: 10, kind: "warn", title: "ドメイン名にハイフンが多い", desc: "「secure-login-account-〇〇」のような寄せ集めの名前は使い捨てドメインによくあります。" },
+    fullwidth:        { pts: 10, kind: "warn", title: "全角の英数字が含まれていた", desc: "ブラウザが半角に自動変換します。見た目をごまかす目的で使われることがあります。" },
+    long_url:         { pts: 5,  kind: "info", title: "とても長いURL", desc: "長いURLは本当の行き先を見落としやすくなります。" },
+    idn:              { pts: 10, kind: "info", title: "国際化ドメイン（英字以外の文字）", desc: "英字以外の文字を使ったドメインです。見た目の似た文字が使われていないか注意してください。" },
+    idn_japanese:     { pts: 0,  kind: "info", title: "日本語ドメイン", desc: "日本語を含むドメインです。" },
+    local_host:       { pts: 0,  kind: "info", title: "社内・ローカルのアドレス", desc: "社内ネットワークや自分のパソコンを指すアドレスです。" },
+    official:         { pts: 0,  kind: "good", title: "公式ドメインと一致", desc: "ツールに登録してある公式ドメインと一致しました。" },
+    jp_restricted:    { pts: 0,  kind: "good", title: "登録審査のある日本のドメイン", desc: "co.jp / go.jp / lg.jp / ac.jp などは日本の組織しか取得できず、使い捨てされにくいドメインです（乗っ取りは起こり得ます）。" },
+    https:            { pts: 0,  kind: "good", title: "暗号化通信（https）", desc: "通信は暗号化されます。ただし偽サイトでも https は使えるため、安全の証明にはなりません。" },
+    link_match:       { pts: 0,  kind: "good", title: "表示文字とリンク先が一致", desc: "メールに見えている文字と実際の行き先のドメインが一致しています。" },
+  };
+
+  const LEVELS = [
+    { min: 70, id: "high",    label: "危険の可能性大", advice: "開かないでください。心当たりがあっても、メールやSMSのリンクではなく公式アプリやブックマークから確認しましょう。" },
+    { min: 40, id: "warn",    label: "警戒",           advice: "開く前に慎重に確認を。送信元に別の手段（電話・公式サイト）で確かめるのが確実です。" },
+    { min: 15, id: "caution", label: "注意",           advice: "いくつか注意サインがあります。差出人と内容に心当たりがあるか確認してから開きましょう。" },
+    { min: 0,  id: "low",     label: "目立つサインなし", advice: "目立つ危険サインは見つかりませんでした。ただし安全の保証ではありません（乗っ取られた正規サイトや新しい手口は見分けられません）。" },
+  ];
+
+  // ---- ドメイン関連のデータ ----
+  // 2階層以上の「公開サフィックス」（この1つ左までが登録ドメイン）
+  const MULTI_SUFFIX = new Set(("co.jp ne.jp or.jp ac.jp go.jp lg.jp ed.jp gr.jp ad.jp " +
+    "co.uk org.uk ac.uk gov.uk me.uk ltd.uk plc.uk net.uk com.au net.au org.au edu.au gov.au co.nz org.nz " +
+    "com.cn net.cn org.cn gov.cn com.tw org.tw net.tw com.hk org.hk co.kr or.kr ne.kr com.sg com.my co.th in.th " +
+    "com.ph com.vn co.id co.in com.br com.mx com.ar co.za com.tr com.ua co.il com.sa").split(" "));
+  // 誰でも無料でサイトを作れるサービス（サブドメインが利用者ごとのサイト）
+  const HOSTING = new Set(("github.io gitlab.io pages.dev workers.dev netlify.app vercel.app web.app firebaseapp.com " +
+    "herokuapp.com glitch.me blogspot.com azurewebsites.net azureedge.net web.core.windows.net blob.core.windows.net " +
+    "cloudfront.net appspot.com wixsite.com weebly.com square.site webflow.io ngrok.io ngrok-free.app ngrok.app " +
+    "r2.dev onrender.com replit.app repl.co fly.dev surge.sh translate.goog myshopify.com jimdofree.com jimdosite.com " +
+    "wordpress.com notion.site dweb.link trycloudflare.com loca.lt serveo.net").split(" "));
+  const RENTAL = new Set("sakura.ne.jp lolipop.jp xsrv.jp fc2.com web.fc2.com heteml.net coreserver.jp conohawing.com wpx.jp".split(" "));
+  const DYN_DNS = new Set("duckdns.org ddns.net no-ip.org no-ip.com hopto.org zapto.org sytes.net dynu.net freeddns.org myftp.org servebeer.com ddns.me".split(" "));
+  // 公式ドメイン上の「誰でも作れるページ」（ホスト名 → 説明）
+  const USER_CONTENT = {
+    "docs.google.com": "Googleドキュメント／フォーム", "forms.gle": "Googleフォーム", "sites.google.com": "Googleサイト",
+    "drive.google.com": "Googleドライブの共有", "storage.googleapis.com": "Googleクラウドストレージ",
+    "firebasestorage.googleapis.com": "Firebaseストレージ", "forms.office.com": "Microsoft Forms", "forms.microsoft.com": "Microsoft Forms",
+    "sway.office.com": "Microsoft Sway", "1drv.ms": "OneDriveの共有", "onedrive.live.com": "OneDriveの共有",
+    "s3.amazonaws.com": "Amazon S3ストレージ", "ipfs.io": "IPFS", "raw.githubusercontent.com": "GitHubのファイル",
+    "pastebin.com": "Pastebin", "telegra.ph": "Telegraph", "linktr.ee": "Linktree", "lit.link": "lit.link",
+    "www.dropbox.com": "Dropboxの共有", "dl.dropboxusercontent.com": "Dropboxの共有", "canva.site": "Canvaサイト",
+  };
+  const USER_CONTENT_SUFFIX = { "sharepoint.com": "SharePoint／OneDriveの共有", "s3.amazonaws.com": "Amazon S3ストレージ" };
+  const SHORTENERS = new Set(("bit.ly t.co tinyurl.com ow.ly is.gd v.gd buff.ly rebrand.ly cutt.ly shorturl.at t.ly x.gd " +
+    "tiny.cc rb.gy bl.ink s.id shorte.st adf.ly qr.net soo.gd clck.ru u.to t.ly 0rz.tw reurl.cc urx.blue urx.red urx3.nu").split(" "));
+  const OFFICIAL_SHORTENERS = new Set("amzn.to amzn.asia a.co lin.ee aka.ms youtu.be goo.gl g.co forms.gle 1drv.ms r10.to fb.me db.tt apple.co".split(" "));
+  const RISKY_TLD = new Set(("top xyz icu buzz cyou rest sbs cfd bond click link live shop online site store club vip work " +
+    "monster quest lol mom tk ml ga cf gq zip mov country kim gdn men loan win bid racing review stream download date " +
+    "faith party science trade accountant cricket webcam support").split(" "));
+  const JP_RESTRICTED = new Set("co.jp go.jp lg.jp ac.jp ed.jp or.jp".split(" "));
+  const PHISH_WORDS = ["login", "log-in", "signin", "sign-in", "logon", "verify", "verification", "account", "update",
+    "secure", "security", "confirm", "unlock", "suspend", "wallet", "billing", "payment", "password", "authenticate",
+    "recover", "reactivate", "kakunin", "honnin", "ninsho", "teishi"];
+
+  // 有名サービス：kw = 名前に含まれていたら疑う語（"=" 付きは単語として完全一致した場合のみ）
+  const BRANDS = [
+    { name: "Amazon", jp: ["アマゾン", "amazon"], kw: ["amazon"], domains: ["amazon.co.jp", "amazon.com", "amazon.jp", "amazonaws.com", "amzn.to", "amzn.asia", "a.co", "media-amazon.com", "amazon.de", "amazon.co.uk", "amazon.dev", "a2z.com"] },
+    { name: "楽天", jp: ["楽天", "rakuten"], kw: ["rakuten"], domains: ["rakuten.co.jp", "rakuten.com", "rakuten.ne.jp", "rakuten.jp", "rakuten-card.co.jp", "rakuten-bank.co.jp", "rakuten-sec.co.jp", "r10.to"] },
+    { name: "三菱UFJ銀行", jp: ["三菱UFJ", "三菱ＵＦＪ", "MUFG"], kw: ["mufg", "=bk-mufg"], domains: ["mufg.jp", "bk.mufg.jp"] },
+    { name: "三井住友銀行・カード", jp: ["三井住友", "SMBC", "Vpass"], kw: ["=smbc", "vpass", "smbc-card"], domains: ["smbc.co.jp", "smbc-card.com", "vpass.ne.jp", "smbcnikko.co.jp"] },
+    { name: "みずほ銀行", jp: ["みずほ"], kw: ["mizuho"], domains: ["mizuhobank.co.jp", "mizuho-fg.co.jp", "mizuho-sc.com"] },
+    { name: "りそな銀行", jp: ["りそな"], kw: ["=resona", "resonabank"], domains: ["resonabank.co.jp", "resona-gr.co.jp"] },
+    { name: "日本郵便・ゆうちょ", jp: ["日本郵便", "ゆうちょ", "郵便局"], kw: ["japanpost", "jpbank", "yucho", "=jp-post"], domains: ["japanpost.jp", "jp-bank.japanpost.jp"] },
+    { name: "ヤマト運輸", jp: ["ヤマト", "クロネコ"], kw: ["kuronekoyamato", "kuroneko", "=yamato"], domains: ["kuronekoyamato.co.jp", "yamato-hd.co.jp"] },
+    { name: "佐川急便", jp: ["佐川"], kw: ["sagawa"], domains: ["sagawa-exp.co.jp"] },
+    { name: "イオン", jp: ["イオン"], kw: ["=aeon", "aeoncard", "aeonbank"], domains: ["aeon.co.jp", "aeon.com", "aeonbank.co.jp"] },
+    { name: "JCB", jp: ["JCB"], kw: ["=jcb", "myjcb"], domains: ["jcb.co.jp", "jcb.jp", "jcb-global.com"] },
+    { name: "セゾンカード", jp: ["セゾン"], kw: ["saisoncard", "=saison"], domains: ["saisoncard.co.jp"] },
+    { name: "エポスカード", jp: ["エポス"], kw: ["eposcard", "=epos"], domains: ["eposcard.co.jp"] },
+    { name: "PayPay", jp: ["PayPay", "ペイペイ"], kw: ["paypay"], domains: ["paypay.ne.jp", "paypay-bank.co.jp", "paypay-card.co.jp"] },
+    { name: "NTTドコモ", jp: ["ドコモ", "docomo"], kw: ["docomo"], domains: ["docomo.ne.jp", "nttdocomo.co.jp"] },
+    { name: "au（KDDI）", jp: ["KDDI"], kw: ["=kddi", "=auone"], domains: ["kddi.com", "au.com", "auone.jp"] },
+    { name: "ソフトバンク", jp: ["ソフトバンク", "SoftBank"], kw: ["softbank"], domains: ["softbank.jp", "softbank.co.jp"] },
+    { name: "Yahoo!", jp: ["ヤフー", "Yahoo"], kw: ["yahoo"], domains: ["yahoo.co.jp", "yahoo.com", "yimg.jp"] },
+    { name: "LINE", jp: ["LINE"], kw: ["=line"], domains: ["line.me", "lin.ee", "naver.jp", "linecorp.com", "lycorp.co.jp", "line-apps.com", "line-scdn.net"] },
+    { name: "Google", jp: ["Google", "グーグル", "Gmail"], kw: ["google", "gmail", "youtube"], domains: ["google.com", "google.co.jp", "gmail.com", "youtube.com", "youtu.be", "goo.gl", "g.co", "forms.gle", "googleapis.com", "gstatic.com", "googleusercontent.com", "withgoogle.com", "google.dev", "googlesource.com", "blogger.com"] },
+    { name: "Microsoft", jp: ["Microsoft", "マイクロソフト", "Outlook", "Office 365", "OneDrive"], kw: ["microsoft", "office365", "outlook", "onedrive", "sharepoint", "hotmail", "microsoft365"], domains: ["microsoft.com", "microsoftonline.com", "live.com", "outlook.com", "office.com", "office.net", "office365.com", "microsoft365.com", "onedrive.com", "sharepoint.com", "onmicrosoft.com", "hotmail.com", "msn.com", "bing.com", "azure.com", "windows.net", "windows.com", "aka.ms", "msauth.net", "live.net", "1drv.ms", "msftauth.net"] },
+    { name: "Apple", jp: ["Apple", "アップル", "iCloud"], kw: ["=apple", "appleid", "icloud"], domains: ["apple.com", "icloud.com", "apple.co", "me.com", "mzstatic.com"] },
+    { name: "PayPal", jp: ["PayPal", "ペイパル"], kw: ["paypal"], domains: ["paypal.com", "paypal.me", "paypalobjects.com"] },
+    { name: "Netflix", jp: ["Netflix", "ネットフリックス"], kw: ["netflix"], domains: ["netflix.com", "netflix.net"] },
+    { name: "メルカリ", jp: ["メルカリ"], kw: ["mercari", "merpay"], domains: ["mercari.com", "mercari.jp", "merpay.com"] },
+    { name: "Meta（Facebook・Instagram）", jp: ["Facebook", "Instagram", "フェイスブック", "インスタグラム"], kw: ["facebook", "instagram"], domains: ["facebook.com", "fb.com", "fb.me", "instagram.com", "meta.com", "messenger.com", "fbcdn.net", "whatsapp.com"] },
+    { name: "X（Twitter）", jp: ["Twitter", "ツイッター"], kw: ["twitter"], domains: ["twitter.com", "x.com", "t.co", "twimg.com"] },
+    { name: "Dropbox", jp: ["Dropbox"], kw: ["dropbox"], domains: ["dropbox.com", "db.tt", "dropboxusercontent.com"] },
+    { name: "DocuSign", jp: ["DocuSign", "ドキュサイン"], kw: ["docusign"], domains: ["docusign.com", "docusign.net"] },
+    { name: "Adobe", jp: ["Adobe", "アドビ"], kw: ["=adobe", "adobesign", "adobelogin"], domains: ["adobe.com", "adobesign.com", "acrobat.com", "adobelogin.com", "adobe.io"] },
+    { name: "国税庁（e-Tax）", jp: ["国税庁", "e-Tax", "税務署"], kw: ["e-tax", "=etax", "=nta"], domains: ["nta.go.jp"] },
+    { name: "ETC利用照会サービス", jp: ["ETC"], kw: ["etc-meisai", "etcmeisai"], domains: ["etc-meisai.jp"] },
+    { name: "マイナポータル", jp: ["マイナポータル", "マイナンバー", "マイナポイント"], kw: ["mynaportal", "mynumber", "=myna", "mynapoint"], domains: ["myna.go.jp", "digital.go.jp", "kojinbango-card.go.jp"] },
+  ];
+
+  // 英字そっくりの外国文字 → 英字
+  const CONFUSABLE = {
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "һ": "h",
+    "ӏ": "l", "ԛ": "q", "ԝ": "w", "ɡ": "g", "к": "k", "м": "m", "н": "h", "т": "t", "в": "b", "ь": "b", "п": "n", "г": "r",
+    "ο": "o", "α": "a", "ν": "v", "ρ": "p", "τ": "t", "ι": "i", "κ": "k", "ε": "e", "υ": "u", "χ": "x", "ω": "w",
+    "ı": "i", "ℓ": "l", "ǀ": "l", "օ": "o", "ս": "u", "ց": "g", "հ": "h", "ո": "n", "ա": "w",
+  };
+  const DIGIT_LOOK = [[/rn/g, "m"], [/vv/g, "w"], [/0/g, "o"], [/1/g, "l"], [/3/g, "e"], [/4/g, "a"], [/5/g, "s"], [/7/g, "t"], [/8/g, "b"], [/9/g, "g"]];
+  const INVISIBLE_RE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿­᠎]/;
+  const INVISIBLE_RE_G = /[​-‏‪-‮⁠-⁤⁦-⁩﻿­᠎]/g;
+  const FULLWIDTH_RE = /[！-～。]/;
+  const DANGEROUS_EXT = new Set("exe scr msi bat cmd com pif js jse vbs vbe wsf wsh ps1 hta jar apk lnk iso img vhd vhdx dll cpl reg msc docm xlsm pptm one".split(" "));
+  const ARCHIVE_EXT = new Set("zip rar 7z cab gz tgz lzh xz".split(" "));
+  const DOC_EXT = new Set("pdf doc docx xls xlsx ppt pptx txt jpg jpeg png gif csv html htm".split(" "));
+
+  // ---- Punycode（xn-- を日本語などに戻して表示するため） ----
+  function punyDecode(input) {
+    const base = 36, tMin = 1, tMax = 26, skew = 38, damp = 700;
+    const adapt = (delta, num, first) => {
+      delta = first ? Math.floor(delta / damp) : delta >> 1;
+      delta += Math.floor(delta / num);
+      let k = 0;
+      while (delta > ((base - tMin) * tMax) >> 1) { delta = Math.floor(delta / (base - tMin)); k += base; }
+      return k + Math.floor((base - tMin + 1) * delta / (delta + skew));
+    };
+    const out = [];
+    let b = input.lastIndexOf("-"); if (b < 0) b = 0;
+    for (let j = 0; j < b; j++) out.push(input.charCodeAt(j));
+    let n = 128, bias = 72, i = 0;
+    for (let idx = b > 0 ? b + 1 : 0; idx < input.length;) {
+      const oldi = i; let w = 1;
+      for (let k = base; ; k += base) {
+        if (idx >= input.length) throw new Error("bad punycode");
+        const c = input.charCodeAt(idx++);
+        const digit = c - 48 < 10 ? c - 22 : c - 65 < 26 ? c - 65 : c - 97 < 26 ? c - 97 : base;
+        if (digit >= base) throw new Error("bad punycode");
+        i += digit * w;
+        const t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias;
+        if (digit < t) break;
+        w *= base - t;
+      }
+      const len = out.length + 1;
+      bias = adapt(i - oldi, len, oldi === 0);
+      n += Math.floor(i / len); i %= len;
+      out.splice(i++, 0, n);
+    }
+    return String.fromCodePoint(...out);
+  }
+  function toUnicodeHost(host) {
+    return host.split(".").map(l => {
+      if (!l.startsWith("xn--")) return l;
+      try { return punyDecode(l.slice(4)); } catch (e) { return l; }
+    }).join(".");
+  }
+
+  // ---- 小さな道具 ----
+  function isIPv4(h) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(h); }
+  function isPrivateIP(h) { return /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(h); }
+  function splitHost(host) {
+    // → { suffix, registrable, sub, hosting }
+    if (isIPv4(host) || host.startsWith("[")) return { suffix: "", registrable: host, sub: "", ip: true };
+    const labels = host.split(".");
+    if (labels.length < 2) return { suffix: "", registrable: host, sub: "" };
+    let suffixLen = 1, special = null;
+    for (let n = labels.length - 1; n >= 2; n--) {
+      const cand = labels.slice(-n).join(".");
+      if (HOSTING.has(cand)) { special = "hosting"; suffixLen = n; break; }
+      if (DYN_DNS.has(cand)) { special = "dyn"; suffixLen = n; break; }
+      if (RENTAL.has(cand) && labels.length > n) { special = "rental"; suffixLen = n; break; }
+      if (MULTI_SUFFIX.has(cand)) { suffixLen = n; break; }
+    }
+    if (labels.length <= suffixLen) return { suffix: host, registrable: host, sub: "", special: null };
+    const registrable = labels.slice(-(suffixLen + 1)).join(".");
+    return { suffix: labels.slice(-suffixLen).join("."), registrable, sub: labels.slice(0, -(suffixLen + 1)).join("."), special };
+  }
+  function editDistance(a, b) {
+    // Damerau-Levenshtein（隣り合う文字の入れ替えも1回と数える）
+    const d = [];
+    for (let i = 0; i <= a.length; i++) { d[i] = [i]; }
+    for (let j = 0; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  }
+  function deDigit(s) { for (const [re, r] of DIGIT_LOOK) s = s.replace(re, r); return s; }
+  function skeleton(s) {
+    s = s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+    return [...s].map(ch => CONFUSABLE[ch] || ch).join("");
+  }
+  function scriptsOf(label) {
+    const s = new Set();
+    for (const ch of label) {
+      if (/[a-z]/i.test(ch)) s.add("latin");
+      else if (/\p{Script=Cyrillic}/u.test(ch)) s.add("cyrillic");
+      else if (/\p{Script=Greek}/u.test(ch)) s.add("greek");
+      else if (/\p{Script=Armenian}/u.test(ch)) s.add("armenian");
+      else if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]/u.test(ch)) s.add("japanese");
+      else if (/[\p{L}]/u.test(ch) && ch.charCodeAt(0) > 127) s.add("other");
+    }
+    return s;
+  }
+  function officialBrand(registrable) {
+    for (const b of BRANDS) if (b.domains.includes(registrable)) return b;
+    return null;
+  }
+  function tokens(s) { return s.split(/[.\-_]/).filter(Boolean); }
+  function kwHit(kw, text, toks) {
+    if (kw.startsWith("=")) return toks.includes(kw.slice(1));
+    return text.includes(kw);
+  }
+  function brandsInText(text) {
+    const toks = tokens(text);
+    return BRANDS.filter(b => b.kw.some(k => kwHit(k, text, toks)));
+  }
+  // 公式ドメインの中でも一般的な英単語のもの（綴りの近さ判定には使わない）
+  const GENERIC_SLD = new Set("office windows digital forms blogger messenger acrobat azure meta live".split(" "));
+  const TYPO_TARGETS = (() => {
+    const m = new Map();
+    for (const b of BRANDS) {
+      for (const k of b.kw) { const w = k.replace(/^=/, ""); if (!w.includes("-")) m.set(w, b); }
+      for (const d of b.domains) { const w = d.split(".")[0]; if (w.length >= 5 && !w.includes("-") && !GENERIC_SLD.has(w)) m.set(w, b); }
+    }
+    return m;
+  })();
+  // 有名サービスと1文字違いでも、実在する別の有名企業・一般的な単語（誤検出を防ぐ）
+  const SIMILAR_OK = new Set("mizuno resonac yamano yamaha applied paypay paypal google goggle amazing docomo outlooks".split(" "));
+  function lookalikeOf(label) {
+    // label: 登録ドメインの一番左（例：paypa1）
+    if (!label || label.length < 4 || SIMILAR_OK.has(label)) return null;
+    const dd = deDigit(label);
+    for (const [target, brand] of TYPO_TARGETS) {
+      if (label === target) continue;
+      if (dd === target) return { brand, target, how: "数字や文字の組み合わせで似せた綴り" };
+      if (target.length >= 6 && Math.abs(label.length - target.length) <= 1 && editDistance(label, target) === 1)
+        return { brand, target, how: "1文字だけ違う綴り" };
+      if (target.length >= 9 && Math.abs(label.length - target.length) <= 2 && editDistance(label, target) === 2)
+        return { brand, target, how: "2文字だけ違う綴り" };
+    }
+    return null;
+  }
+
+  // ---- 入力の整形 ----
+  function refang(s) {
+    return s.replace(/^hxxp/i, "http").replace(/^h\*\*p/i, "http")
+      .replace(/\[\.\]|\(\.\)|\{\.\}|\[dot\]/gi, ".").replace(/\[:\]/g, ":").replace(/\[\/\]/g, "/");
+  }
+  function cleanInput(raw) {
+    let s = String(raw).trim();
+    s = s.replace(/^[<"'「『（(【\[]+/, "").replace(/[>"'」』）)】\]]+$/, "");
+    return refang(s.trim());
+  }
+
+  // ---- メイン：1つのURLを判定 ----
+  function analyze(rawInput, depth) {
+    depth = depth || 0;
+    const res = { input: String(rawInput), findings: [], nested: null, score: 0 };
+    const add = (id, detail, ptsOverride) => {
+      const r = RULES[id];
+      res.findings.push({ id, kind: r.kind, title: r.title, detail: detail || r.desc, pts: ptsOverride != null ? ptsOverride : r.pts });
+    };
+    let s = cleanInput(rawInput);
+    if (INVISIBLE_RE.test(s)) { add("invisible_chars"); s = s.replace(INVISIBLE_RE_G, ""); }
+    if (!s) { res.error = "URLが空です"; return finish(res); }
+
+    // スキーム
+    const schemeM = s.match(/^([a-z][a-z0-9+.-]*):/i);
+    let assumed = false;
+    if (schemeM && /^(javascript|data|vbscript|file|blob)$/i.test(schemeM[1])) {
+      res.normalized = s; res.scheme = schemeM[1].toLowerCase();
+      add("dangerous_scheme", `「${res.scheme}:」で始まるリンクです。` + RULES.dangerous_scheme.desc);
+      return finish(res);
+    }
+    if (!schemeM || !/^(https?|ftp):\/\//i.test(s)) {
+      if (/^\/\//.test(s)) s = "https:" + s;
+      else if (!schemeM || /^[^:/]+:\d+/.test(s) || /^[a-z0-9.-]+\.[a-z]{2,}:/i.test(s)) { s = "https://" + s; assumed = true; }
+    }
+    let u;
+    try { u = new URL(s); } catch (e) { res.error = "URLとして読み取れませんでした"; return finish(res); }
+    if (assumed && !u.hostname.includes(".") && !/^\[|^localhost$/i.test(u.hostname)) { res.error = "URLとして読み取れませんでした"; return finish(res); }
+    if (!/^(https?|ftp):$/.test(u.protocol)) { res.error = `「${u.protocol}」のリンクは判定の対象外です`; res.normalized = s; return finish(res); }
+
+    // 元の文字列からホスト部分を取り出し（変換前の姿を確認するため）
+    const authRaw = (s.match(/^[a-z]+:\/\/([^/?#\\]*)/i) || [, ""])[1];
+    const hostRaw = authRaw.replace(/^.*@/, "").replace(/:\d*$/, "");
+    const host = u.hostname.toLowerCase().replace(/\.$/, "");
+    const hostUni = toUnicodeHost(host);
+    const parts = splitHost(host);
+    res.normalized = u.href;
+    res.assumedScheme = assumed;
+    res.host = host; res.hostUnicode = hostUni !== host ? hostUni : null;
+    res.registrable = parts.registrable; res.sub = parts.sub; res.suffix = parts.suffix;
+    res.registrableUnicode = toUnicodeHost(parts.registrable);
+    res.url = { protocol: u.protocol, username: u.username, password: u.password, port: u.port, pathname: u.pathname, search: u.search, hash: u.hash };
+
+    if (u.protocol === "https:" && !assumed) add("https");
+    if (u.protocol === "http:") add("http");
+
+    if (u.username || u.password) {
+      const shown = decodeURIComponent(u.username);
+      add("userinfo", `「@」の前の「${shown}」は飾りで、実際の行き先は「${hostUni}」です。`);
+    }
+    if (FULLWIDTH_RE.test(hostRaw)) add("fullwidth", `全角文字は自動で半角になり、「${hostUni}」として扱われます。`);
+
+    // IPアドレス
+    if (parts.ip) {
+      if (isPrivateIP(host) || host === "[::1]") add("local_host");
+      else add("ip_host", `行き先はIPアドレス「${host}」です。` + RULES.ip_host.desc);
+      if (isIPv4(host) && hostRaw.toLowerCase() !== host) add("ip_obfuscated", `「${hostRaw}」は実際には「${host}」を表します。`);
+    } else if (!host.includes(".")) {
+      add("local_host");
+    }
+
+    if (!parts.ip && host.includes(".")) {
+      const labels = host.split(".");
+      const tld = labels[labels.length - 1];
+      const reg = parts.registrable;
+      const regLabel = reg.split(".")[0];
+      const regUniLabel = toUnicodeHost(regLabel);
+      const official = officialBrand(reg);
+
+      // 国際化ドメイン・ホモグラフ
+      let homographHit = false;
+      if (host.includes("xn--")) {
+        for (const lab of hostUni.split(".")) {
+          const sc = scriptsOf(lab);
+          const sk = skeleton(lab);
+          const looksAscii = /^[a-z0-9-]+$/.test(sk);
+          const nonLatin = [...sc].filter(x => x !== "latin");
+          if (looksAscii && lab !== sk) {
+            const target = brandsInText(sk)[0] || (TYPO_TARGETS.get(sk));
+            if (target) { add("homograph_brand", `「${lab}」は英字の「${sk}」そっくりですが別の文字です（${target.name}の偽装の疑い）。`); homographHit = true; break; }
+            if (sc.has("latin") && nonLatin.some(x => x === "cyrillic" || x === "greek" || x === "armenian")) {
+              add("homograph_mixed", `「${lab}」は英字の「${sk}」に見えますが、外国の文字が混ざっています。`); homographHit = true; break;
+            }
+            add("homograph_mixed", `「${lab}」は英字の「${sk}」に見えますが、英字ではない文字でできています。`, 40); homographHit = true; break;
+          }
+          if (sc.has("latin") && nonLatin.some(x => x === "cyrillic" || x === "greek" || x === "armenian")) {
+            add("homograph_mixed", `「${lab}」に英字と外国の文字が混ざっています。`); homographHit = true; break;
+          }
+        }
+        if (!homographHit) {
+          if ([...scriptsOf(hostUni)].includes("japanese")) add("idn_japanese", `ドメインを日本語で表すと「${hostUni}」です。`);
+          else add("idn", `ドメインを元の文字で表すと「${hostUni}」です。`);
+        }
+      }
+
+      // 公式ドメイン
+      if (official) add("official", `${official.name}の公式ドメイン（${reg}）と一致しました。`);
+      if (JP_RESTRICTED.has(parts.suffix) && !official) add("jp_restricted", `末尾が「${parts.suffix}」です。` + RULES.jp_restricted.desc);
+
+      // ブランド名の悪用・そっくり綴り
+      if (!official && !homographHit) {
+        const regBrands = brandsInText(regLabel);
+        const subBrands = parts.sub ? brandsInText(parts.sub) : [];
+        if (regBrands.length) add("brand_in_domain", `「${reg}」に「${regBrands[0].name}」の名前が入っていますが、公式ドメインではありません。`);
+        else {
+          const lk = lookalikeOf(regLabel) || (regLabel.includes("-") ? tokens(regLabel).map(lookalikeOf).find(Boolean) : null);
+          const lkd = !lk && brandsInText(deDigit(regLabel)).length ? { brand: brandsInText(deDigit(regLabel))[0], how: "数字や文字の組み合わせで似せた綴り" } : null;
+          const hit = lk || lkd;
+          if (hit) add("lookalike", `「${regUniLabel}」は「${hit.brand.name}」（${hit.brand.domains[0]}）に似せた${hit.how}の疑いがあります。`);
+        }
+        if (subBrands.length) add("brand_in_sub", `本当の行き先は「${reg}」です。左側の「${parts.sub}」は飾りで、${subBrands[0].name}とは関係ありません。`);
+      }
+      // サブドメインにドメインらしき文字列
+      if (parts.sub && /\.(com|net|org|jp)(\.|$)/.test(parts.sub) && !res.findings.some(f => f.id === "brand_in_sub")) {
+        add("domain_in_sub", `「${parts.sub}」がドメイン名のように見えますが、本当の行き先は「${reg}」です。`);
+      }
+      // ホスティング等
+      if (parts.special === "hosting") add("free_hosting", `「${parts.suffix}」は誰でも無料でサイトを作れるサービスです。サイトの持ち主は「${reg}」の利用者です。`);
+      if (parts.special === "dyn") add("dyn_dns", `「${parts.suffix}」はダイナミックDNSサービスです。`);
+      if (parts.special === "rental") add("rental_server", `「${parts.suffix}」はレンタルサーバーの初期ドメインです。`);
+      const uc = USER_CONTENT[host] || Object.keys(USER_CONTENT_SUFFIX).filter(k => host.endsWith("." + k)).map(k => USER_CONTENT_SUFFIX[k])[0];
+      if (uc) add("user_content", `「${uc}」のページです。` + RULES.user_content.desc);
+      // 短縮URL
+      if (SHORTENERS.has(host) || SHORTENERS.has(reg)) { add("shortener"); res.shortener = host; }
+      else if (OFFICIAL_SHORTENERS.has(host)) { add("shortener_official"); res.shortener = host; }
+      // TLD
+      if (RISKY_TLD.has(tld) && !official) add("risky_tld", `末尾が「.${tld}」です。` + RULES.risky_tld.desc);
+      // 構造
+      if (parts.sub && parts.sub.split(".").length >= 3 && !/safelinks\.protection\.outlook\.com$/.test(host)) add("many_sub", `サブドメインが${parts.sub.split(".").length}階層あります。`);
+      if ((regLabel.match(/-/g) || []).length >= 3 && !regLabel.startsWith("xn--")) add("many_hyphens", `「${reg}」にハイフンが${(regLabel.match(/-/g) || []).length}個あります。`);
+      // フィッシング単語
+      if (!official) {
+        const hostWords = PHISH_WORDS.filter(w => host.includes(w));
+        const pathWords = PHISH_WORDS.filter(w => (u.pathname + u.search).toLowerCase().includes(w));
+        if (hostWords.length) add("phish_words", `ドメインに「${hostWords.slice(0, 3).join("」「")}」が含まれています。`);
+        else if (pathWords.length && res.findings.some(f => f.pts >= 10 && f.kind !== "good")) add("phish_words", `URLに「${pathWords.slice(0, 3).join("」「")}」が含まれています。`, 5);
+      }
+      // パスにブランド名
+      if (!official && !res.findings.some(f => /brand|lookalike|homograph/.test(f.id))) {
+        let pathText = "";
+        try { pathText = decodeURIComponent(u.pathname).toLowerCase(); } catch (e) { pathText = u.pathname.toLowerCase(); }
+        const pb = brandsInText(pathText.replace(/\//g, "."));
+        if (pb.length) res.findings.push({ id: "brand_in_path", kind: "warn", title: "URLの後半に有名サービス名", detail: `URLの後半に「${pb[0].name}」の名前がありますが、行き先は「${reg}」です。`, pts: 10 });
+      }
+    }
+
+    // ポート
+    if (u.port && !["80", "443"].includes(u.port)) add("port", `ポート番号「${u.port}」が指定されています。`);
+
+    // ファイル
+    let last = "";
+    try { last = decodeURIComponent(u.pathname.split("/").pop() || "").toLowerCase(); } catch (e) { last = (u.pathname.split("/").pop() || "").toLowerCase(); }
+    const exts = last.split(".").slice(1);
+    if (exts.length) {
+      const ext = exts[exts.length - 1];
+      if (DANGEROUS_EXT.has(ext)) {
+        if (exts.length >= 2 && DOC_EXT.has(exts[exts.length - 2])) add("double_ext", `ファイル名「${last}」は「.${exts[exts.length - 2]}」に見せかけた「.${ext}」です。`);
+        else add("dangerous_ext", `ファイル名「${last}」（.${ext}）をダウンロードさせるURLです。`);
+      } else if (ARCHIVE_EXT.has(ext)) add("archive_ext", `ファイル名「${last}」`);
+    }
+
+    // 不自然なエンコード
+    const encAlnum = ((u.pathname + u.search).match(/%(3[0-9]|4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])/gi) || []).length;
+    if (encAlnum >= 3 || /%[0-9a-f]{2}/i.test(hostRaw)) add("encoded", `英数字が記号の形に変換されている箇所が${encAlnum || 1}か所あります。`);
+
+    // 長さ
+    if (u.href.length > 200) add("long_url", `${u.href.length}文字あります。`);
+
+    // 埋め込まれたURL（転送・安全リンク）
+    if (depth < 2) {
+      let inner = null, how = null;
+      if (/(^|\.)safelinks\.protection\.outlook\.com$/.test(host)) { inner = u.searchParams.get("url"); how = "safelinks"; }
+      else if (host === "urldefense.com" || host === "urldefense.proofpoint.com") {
+        const m = u.href.match(/__(.+?)__;/); if (m) { inner = m[1]; how = "safelinks"; }
+        else if (u.searchParams.get("u")) { inner = u.searchParams.get("u").replace(/-/g, "%").replace(/_/g, "/"); try { inner = decodeURIComponent(inner); } catch (e) {} how = "safelinks"; }
+      } else {
+        for (const [k, v] of u.searchParams) {
+          if (/^(https?:)?\/\/[^/]/i.test(v) || /^(https?|hxxps?)%3a/i.test(v) || (/^www\.[a-z0-9-]+\./i.test(v))) {
+            inner = v; how = (/(^|\.)google\.[a-z.]+$/.test(host) && u.pathname === "/url") || host === "l.facebook.com" || host === "l.instagram.com" || host === "www.youtube.com" ? "redirect_known" : "redirect";
+            res.redirectParam = k; break;
+          }
+        }
+      }
+      if (inner) {
+        try { if (/%3a/i.test(inner.slice(0, 12))) inner = decodeURIComponent(inner); } catch (e) {}
+        const nested = analyze(inner, depth + 1);
+        if (!nested.error && nested.registrable !== res.registrable) {
+          res.nested = nested;
+          res.nestedKind = how;
+          add(how, how === "safelinks" ? RULES.safelinks.desc : `転送先は「${nested.registrable}」です。` + (how === "redirect" ? `（パラメータ「${res.redirectParam}」）` : ""));
+        }
+      }
+    }
+    return finish(res);
+  }
+
+  function finish(res) {
+    const own = res.findings.reduce((a, f) => a + (f.kind === "good" ? 0 : f.pts), 0);
+    res.ownScore = Math.min(100, own);
+    if (res.nested) {
+      res.score = res.nestedKind === "safelinks" ? Math.min(100, own + res.nested.score) : Math.min(100, own + res.nested.score);
+    } else res.score = res.ownScore;
+    if (res.error) { res.level = { id: "error", label: "判定できません", advice: res.error + "。URLの形になっているか確認してください。" }; return res; }
+    res.level = LEVELS.find(l => res.score >= l.min);
+    // 最終的な行き先（安全リンク・転送を外した先）
+    let f = res; while (f.nested) f = f.nested;
+    res.finalRegistrable = f.registrable;
+    return res;
+  }
+
+  // ---- リンク文字とリンク先の比較（HTMLメール用） ----
+  function analyzeAnchor(text, href) {
+    const res = analyze(href);
+    const t = String(text || "").replace(/\s+/g, " ").trim();
+    res.linkText = t;
+    if (res.error || !t) return res;
+    const shown = extract(t)[0];
+    if (shown) {
+      const sr = analyze(shown);
+      if (!sr.error && sr.registrable && res.finalRegistrable) {
+        if (sr.registrable !== res.finalRegistrable && sr.registrable !== res.registrable) {
+          res.findings.unshift({ id: "link_mismatch", kind: "bad", title: RULES.link_mismatch.title, pts: RULES.link_mismatch.pts,
+            detail: `表示は「${sr.registrable}」ですが、実際の行き先は「${res.finalRegistrable}」です。` });
+        } else {
+          res.findings.push({ id: "link_match", kind: "good", title: RULES.link_match.title, pts: 0, detail: `どちらも「${sr.registrable}」です。` });
+        }
+      }
+    } else {
+      let fr = res; while (fr.nested) fr = fr.nested;
+      if (!officialBrand(fr.registrable || "")) {
+        const b = BRANDS.find(b => b.jp.some(j => t.toLowerCase().includes(j.toLowerCase())));
+        if (b) res.findings.unshift({ id: "link_brand_text", kind: "warn", title: RULES.link_brand_text.title, pts: RULES.link_brand_text.pts,
+          detail: `リンク文字「${t.slice(0, 40)}」に「${b.name}」とありますが、行き先「${fr.registrable}」は${b.name}の公式ドメインではありません。` });
+      }
+    }
+    return finish(res);
+  }
+
+  // ---- 文章からURLを抜き出す ----
+  const TLDS_FOR_BARE = "com|net|org|jp|info|biz|io|co|me|xyz|top|shop|online|site|club|vip|icu|buzz|live|link|click|app|dev|ly|to|gl|tk|ml|cn|ru|uk|us|de|asia|tokyo|work|store|cc|tv|be|ms|gd|at|id|ee|so|ai|sbs|cfd|bond|cyou|rest|monster|support|mobi|pro";
+  const URL_RE = new RegExp(
+    "(?:(?:h(?:tt|xx|\\*\\*)ps?|ftp|javascript):[^\\s<>\"'`「」『』（）【】、。，\\u3000]+" +
+    "|(?:www\\d?(?:\\.|\\[\\.\\]))[^\\s<>\"'`「」『』（）【】、。，\\u3000]+" +
+    "|(?<![@\\w.-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.|\\[\\.\\]))+(?:" + TLDS_FOR_BARE + ")(?![\\w-])(?:[/?#:][^\\s<>\"'`「」『』（）【】、。，\\u3000]*)?)",
+    "gi");
+  function extract(text) {
+    const out = [], seen = new Set();
+    const src = String(text).replace(INVISIBLE_RE_G, m => m === "­" ? "" : m);
+    for (const m of src.matchAll(URL_RE)) {
+      let s = m[0].replace(/[.,;:!?)\]>}’”]+$/, "");
+      if (/\($/.test(s) === false && (s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length) s = s.replace(/\(+[^)]*$/, "");
+      if (s.length < 4 || seen.has(s)) continue;
+      seen.add(s); out.push(s);
+    }
+    return out;
+  }
+
+  function defang(s) {
+    return String(s).replace(/^http/i, "hxxp").replace(/\./g, "[.]");
+  }
+
+  root.URLCheck = { analyze, analyzeAnchor, extract, defang, splitHost, toUnicodeHost, RULES, LEVELS, BRANDS };
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+
+<script>
+// ============================================================
+//  画面
+// ============================================================
+(function () {
+  "use strict";
+  const C = window.URLCheck;
+  const $ = id => document.getElementById(id);
+  const input = $("input"), results = $("results"), htmlNote = $("htmlNote");
+  let anchors = [];   // HTMLメールから取り出したリンク [{text, href}]
+  let timer = null;
+
+  // 例（実在しない・予約済みのドメインを中心に使用）
+  const AT = String.fromCharCode(64);
+  const SAMPLES = [
+    ["サブドメインで偽装", "https://www.amazon.co.jp.account-update.example-shop.top/ap/signin?ref=nav"],
+    ["@で行き先をごまかす", "http://www.rakuten.co.jp" + AT + "198.51.100.23/login"],
+    ["そっくり文字（ホモグラフ）", "https://xn--pple-43d.com/id/verify"],
+    ["1文字違いの綴り", "https://www.paypa1.com/signin"],
+    ["二重拡張子ファイル", "https://files.example.net/請求書_12月分.pdf.exe"],
+    ["Google経由の転送", "https://www.google.com/url?q=https://mufg-security-check.xyz/login"],
+    ["公式サイト（参考）", "https://www.japanpost.jp/"],
+    ["メール本文の例", "【重要】お客様のアカウントが一時停止されました\n\nいつもご利用ありがとうございます。\nセキュリティ確認のため、以下より24時間以内にお手続きください。\nhttps://smbc-card.verify-account.example-login.icu/confirm\n\n配送状況のご確認： hxxps://sagawa-exp[.]co[.]jp/\n短縮版： https://bit.ly/3xAmPlE\n\n※本メールは送信専用です。"],
+  ];
+  for (const [label, v] of SAMPLES) { const o = document.createElement("option"); o.value = v; o.textContent = label; $("samples").append(o); }
+
+  // ルール一覧
+  const tbody = $("rulesTable").querySelector("tbody");
+  for (const r of Object.values(C.RULES)) {
+    const tr = document.createElement("tr");
+    tr.append(td(r.title), td(r.desc), td(r.kind === "good" ? "良いサイン" : r.pts ? "+" + r.pts : "参考", "n"));
+    tbody.append(tr);
+  }
+  function td(t, cls) { const e = document.createElement("td"); e.textContent = t; if (cls) e.className = cls; return e; }
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // ---- 実行 ----
+  function run() {
+    const text = input.value;
+    results.replaceChildren();
+    if (!text.trim() && !anchors.length) { results.append(el("p", "empty", "ここに結果が表示されます。")); return; }
+    const items = [];
+    const seen = new Set();
+    for (const a of anchors) {
+      const key = a.text + "\u0000" + a.href;
+      if (seen.has(key)) continue; seen.add(key); seen.add(a.href);
+      for (const u of C.extract(a.text)) seen.add(u);   // 表示文字のURLは、リンク先と一緒に判定済み
+      items.push(C.analyzeAnchor(a.text, a.href));
+    }
+    let found = C.extract(text);
+    if (!found.length && text.trim() && !/\s/.test(text.trim())) found = [text.trim()];
+    if (!found.length && text.trim() && text.trim().split("\n").length === 1) found = [text.trim()];
+    for (const u of found) { if (!seen.has(u)) { seen.add(u); items.push(C.analyze(u)); } }
+    if (!items.length) { results.append(el("p", "empty", "URLが見つかりませんでした。")); return; }
+    items.sort((a, b) => (b.error ? -1 : b.score) - (a.error ? -1 : a.score));
+    if (items.length > 1) results.append(summary(items));
+    for (const r of items) results.append(card(r, false));
+  }
+
+  function summary(items) {
+    const box = el("div", "summary");
+    box.append(el("span", "count", `${items.length}件のURLを見つけました：`));
+    const order = ["high", "warn", "caution", "low", "error"];
+    for (const id of order) {
+      const n = items.filter(r => r.level.id === id).length;
+      if (!n) continue;
+      const lab = items.find(r => r.level.id === id).level.label;
+      box.append(el("span", "chip lv-" + id, `${lab} ${n}件`));
+    }
+    return box;
+  }
+
+  function card(r, nested) {
+    const c = el("article", "card lv-" + r.level.id + (nested ? " nested" : ""));
+    // 見出し
+    const head = el("div", "card-head");
+    const ring = el("div", "ring"); ring.style.setProperty("--p", r.error ? 0 : r.score);
+    const inner = el("div");
+    inner.append(el("b", null, r.error ? "−" : String(r.score)), el("small", null, "注意度"));
+    ring.append(inner);
+    const ht = el("div", "head-text");
+    const v = el("div", "verdict");
+    if (nested) v.append(el("span", null, r._nestedTitle || "転送先"));
+    v.append(el("span", "chip", r.level.label));
+    ht.append(v);
+    if (!r.error && r.registrable) {
+      const d = el("div", "dest");
+      if (r.nestedKind === "safelinks" && r.finalRegistrable) {
+        d.append("本当の行き先：", el("strong", null, C.toUnicodeHost(r.finalRegistrable)), " ", el("span", "uni", `（${r.registrable} の安全リンク経由）`));
+      } else {
+        d.append("本当の行き先：", el("strong", null, r.registrableUnicode || r.registrable));
+        if (r.registrableUnicode && r.registrableUnicode !== r.registrable) d.append(" ", el("span", "uni", `（実際の文字列: ${r.registrable}）`));
+      }
+      ht.append(d);
+    } else if (r.scheme) {
+      const d = el("div", "dest"); d.append("種類：", el("strong", null, r.scheme + ":")); ht.append(d);
+    }
+    head.append(ring, ht);
+    c.append(head);
+
+    // URLの分解表示
+    c.append(urlBox(r));
+    if (!r.error && r.registrable) c.append(el("div", "legend", "黄色の部分が本当の行き先（登録ドメイン）です。赤い取り消し線は飾りの部分です。"));
+    if (r.linkText != null && r.linkText !== "") {
+      const lt = el("div", "linktext"); lt.append("メールでの表示文字：", el("q", null, r.linkText.slice(0, 120))); c.append(lt);
+    }
+    if (r.assumedScheme) c.append(el("div", "legend", "「https://」が省略されていたため補って判定しました。"));
+
+    // 所見
+    if (r.findings.length) {
+      const ul = el("ul", "findings");
+      const order = { bad: 0, warn: 1, info: 2, good: 3 };
+      const fs = [...r.findings].sort((a, b) => order[a.kind] - order[b.kind] || b.pts - a.pts);
+      for (const f of fs) {
+        const li = el("li", "f-" + f.kind);
+        li.append(el("span", "ico", { bad: "!", warn: "!", info: "i", good: "✓" }[f.kind]), el("span", "f-title", f.title),
+          el("span", "pts", f.kind === "good" ? "" : f.pts ? "+" + f.pts : ""), el("span", "f-detail", f.detail));
+        ul.append(li);
+      }
+      c.append(ul);
+    }
+    c.append(el("p", "advice", r.level.advice));
+
+    // 操作
+    if (!r.error) {
+      const act = el("div", "actions");
+      const copyBtn = el("button", null, "無害化してコピー");
+      copyBtn.title = "クリックしても開かない形（hxxps://example[.]com）でコピーします。情報システム担当への報告などに。";
+      copyBtn.addEventListener("click", () => copy(C.defang(r.normalized || r.input)));
+      const extBtn = el("button", null, "外部サイトで確認 ▾");
+      act.append(copyBtn, extBtn);
+      c.append(act);
+      let ext = null;
+      extBtn.addEventListener("click", () => {
+        if (!ext) { ext = extPanel(r); c.insertBefore(ext, act.nextSibling); }
+        else ext.hidden = !ext.hidden;
+        extBtn.textContent = ext.hidden ? "外部サイトで確認 ▾" : "外部サイトで確認 ▴";
+      });
+    }
+
+    if (r.nested) {
+      r.nested._nestedTitle = r.nestedKind === "safelinks" ? "包まれていた元のURL" : "転送先";
+      c.append(card(r.nested, true));
+    }
+    return c;
+  }
+
+  function urlBox(r) {
+    const box = el("div", "urlbox");
+    if (r.error || !r.url) { box.textContent = r.normalized || r.input; return box; }
+    const u = r.url;
+    box.append(el("span", "p-scheme", u.protocol + "//"));
+    if (u.username || u.password) box.append(el("span", "p-user", decodeSafe(u.username) + (u.password ? ":" + u.password : "") + "@"));
+    if (r.sub) box.append(el("span", "p-sub", r.sub + "."));
+    box.append(el("span", "p-reg", r.registrable));
+    if (u.port) box.append(el("span", "p-port", ":" + u.port));
+    const rest = decodeSafe(u.pathname + u.search + u.hash);
+    if (rest && rest !== "/") box.append(el("span", "p-rest", rest.length > 300 ? rest.slice(0, 300) + "…" : rest));
+    return box;
+  }
+  function decodeSafe(s) { try { return decodeURI(s); } catch (e) { return s; } }
+
+  function extPanel(r) {
+    const p = el("div", "ext");
+    p.append(el("p", null, "下のボタンは別タブで外部サイトを開きます。押したときだけ、表示されている文字列がそのサイトに送られます（このページ自体は通信しません）。"));
+    const lab = el("label");
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true;
+    lab.append(cb, "ドメイン名だけを送る（おすすめ：URLに含まれる個人用の情報を送らずに済みます）");
+    p.append(lab);
+    const sent = el("div", "sent");
+    const links = el("div", "links");
+    p.append(sent, links);
+    const domain = r.host;
+    const full = r.normalized;
+    function build() {
+      const onlyDomain = cb.checked;
+      const q = onlyDomain ? domain : full;
+      sent.textContent = "送られる文字列：" + q;
+      links.replaceChildren();
+      const L = [];
+      if (onlyDomain) {
+        L.push(["VirusTotal", "複数のセキュリティ企業の判定", "https://www.virustotal.com/gui/domain/" + encodeURIComponent(domain)]);
+      } else {
+        L.push(["VirusTotal", "複数のセキュリティ企業の判定", "https://www.virustotal.com/gui/search/" + encodeURIComponent(encodeURIComponent(full))]);
+      }
+      L.push(["Google セーフ ブラウジング", "Googleの危険サイト情報", "https://transparencyreport.google.com/safe-browsing/search?url=" + encodeURIComponent(q)]);
+      L.push(["urlscan.io", "過去の調査結果・画面", "https://urlscan.io/search/#" + encodeURIComponent("page.domain:" + domain)]);
+      L.push(["ドメイン取得日（Whois）", "最近作られたドメインは要注意", "https://who.is/whois/" + encodeURIComponent(r.registrable)]);
+      if (r.shortener && !onlyDomain) {
+        const path = r.url.pathname.replace(/^\//, "");
+        if (/(^|\.)bit\.ly$/.test(r.host) && path) L.push(["短縮URLの中身を見る", "bit.ly のプレビュー", "https://bit.ly/" + path + "+"]);
+        if (/(^|\.)tinyurl\.com$/.test(r.host) && path) L.push(["短縮URLの中身を見る", "TinyURL のプレビュー", "https://preview.tinyurl.com/" + path]);
+      }
+      for (const [name, sub, href] of L) {
+        const a = el("a"); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.append(name + " ", el("small", null, "— " + sub));
+        links.append(a);
+      }
+      if (r.shortener && onlyDomain) links.append(el("small", null, "短縮URLの中身を見るには、チェックを外してください。"));
+    }
+    cb.addEventListener("change", build);
+    build();
+    return p;
+  }
+
+  function copy(text) {
+    const done = () => toast("コピーしました：" + (text.length > 60 ? text.slice(0, 60) + "…" : text));
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallback());
+    else fallback();
+    function fallback() {
+      const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select();
+      try { document.execCommand("copy"); done(); } catch (e) { toast("コピーできませんでした"); }
+      t.remove();
+    }
+  }
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  // ---- 入力イベント ----
+  input.addEventListener("paste", e => {
+    const html = e.clipboardData && e.clipboardData.getData("text/html");
+    if (!html) return;
+    // DOMParser は画像や外部ファイルを読み込みません（さらにCSPでも禁止）
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const found = [];
+    for (const a of doc.querySelectorAll("a[href]")) {
+      const href = a.getAttribute("href").trim();
+      if (!href || href.startsWith("#") || /^mailto:|^tel:/i.test(href)) continue;
+      found.push({ text: a.textContent, href });
+    }
+    if (found.length) {
+      anchors = anchors.concat(found);
+      htmlNote.hidden = false;
+      htmlNote.textContent = `HTMLメールとして読み取りました：リンク ${anchors.length}件（表示文字と実際のリンク先を比べています）。テキストを全部消すとリセットされます。`;
+    }
+  });
+  input.addEventListener("input", () => {
+    if (!input.value.trim()) { anchors = []; htmlNote.hidden = true; }
+    clearTimeout(timer); timer = setTimeout(run, 350);
+  });
+  $("run").addEventListener("click", run);
+  $("clear").addEventListener("click", () => { input.value = ""; anchors = []; htmlNote.hidden = true; run(); input.focus(); });
+  $("samples").addEventListener("change", e => {
+    if (!e.target.value) return;
+    input.value = e.target.value; anchors = []; htmlNote.hidden = true; e.target.value = ""; run();
+  });
+  run();
+})();
+</script>
+</body>
+</html>
