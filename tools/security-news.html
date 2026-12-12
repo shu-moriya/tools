@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  このページ自体は外部と通信しません。記事データは GitHub Actions が1日数回集めて、
+  下の feed-data の中に書き込みます（scripts/update_security_news.py）。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>セキュリティ情報まとめ</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --accent: #4a7fd4; --hl: #f5b40033; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 980px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .4rem 0 0; }
+  .meta { color: var(--muted); font-size: .85rem; margin: .2rem 0 1rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0; }
+  .tabs button { border: 1px solid var(--line); background: none; color: inherit; padding: .35rem .8rem; border-radius: 999px; cursor: pointer; font-size: .9rem; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tabs .n { font-size: .75rem; opacity: .8; margin-left: .2rem; }
+  input[type=search], select { padding: .45rem .6rem; font-size: .95rem; border: 1px solid var(--line); border-radius: 8px; background: none; color: inherit; }
+  input[type=search] { flex: 1; min-width: 200px; }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .8rem; margin: .6rem 0; font-size: .9rem; }
+  details summary { cursor: pointer; }
+  .srcs label { display: inline-flex; gap: .25rem; align-items: center; margin: .15rem .8rem .15rem 0; }
+  .ng { color: #d33; font-size: .8rem; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 3.5rem; font: inherit; padding: .4rem; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
+  h2.day { font-size: 1rem; margin: 1.4rem 0 .4rem; padding-bottom: .2rem; border-bottom: 1px solid var(--line); }
+  ul.items { list-style: none; padding: 0; margin: 0; }
+  ul.items li { padding: .55rem .2rem; border-bottom: 1px dashed var(--line); }
+  ul.items li.hit { background: var(--hl); border-radius: 6px; }
+  .t a { font-weight: 600; text-decoration: none; color: inherit; }
+  .t a:hover { color: var(--accent); text-decoration: underline; }
+  .sub { font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .sum { font-size: .85rem; color: var(--muted); margin-top: .15rem; }
+  .badge { font-size: .72rem; padding: 0 .45rem; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+  .b-new { color: #e0457b; }
+  .b-vuln { color: #c4661f; }
+  .b-news { color: #3a8f5c; }
+  .b-critical, .b-exploited { background: #c62828; color: #fff; border-color: #c62828; }
+  .b-high { background: #ef6c00; color: #fff; border-color: #ef6c00; }
+  .b-medium { color: #b8860b; }
+  .b-low { color: var(--muted); }
+  .b-kw { color: #8a6d00; }
+  .empty { color: var(--muted); padding: 1rem 0; }
+  button.small { font-size: .8rem; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+  footer { margin: 2rem 0; font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>セキュリティ情報まとめ</h1>
+<p class="meta" id="meta"></p>
+
+<div class="bar tabs" id="tabs"></div>
+<div class="bar">
+  <input type="search" id="q" placeholder="キーワードで絞り込み（例: VPN, Windows, CVE-2026-）" autocomplete="off">
+  <select id="period">
+    <option value="1">24時間以内</option>
+    <option value="3">3日以内</option>
+    <option value="7" selected>7日以内</option>
+    <option value="30">30日以内</option>
+  </select>
+  <button class="small" id="markRead" title="NEW の印を消します">すべて既読にする</button>
+</div>
+
+<details id="kwBox">
+  <summary>注目キーワード（一致した記事を色付けし「★注目」タブに集めます）</summary>
+  <p>カンマか改行で区切って入力。使っている製品名やサービス名を入れておくと見落としにくくなります。この端末のブラウザ内だけに保存されます。</p>
+  <textarea id="kw"></textarea>
+</details>
+
+<details>
+  <summary>情報源（チェックを外すと非表示）</summary>
+  <div class="srcs" id="srcs"></div>
+</details>
+
+<div id="out"></div>
+
+<footer>
+  記事は GitHub 上の自動処理が1日4回（7時・12時・17時・22時ごろ）各サイトのRSSから集めたものです。このページを開いても外部とは通信しません。
+  記事のリンクを押すと、各サイトが新しいタブで開きます。詳細・対策は必ずリンク先の一次情報を確認してください。
+</footer>
+
+<!-- 記事データ（自動更新。手で編集しないでください） -->
+<script type="application/json" id="feed-data">{}</script>
+
+<script>
+(() => {
+  const KEY = "security-news.html:";
+  const DEFAULT_KW = "緊急, 悪用, ランサムウェア, VPN, Fortinet, FortiGate, Windows, Microsoft, Chrome, 医療, 病院";
+  const SEV = { critical: "緊急", exploited: "悪用確認済み", high: "重要", medium: "警告", low: "注意" };
+  const KIND = { vuln: "脆弱性・注意喚起", news: "ニュース" };
+
+  let data = {};
+  try { data = JSON.parse(document.getElementById("feed-data").textContent || "{}"); } catch { data = {}; }
+  const items = Array.isArray(data.items) ? data.items : [];
+  const sources = Array.isArray(data.sources) ? data.sources : [];
+  const srcById = Object.fromEntries(sources.map(s => [s.id, s]));
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} },
+  };
+
+  const lastVisit = store.get("lastRead", null);
+  let readMark = lastVisit;
+  let tab = store.get("tab", "all");
+  const hidden = new Set(store.get("hiddenSrc", []));
+  const kwEl = document.getElementById("kw");
+  kwEl.value = store.get("keywords", DEFAULT_KW);
+  const q = document.getElementById("q");
+  const period = document.getElementById("period");
+  period.value = String(store.get("period", 7));
+
+  const fmtJST = (iso, withTime = true) => {
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", year: withTime ? undefined : "numeric", month: "numeric", day: "numeric",
+      weekday: withTime ? undefined : "short", hour: withTime ? "2-digit" : undefined, minute: withTime ? "2-digit" : undefined });
+  };
+  const dayKey = iso => new Date(iso).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric", weekday: "short" });
+
+  // ---- メタ情報 ----
+  const meta = document.getElementById("meta");
+  if (data.updated) {
+    const ng = sources.filter(s => !s.ok);
+    meta.textContent = `最終更新: ${new Date(data.updated).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}（日本時間）・${items.length}件` +
+      (ng.length ? `・取得できなかった情報源: ${ng.map(s => s.name).join("、")}` : "");
+  } else {
+    meta.textContent = "まだデータがありません。初回の自動更新をお待ちください。";
+  }
+
+  // ---- 情報源の選択 ----
+  const srcs = document.getElementById("srcs");
+  for (const s of sources) {
+    const lab = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = !hidden.has(s.id);
+    cb.addEventListener("change", () => { cb.checked ? hidden.delete(s.id) : hidden.add(s.id); store.set("hiddenSrc", [...hidden]); render(); });
+    lab.append(cb, document.createTextNode(s.name));
+    if (!s.ok) { const e = document.createElement("span"); e.className = "ng"; e.textContent = "（取得失敗）"; e.title = s.error || ""; lab.append(e); }
+    srcs.append(lab);
+  }
+
+  const keywords = () => kwEl.value.split(/[,、，\n]/).map(s => s.trim()).filter(Boolean);
+  const isNew = it => !!(readMark && it.seen && new Date(it.seen) > new Date(readMark));
+  const kindOf = it => (srcById[it.src] || {}).kind || "news";
+
+  function badge(text, cls) { const b = document.createElement("span"); b.className = "badge " + cls; b.textContent = text; return b; }
+
+  function render() {
+    const kws = keywords();
+    const word = q.value.trim().toLowerCase();
+    const since = Date.now() - Number(period.value) * 86400000;
+    const base = items.filter(it => !hidden.has(it.src) && new Date(it.date).getTime() >= since &&
+      (!word || (it.title + " " + it.summary).toLowerCase().includes(word)));
+    const hitOf = it => { const t = (it.title + " " + it.summary).toLowerCase(); return kws.filter(k => t.includes(k.toLowerCase())); };
+
+    const counts = { all: base.length, vuln: 0, news: 0, kw: 0, new: 0 };
+    for (const it of base) { counts[kindOf(it)]++; if (hitOf(it).length) counts.kw++; if (isNew(it)) counts.new++; }
+
+    const tabs = document.getElementById("tabs");
+    tabs.textContent = "";
+    for (const [id, label] of [["all", "すべて"], ["new", "NEW"], ["kw", "★注目"], ["vuln", KIND.vuln], ["news", KIND.news]]) {
+      const b = document.createElement("button");
+      b.setAttribute("aria-pressed", String(tab === id));
+      b.append(label); const n = document.createElement("span"); n.className = "n"; n.textContent = counts[id]; b.append(n);
+      b.addEventListener("click", () => { tab = id; store.set("tab", id); render(); });
+      tabs.append(b);
+    }
+
+    const list = base.filter(it => tab === "all" || (tab === "new" ? isNew(it) : tab === "kw" ? hitOf(it).length : kindOf(it) === tab));
+    const out = document.getElementById("out");
+    out.textContent = "";
+    if (!list.length) { const p = document.createElement("p"); p.className = "empty"; p.textContent = "該当する記事はありません。"; out.append(p); return; }
+
+    let curDay = "", ul = null;
+    for (const it of list) {
+      const day = dayKey(it.date);
+      if (day !== curDay) {
+        curDay = day;
+        const h = document.createElement("h2"); h.className = "day"; h.textContent = day; out.append(h);
+        ul = document.createElement("ul"); ul.className = "items"; out.append(ul);
+      }
+      const hits = hitOf(it);
+      const li = document.createElement("li");
+      if (hits.length) li.className = "hit";
+      const t = document.createElement("div"); t.className = "t";
+      const a = document.createElement("a");
+      if (/^https?:\/\//i.test(it.link)) a.href = it.link;
+      a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.textContent = it.title;
+      t.append(a);
+      const sub = document.createElement("div"); sub.className = "sub";
+      if (isNew(it)) sub.append(badge("NEW", "b-new"));
+      if (SEV[it.severity]) sub.append(badge(SEV[it.severity] + (it.score ? " " + it.score : ""), "b-" + it.severity));
+      sub.append(badge(kindOf(it) === "vuln" ? "脆弱性" : "ニュース", kindOf(it) === "vuln" ? "b-vuln" : "b-news"));
+      for (const k of hits.slice(0, 3)) sub.append(badge("★" + k, "b-kw"));
+      sub.append(document.createTextNode(((srcById[it.src] || {}).name || it.src) + " ・ " + fmtJST(it.date)));
+      li.append(t, sub);
+      if (it.summary && it.summary !== it.title) { const s = document.createElement("div"); s.className = "sum"; s.textContent = it.summary; li.append(s); }
+      ul.append(li);
+    }
+  }
+
+  q.addEventListener("input", render);
+  period.addEventListener("change", () => { store.set("period", Number(period.value)); render(); });
+  kwEl.addEventListener("input", () => { store.set("keywords", kwEl.value); render(); });
+  document.getElementById("markRead").addEventListener("click", () => {
+    readMark = new Date().toISOString(); store.set("lastRead", readMark); render();
+  });
+  // 初回訪問時は全件 NEW にならないよう、今を既読位置にする
+  if (!lastVisit) { const latest = items.reduce((m, it) => (it.seen > m ? it.seen : m), ""); store.set("lastRead", latest || new Date().toISOString()); }
+  render();
+})();
+</script>
+</body>
+</html>
