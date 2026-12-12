@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文字数カウンター</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
+  textarea { width: 100%; min-height: 240px; font-size: 1rem; padding: .6rem; box-sizing: border-box; }
+  .stats { display: flex; gap: 1.5rem; font-size: 1.1rem; margin-top: .6rem; }
+  a.back { font-size: .9rem; }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>文字数カウンター</h1>
+<p>このツールはブラウザ内だけで動作し、入力内容はどこにも送信されません。</p>
+<textarea id="t" placeholder="ここに文章を貼り付け"></textarea>
+<div class="stats">
+  <div>文字数: <b id="c">0</b></div>
+  <div>空白・改行を除く: <b id="n">0</b></div>
+  <div>行数: <b id="l">0</b></div>
+</div>
+<script>
+  const t = document.getElementById("t");
+  const KEY = "sample.html:text";
+  t.value = localStorage.getItem(KEY) || "";
+  function update() {
+    const v = t.value;
+    document.getElementById("c").textContent = [...v].length;
+    document.getElementById("n").textContent = [...v.replace(/\s/g, "")].length;
+    document.getElementById("l").textContent = v ? v.split("\n").length : 0;
+    localStorage.setItem(KEY, v);
+  }
+  t.addEventListener("input", update);
+  update();
+</script>
+</body>
+</html>

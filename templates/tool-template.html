@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+   - connect-src 'none' : fetch / XHR / WebSocket などの送信を全面禁止
+   - form-action 'none' : フォーム送信を禁止
+   - 外部の script / css / 画像 / フォントは読み込めません（すべてHTML内に書く）
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>ツール名</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>ツール名</h1>
+<p>このツールはブラウザ内だけで動作し、入力内容はどこにも送信されません。</p>
+
+<!-- ここにツール本体 -->
+
+<script>
+  // 保存が必要な場合は localStorage のみ使用（この端末・このブラウザの中だけに残ります）
+  // キー名は他ツールと衝突しないよう "ツールのファイル名:" を先頭に付けてください
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ツール一覧</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
+  h1 { margin-bottom: .2rem; }
+  .lead { color: var(--muted); margin-top: 0; }
+  input[type=search] { width: 100%; padding: .6rem .8rem; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; box-sizing: border-box; margin: 1rem 0; }
+  ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .8rem; }
+  li a { display: block; padding: 1rem; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: inherit; height: 100%; box-sizing: border-box; }
+  li a:hover { border-color: #4a7fd4; }
+  .name { font-weight: 600; }
+  .desc { font-size: .9rem; color: var(--muted); }
+  .tags { font-size: .75rem; color: var(--muted); margin-top: .4rem; }
+  .empty { color: var(--muted); }
+  footer { margin-top: 2rem; font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>ツール一覧</h1>
+<p class="lead">すべてブラウザ内だけで動作し、入力内容はどこにも送信されません。</p>
+<input type="search" id="q" placeholder="ツールを検索" autocomplete="off">
+<ul id="list"></ul>
+<p class="empty" id="empty" hidden>該当するツールがありません。</p>
+<footer>各ツールは外部通信を禁止する設定（CSP）付きで公開しています。</footer>
+
+<script>
+  // ===== ツールを追加したら、ここに1行足してください =====
+  // file: tools/ フォルダ内のファイル名 / name: 表示名 / desc: 説明 / tags: 検索用キーワード
+  const TOOLS = [
+    { file: "sample.html", name: "サンプル: 文字数カウンター", desc: "入力した文章の文字数・行数を数えます。", tags: ["文字数", "テキスト"] },
+  ];
+  // ==========================================================
+
+  const list = document.getElementById("list");
+  const empty = document.getElementById("empty");
+  const q = document.getElementById("q");
+
+  function render() {
+    const word = q.value.trim().toLowerCase();
+    list.replaceChildren();
+    const hits = TOOLS.filter(t => !word || [t.name, t.desc, ...(t.tags || [])].join(" ").toLowerCase().includes(word));
+    for (const t of hits) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = "tools/" + encodeURIComponent(t.file);
+      const n = document.createElement("div"); n.className = "name"; n.textContent = t.name;
+      const d = document.createElement("div"); d.className = "desc"; d.textContent = t.desc || "";
+      const g = document.createElement("div"); g.className = "tags"; g.textContent = (t.tags || []).map(x => "#" + x).join(" ");
+      a.append(n, d, g); li.append(a); list.append(li);
+    }
+    empty.hidden = hits.length > 0;
+  }
+  q.addEventListener("input", render);
+  render();
+</script>
+</body>
+</html>
