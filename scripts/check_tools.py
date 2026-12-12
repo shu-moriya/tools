@@ -13,6 +13,12 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+# 埋め込みライブラリのライセンス表記に含まれる作者メールなど、確認済みで許可する文字列
+ALLOWLIST_FILE = ROOT / "scripts" / "allowlist.txt"
+ALLOWLIST = {
+    line.strip() for line in (ALLOWLIST_FILE.read_text(encoding="utf-8").splitlines() if ALLOWLIST_FILE.exists() else [])
+    if line.strip() and not line.startswith("#")
+}
 REQUIRED_CSP_PARTS = ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"]
 
 SECRET_PATTERNS = {
@@ -50,6 +56,8 @@ def check_file(path: pathlib.Path) -> list[str]:
             errors.append(f"{rel}:{line}: 外部ファイルを読み込んでいます（HTML内に埋め込んでください）")
     for label, pat in SECRET_PATTERNS.items():
         for hit in pat.finditer(text):
+            if hit.group(0) in ALLOWLIST:
+                continue
             line = text.count("\n", 0, hit.start()) + 1
             errors.append(f"{rel}:{line}: {label}が含まれています: {hit.group(0)[:12]}…")
     return errors

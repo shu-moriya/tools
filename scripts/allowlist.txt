@@ -1,0 +1,12 @@
+# 安全チェックで許可する文字列（1行1件）
+# 埋め込みライブラリ（pdf.js / jsPDF 等）のライセンス・作者表記。消すとライセンス違反になるため許可
+aras.abbasi@gmail.com
+dean@gmail.com
+dominikhlbg@gmail.com
+eduardo.morais@usp.br
+james@parall.ax
+lukas.hollaender@yworks.com
+sstoo@gmail.com
+steven@twelvetone.tv
+u-jussi@suomi24.fi
+youssef.beddad@gmail.com
