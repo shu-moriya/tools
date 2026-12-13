@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画像ぼかしツール</title>
+<style>
+:root{
+  --bg:#f3f3f2; --panel:#ffffff; --line:#d6d6d3; --text:#1d1d1b; --sub:#6b6b67;
+  --accent:#2f5d8a; --accent-ink:#ffffff; --stage:#e6e6e3; --btn:#f0f0ee;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#1b1c1e; --panel:#242528; --line:#3a3b3f; --text:#e8e8e6; --sub:#9a9a96;
+    --accent:#6f9fd0; --accent-ink:#0f1114; --stage:#141517; --btn:#2e2f33;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font:14px/1.5 system-ui,-apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}
+.app{display:grid;grid-template-columns:270px 1fr;height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:14px 14px 24px}
+h1{font-size:15px;margin:0 0 12px;font-weight:700}
+a.back{display:inline-block;font-size:12px;color:var(--sub);margin-bottom:6px;text-decoration:none}
+a.back:hover{color:var(--text);text-decoration:underline}
+.sec{border-top:1px solid var(--line);padding:12px 0 4px}
+.sec>label.t{display:block;font-size:12px;color:var(--sub);margin-bottom:6px;font-weight:600}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--btn);color:var(--text);padding:7px 4px;font:inherit;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--line);background:var(--btn);
+  color:var(--text);border-radius:7px;padding:7px 10px;font:inherit;cursor:pointer}
+.btn:hover{filter:brightness(.97)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.row .btn{flex:1}
+.slider{display:flex;align-items:center;gap:8px}
+.slider input[type=range]{flex:1;accent-color:var(--accent)}
+.slider output{min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+.chk{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin-top:8px}
+.hint{font-size:12px;color:var(--sub);margin:6px 0 0}
+.note{font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:7px;padding:8px;margin-top:12px}
+select,input[type=color]{font:inherit;background:var(--btn);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px}
+input[type=color]{width:44px;height:30px;padding:2px}
+main{position:relative;overflow:auto;background:var(--stage)}
+.wrap{min-width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px}
+.stage{position:relative;line-height:0;box-shadow:0 1px 8px rgba(0,0,0,.18);display:none}
+.stage canvas{display:block}
+#ov{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.empty{position:absolute;inset:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border:2px dashed var(--line);border-radius:12px;color:var(--sub);text-align:center;gap:10px}
+.empty.drag,main.drag .empty{border-color:var(--accent);color:var(--text)}
+.status{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--sub);background:var(--panel);
+  border:1px solid var(--line);border-radius:6px;padding:3px 8px;line-height:1.4}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);
+  padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:.95}
+kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;background:var(--btn)}
+.hidden{display:none!important}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:auto;min-height:100vh}
+  aside{border-right:0;border-bottom:1px solid var(--line);padding:12px 16px}
+  main{min-height:70vh}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <a class="back" href="../index.html">← ツール一覧へ</a>
+  <h1>画像ぼかしツール</h1>
+  <div class="row" style="margin-bottom:10px">
+    <button class="btn primary" id="openBtn">画像を開く</button>
+    <input type="file" id="file" accept="image/*" class="hidden">
+  </div>
+  <p class="hint" style="margin-top:0">ドラッグ&ドロップ、<kbd>Ctrl</kbd>+<kbd>V</kbd> の貼り付けでも読み込めます。画像は外部に送信されません。</p>
+
+  <div class="sec">
+    <label class="t">選択の形</label>
+    <div class="seg" id="shapeSeg">
+      <button data-v="rect" class="on" title="R">矩形</button>
+      <button data-v="ellipse" title="E">楕円</button>
+      <button data-v="brush" title="B">ブラシ</button>
+    </div>
+    <div id="brushBox" class="hidden" style="margin-top:10px">
+      <label class="t">ブラシの太さ</label>
+      <div class="slider"><input type="range" id="brush" min="4" max="300" value="40"><output id="brushOut">40px</output></div>
+    </div>
+    <p class="hint">Shift を押しながらで正方形/正円。</p>
+  </div>
+
+  <div class="sec">
+    <label class="t">効果</label>
+    <div class="seg" id="effSeg">
+      <button data-v="mosaic" class="on">モザイク</button>
+      <button data-v="blur">ぼかし</button>
+      <button data-v="fill">塗りつぶし</button>
+    </div>
+    <div id="mosaicBox" style="margin-top:10px">
+      <label class="t">ブロックサイズ(粒度)</label>
+      <div class="slider"><input type="range" id="mosaic" min="2" max="120" value="16"><output id="mosaicOut">16px</output></div>
+    </div>
+    <div id="blurBox" class="hidden" style="margin-top:10px">
+      <label class="t">ぼかしの強さ</label>
+      <div class="slider"><input type="range" id="blur" min="1" max="80" value="12"><output id="blurOut">12</output></div>
+    </div>
+    <div id="fillBox" class="hidden" style="margin-top:10px">
+      <label class="t">塗りつぶし色</label>
+      <div class="row"><input type="color" id="color" value="#000000">
+        <button class="btn" data-c="#000000" style="flex:0">黒</button>
+        <button class="btn" data-c="#ffffff" style="flex:0">白</button>
+        <button class="btn" data-c="#808080" style="flex:0">灰</button></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="follow" checked><span>設定変更を直前の範囲にも反映する<br><span style="color:var(--sub);font-size:12px">範囲を作った直後なら、スライダーで強さを調整できます</span></span></label>
+  </div>
+
+  <div class="sec">
+    <label class="t">操作</label>
+    <div class="row">
+      <button class="btn" id="undoBtn" disabled title="Ctrl+Z">元に戻す</button>
+      <button class="btn" id="redoBtn" disabled title="Ctrl+Y">やり直し</button>
+    </div>
+    <div class="row" style="margin-top:6px"><button class="btn" id="resetBtn" disabled>すべて取り消す</button></div>
+  </div>
+
+  <div class="sec">
+    <label class="t">表示</label>
+    <div class="row">
+      <button class="btn" id="zoomOut">−</button>
+      <button class="btn" id="zoomFit">全体</button>
+      <button class="btn" id="zoom100">100%</button>
+      <button class="btn" id="zoomIn">+</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <label class="t">保存</label>
+    <div class="row">
+      <select id="fmt"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
+      <span id="qBox" class="hidden" style="font-size:12px">品質 <input type="number" id="q" min="50" max="100" value="92" style="width:52px;font:inherit;background:var(--btn);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px"></span>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn primary" id="saveBtn" disabled title="Ctrl+S">保存</button>
+      <button class="btn" id="copyBtn" disabled>コピー</button>
+    </div>
+    <p class="hint">保存時に撮影日時・位置情報などのメタデータは含まれません。</p>
+  </div>
+
+  <div class="note"><b>個人情報を隠す用途では「塗りつぶし」を推奨。</b>弱いぼかしや粗くないモザイクは、文字や顔が推測・復元される場合があります。</div>
+</aside>
+
+<main id="main">
+  <div class="wrap">
+    <div class="stage" id="stage">
+      <canvas id="view"></canvas>
+      <canvas id="ov"></canvas>
+    </div>
+  </div>
+  <div class="empty" id="empty">
+    <div style="font-size:16px;font-weight:600">ここに画像をドロップ</div>
+    <div>または <kbd>Ctrl</kbd>+<kbd>V</kbd> で貼り付け / 左の「画像を開く」</div>
+  </div>
+  <div class="status hidden" id="status"></div>
+</main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const view = $('view'), ov = $('ov'), stage = $('stage'), main = $('main');
+  const vctx = view.getContext('2d', { willReadFrequently: true });
+  const octx = ov.getContext('2d');
+
+  const S = { shape:'rect', effect:'mosaic', mosaic:16, blur:12, color:'#000000', brush:40, follow:true };
+  let original = null, base = null, fileName = 'image';
+  let ops = [], redoStack = [], live = false, zoom = 1;
+  let drag = null, hover = null, rafPending = false;
+
+  // ---------- utils ----------
+  const toast = (msg) => { const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1800); };
+  const copyCanvas = (src) => { const c=document.createElement('canvas'); c.width=src.width; c.height=src.height; c.getContext('2d').drawImage(src,0,0); return c; };
+  const clamp = (v,a,b) => v<a?a:v>b?b:v;
+
+  // ---------- image effects ----------
+  function mosaic(id, size){
+    const { width:w, height:h, data:d } = id;
+    for (let by=0; by<h; by+=size){
+      const bh = Math.min(size, h-by);
+      for (let bx=0; bx<w; bx+=size){
+        const bw = Math.min(size, w-bx);
+        let r=0,g=0,b=0,a=0;
+        for (let y=by; y<by+bh; y++){ let i=(y*w+bx)*4; for (let x=0; x<bw; x++, i+=4){ r+=d[i]; g+=d[i+1]; b+=d[i+2]; a+=d[i+3]; } }
+        const n = bw*bh; r=Math.round(r/n); g=Math.round(g/n); b=Math.round(b/n); a=Math.round(a/n);
+        for (let y=by; y<by+bh; y++){ let i=(y*w+bx)*4; for (let x=0; x<bw; x++, i+=4){ d[i]=r; d[i+1]=g; d[i+2]=b; d[i+3]=a; } }
+      }
+    }
+    return id;
+  }
+  function boxesForGauss(sigma, n=3){
+    const wIdeal = Math.sqrt((12*sigma*sigma/n)+1);
+    let wl = Math.floor(wIdeal); if (wl%2===0) wl--;
+    const wu = wl+2;
+    const m = Math.round((12*sigma*sigma - n*wl*wl - 4*n*wl - 3*n)/(-4*wl-4));
+    return Array.from({length:n}, (_,i)=> i<m ? wl : wu);
+  }
+  function boxH(src, dst, w, h, r){
+    const inv = 1/(2*r+1), last = w-1;
+    for (let y=0; y<h; y++){
+      const row = y*w*4;
+      for (let c=0; c<4; c++){
+        let sum = 0;
+        for (let k=-r; k<=r; k++) sum += src[row + clamp(k,0,last)*4 + c];
+        for (let x=0; x<w; x++){
+          dst[row + x*4 + c] = sum*inv;
+          sum += src[row + Math.min(x+r+1,last)*4 + c] - src[row + Math.max(x-r,0)*4 + c];
+        }
+      }
+    }
+  }
+  function boxV(src, dst, w, h, r){
+    const inv = 1/(2*r+1), last = h-1, stride = w*4;
+    for (let x=0; x<w; x++){
+      for (let c=0; c<4; c++){
+        const col = x*4 + c;
+        let sum = 0;
+        for (let k=-r; k<=r; k++) sum += src[clamp(k,0,last)*stride + col];
+        for (let y=0; y<h; y++){
+          dst[y*stride + col] = sum*inv;
+          sum += src[Math.min(y+r+1,last)*stride + col] - src[Math.max(y-r,0)*stride + col];
+        }
+      }
+    }
+  }
+  function gaussBlur(id, sigma){
+    const { width:w, height:h, data:d } = id;
+    const a = new Float32Array(d), b = new Float32Array(d.length);
+    for (const box of boxesForGauss(sigma)){
+      const r = (box-1)/2; if (r<1) continue;
+      boxH(a, b, w, h, r); boxV(b, a, w, h, r);
+    }
+    for (let i=0; i<d.length; i++) d[i] = a[i];
+    return id;
+  }
+
+  // ---------- operations ----------
+  function bbox(op){
+    if (op.shape==='brush'){
+      let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+      for (const p of op.points){ x0=Math.min(x0,p.x); y0=Math.min(y0,p.y); x1=Math.max(x1,p.x); y1=Math.max(y1,p.y); }
+      const r = op.size/2 + 1;
+      return { x0:x0-r, y0:y0-r, x1:x1+r, y1:y1+r };
+    }
+    return { x0:op.x, y0:op.y, x1:op.x+op.w, y1:op.y+op.h };
+  }
+  function drawShape(ctx, op, dx, dy){
+    ctx.beginPath();
+    if (op.shape==='rect'){ ctx.rect(op.x-dx, op.y-dy, op.w, op.h); ctx.fill(); }
+    else if (op.shape==='ellipse'){ ctx.ellipse(op.x+op.w/2-dx, op.y+op.h/2-dy, op.w/2, op.h/2, 0, 0, Math.PI*2); ctx.fill(); }
+    else {
+      const pts = op.points;
+      if (pts.length===1){ ctx.arc(pts[0].x-dx, pts[0].y-dy, op.size/2, 0, Math.PI*2); ctx.fill(); return; }
+      ctx.lineWidth = op.size; ctx.lineCap='round'; ctx.lineJoin='round';
+      ctx.moveTo(pts[0].x-dx, pts[0].y-dy);
+      for (let i=1; i<pts.length; i++) ctx.lineTo(pts[i].x-dx, pts[i].y-dy);
+      ctx.stroke();
+    }
+  }
+  function applyOp(ctx, op){
+    const W = ctx.canvas.width, H = ctx.canvas.height;
+    const bb = bbox(op);
+    let x0 = Math.floor(bb.x0), y0 = Math.floor(bb.y0), x1 = Math.ceil(bb.x1), y1 = Math.ceil(bb.y1);
+    if (op.effect==='blur'){ const p = Math.ceil(op.blur*3); x0-=p; y0-=p; x1+=p; y1+=p; }
+    if (op.effect==='mosaic'){ const s=op.mosaic; x0=Math.floor(x0/s)*s; y0=Math.floor(y0/s)*s; x1=Math.ceil(x1/s)*s; y1=Math.ceil(y1/s)*s; }
+    x0=clamp(x0,0,W); y0=clamp(y0,0,H); x1=clamp(x1,0,W); y1=clamp(y1,0,H);
+    const w = x1-x0, h = y1-y0; if (w<1||h<1) return;
+
+    const mask = document.createElement('canvas'); mask.width=w; mask.height=h;
+    const m = mask.getContext('2d');
+    m.fillStyle = m.strokeStyle = (op.effect==='fill') ? op.color : '#fff';
+    drawShape(m, op, x0, y0);
+    if (op.effect!=='fill'){
+      const id = ctx.getImageData(x0, y0, w, h);
+      if (op.effect==='mosaic') mosaic(id, op.mosaic); else gaussBlur(id, op.blur);
+      const tmp = document.createElement('canvas'); tmp.width=w; tmp.height=h;
+      tmp.getContext('2d').putImageData(id, 0, 0);
+      m.globalCompositeOperation = 'source-in';
+      m.drawImage(tmp, 0, 0);
+    }
+    ctx.drawImage(mask, x0, y0);
+  }
+  const paramsFromSettings = () => ({ effect:S.effect, mosaic:S.mosaic, blur:S.blur, color:S.color });
+
+  function renderAll(){
+    if (!original) return;
+    vctx.clearRect(0,0,view.width,view.height);
+    vctx.drawImage(original, 0, 0);
+    ops.forEach((op,i) => { if (i===ops.length-1) base = copyCanvas(view); applyOp(vctx, op); });
+    if (!ops.length) base = copyCanvas(view);
+  }
+  function commit(op){
+    base = copyCanvas(view);
+    applyOp(vctx, op);
+    ops.push(op); redoStack = []; live = true;
+    refresh();
+  }
+  function tweakLast(){
+    if (!S.follow || !live || !ops.length || !base) return;
+    Object.assign(ops[ops.length-1], paramsFromSettings());
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      vctx.clearRect(0,0,view.width,view.height);
+      vctx.drawImage(base, 0, 0);
+      applyOp(vctx, ops[ops.length-1]);
+    });
+  }
+  function undo(){ if (!ops.length) return; redoStack.push(ops.pop()); renderAll(); live=false; refresh(); }
+  function redo(){ if (!redoStack.length) return; const op=redoStack.pop(); base=copyCanvas(view); applyOp(vctx, op); ops.push(op); live=false; refresh(); }
+  function resetAll(){ if (!ops.length) return; if (!confirm('すべての加工を取り消しますか?')) return; ops=[]; redoStack=[]; live=false; renderAll(); refresh(); }
+
+  function refresh(){
+    $('undoBtn').disabled = !ops.length;
+    $('redoBtn').disabled = !redoStack.length;
+    $('resetBtn').disabled = !ops.length;
+    $('saveBtn').disabled = $('copyBtn').disabled = !original;
+    const st = $('status');
+    if (original){
+      st.classList.remove('hidden');
+      st.textContent = `${original.width} × ${original.height}px ・ 表示 ${Math.round(zoom*100)}% ・ 加工 ${ops.length} 箇所`;
+    }
+  }
+
+  // ---------- loading ----------
+  function loadBlob(blob, name){
+    if (!blob || !blob.type.startsWith('image/')){ toast('画像ファイルではありません'); return; }
+    if (ops.length && !confirm('現在の加工を破棄して新しい画像を開きますか?')) return;
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      original = document.createElement('canvas');
+      original.width = img.naturalWidth; original.height = img.naturalHeight;
+      original.getContext('2d').drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      view.width = ov.width = original.width;
+      view.height = ov.height = original.height;
+      fileName = (name || 'image').replace(/\.[^.]+$/, '');
+      ops = []; redoStack = []; live = false;
+      renderAll();
+      stage.style.display = 'block';
+      $('empty').classList.add('hidden');
+      fit();
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('画像を読み込めませんでした'); };
+    img.src = url;
+  }
+  $('openBtn').onclick = () => $('file').click();
+  $('file').onchange = e => { const f=e.target.files[0]; if (f) loadBlob(f, f.name); e.target.value=''; };
+  window.addEventListener('paste', e => {
+    const item = [...(e.clipboardData?.items||[])].find(i => i.type.startsWith('image/'));
+    if (item){ e.preventDefault(); loadBlob(item.getAsFile(), 'pasted'); }
+  });
+  ['dragenter','dragover'].forEach(t => main.addEventListener(t, e => { e.preventDefault(); main.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(t => main.addEventListener(t, e => { e.preventDefault(); if (t==='dragleave' && main.contains(e.relatedTarget)) return; main.classList.remove('drag'); }));
+  main.addEventListener('drop', e => { const f=e.dataTransfer.files[0]; if (f) loadBlob(f, f.name); });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+
+  // ---------- zoom ----------
+  function setZoom(z){
+    if (!original) return;
+    zoom = clamp(z, 0.05, 8);
+    stage.style.width = (original.width*zoom) + 'px';
+    stage.style.height = (original.height*zoom) + 'px';
+    view.style.width = '100%'; view.style.height = '100%';
+    drawOverlay(); refresh();
+  }
+  function fit(){
+    if (!original) return;
+    const aw = main.clientWidth - 40, ah = main.clientHeight - 40;
+    setZoom(Math.min(aw/original.width, ah/original.height, 1));
+  }
+  $('zoomFit').onclick = fit;
+  $('zoom100').onclick = () => setZoom(1);
+  $('zoomIn').onclick = () => setZoom(zoom*1.25);
+  $('zoomOut').onclick = () => setZoom(zoom/1.25);
+  main.addEventListener('wheel', e => { if (e.ctrlKey && original){ e.preventDefault(); setZoom(zoom * (e.deltaY<0 ? 1.1 : 1/1.1)); } }, { passive:false });
+  window.addEventListener('resize', () => { if (original && zoom<=1) fit(); });
+
+  // ---------- pointer / selection ----------
+  function toImg(e){
+    const r = ov.getBoundingClientRect();
+    return { x:(e.clientX-r.left)*ov.width/r.width, y:(e.clientY-r.top)*ov.height/r.height };
+  }
+  function rectFrom(a, b, square){
+    let w = b.x-a.x, h = b.y-a.y;
+    if (square){ const s=Math.max(Math.abs(w),Math.abs(h)); w=Math.sign(w||1)*s; h=Math.sign(h||1)*s; }
+    return { x:Math.min(a.x,a.x+w), y:Math.min(a.y,a.y+h), w:Math.abs(w), h:Math.abs(h) };
+  }
+  function drawOverlay(){
+    octx.clearRect(0,0,ov.width,ov.height);
+    const px = ov.width / (ov.getBoundingClientRect().width || ov.width);
+    const dashOutline = (pathFn) => {
+      octx.lineWidth = 3*px; octx.strokeStyle='rgba(0,0,0,.75)'; octx.setLineDash([]); pathFn(); octx.stroke();
+      octx.lineWidth = 1.5*px; octx.strokeStyle='#fff'; octx.setLineDash([6*px,4*px]); pathFn(); octx.stroke();
+      octx.setLineDash([]);
+    };
+    if (drag && drag.shape!=='brush' && drag.cur){
+      const r = rectFrom(drag.start, drag.cur, drag.square);
+      octx.fillStyle='rgba(47,93,138,.18)';
+      if (drag.shape==='rect'){ octx.fillRect(r.x,r.y,r.w,r.h); dashOutline(()=>{ octx.beginPath(); octx.rect(r.x,r.y,r.w,r.h); }); }
+      else { const p=()=>{ octx.beginPath(); octx.ellipse(r.x+r.w/2,r.y+r.h/2,Math.max(r.w/2,.1),Math.max(r.h/2,.1),0,0,Math.PI*2); }; p(); octx.fill(); dashOutline(p); }
+    }
+    if (drag && drag.shape==='brush'){
+      octx.globalAlpha=.45; octx.fillStyle=octx.strokeStyle='#2f5d8a';
+      drawShape(octx, { shape:'brush', points:drag.points, size:S.brush }, 0, 0);
+      octx.globalAlpha=1;
+    }
+    if (S.shape==='brush' && hover){
+      dashOutline(()=>{ octx.beginPath(); octx.arc(hover.x, hover.y, S.brush/2, 0, Math.PI*2); });
+    }
+  }
+  ov.addEventListener('pointerdown', e => {
+    if (!original || e.button!==0) return;
+    ov.setPointerCapture(e.pointerId);
+    const p = toImg(e);
+    drag = { shape:S.shape, start:p, cur:p, points:[p], square:e.shiftKey };
+    drawOverlay();
+  });
+  ov.addEventListener('pointermove', e => {
+    if (!original) return;
+    const p = toImg(e); hover = p;
+    if (drag){
+      drag.cur = p; drag.square = e.shiftKey;
+      if (drag.shape==='brush'){
+        const last = drag.points[drag.points.length-1];
+        if (Math.hypot(p.x-last.x, p.y-last.y) >= Math.max(1, S.brush/8)) drag.points.push(p);
+      }
+    }
+    drawOverlay();
+  });
+  ov.addEventListener('pointerleave', () => { if (!drag){ hover=null; drawOverlay(); } });
+  const endDrag = e => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    let op;
+    if (d.shape==='brush'){
+      op = { shape:'brush', points:d.points, size:S.brush };
+    } else {
+      const r = rectFrom(d.start, d.cur, d.square);
+      if (r.w<3 || r.h<3){ drawOverlay(); return; }
+      op = { shape:d.shape, ...r };
+    }
+    Object.assign(op, paramsFromSettings());
+    commit(op);
+    drawOverlay();
+  };
+  ov.addEventListener('pointerup', endDrag);
+  ov.addEventListener('pointercancel', () => { drag=null; drawOverlay(); });
+
+  // ---------- controls ----------
+  function seg(id, key, after){
+    const el = $(id);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      setSeg(id, key, b.dataset.v); after && after();
+    });
+  }
+  function setSeg(id, key, v){
+    S[key] = v;
+    [...$(id).children].forEach(b => b.classList.toggle('on', b.dataset.v===v));
+  }
+  function updateShapeUI(){ $('brushBox').classList.toggle('hidden', S.shape!=='brush'); drawOverlay(); }
+  function updateEffectUI(){
+    $('mosaicBox').classList.toggle('hidden', S.effect!=='mosaic');
+    $('blurBox').classList.toggle('hidden', S.effect!=='blur');
+    $('fillBox').classList.toggle('hidden', S.effect!=='fill');
+  }
+  seg('shapeSeg', 'shape', updateShapeUI);
+  seg('effSeg', 'effect', () => { updateEffectUI(); tweakLast(); });
+
+  const bindRange = (id, key, fmt) => {
+    const el=$(id), out=$(id+'Out');
+    const upd = () => { S[key]=+el.value; out.textContent=fmt(+el.value); };
+    el.addEventListener('input', () => { upd(); if (key!=='brush') tweakLast(); else drawOverlay(); });
+    upd();
+  };
+  bindRange('mosaic','mosaic', v=>v+'px');
+  bindRange('blur','blur', v=>String(v));
+  bindRange('brush','brush', v=>v+'px');
+  $('color').addEventListener('input', e => { S.color=e.target.value; tweakLast(); });
+  document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.color=b.dataset.c; $('color').value=b.dataset.c; tweakLast(); });
+  $('follow').onchange = e => S.follow = e.target.checked;
+
+  $('undoBtn').onclick = undo; $('redoBtn').onclick = redo; $('resetBtn').onclick = resetAll;
+
+  // ---------- export ----------
+  $('fmt').onchange = () => $('qBox').classList.toggle('hidden', $('fmt').value!=='jpeg');
+  function exportBlob(type, q){
+    return new Promise(res => {
+      let src = view;
+      if (type==='image/jpeg'){
+        src = document.createElement('canvas'); src.width=view.width; src.height=view.height;
+        const c = src.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,src.width,src.height); c.drawImage(view,0,0);
+      }
+      src.toBlob(res, type, q);
+    });
+  }
+  async function save(){
+    if (!original) return;
+    const jpeg = $('fmt').value==='jpeg';
+    const blob = await exportBlob(jpeg?'image/jpeg':'image/png', clamp(+$('q').value||92,50,100)/100);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${fileName}_masked.${jpeg?'jpg':'png'}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  }
+  async function copy(){
+    if (!original) return;
+    try{
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': exportBlob('image/png') })]);
+      toast('クリップボードにコピーしました');
+    }catch(err){ toast('このブラウザではコピーできません。保存を使ってください'); }
+  }
+  $('saveBtn').onclick = save;
+  $('copyBtn').onclick = copy;
+
+  // ---------- keyboard ----------
+  window.addEventListener('keydown', e => {
+    if (e.target.matches('input[type=number],select')) return;
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && k==='z' && !e.shiftKey){ e.preventDefault(); undo(); }
+    else if (mod && (k==='y' || (k==='z' && e.shiftKey))){ e.preventDefault(); redo(); }
+    else if (mod && k==='s'){ e.preventDefault(); save(); }
+    else if (mod && k==='o'){ e.preventDefault(); $('file').click(); }
+    else if (!mod && k==='r'){ setSeg('shapeSeg','shape','rect'); updateShapeUI(); }
+    else if (!mod && k==='e'){ setSeg('shapeSeg','shape','ellipse'); updateShapeUI(); }
+    else if (!mod && k==='b'){ setSeg('shapeSeg','shape','brush'); updateShapeUI(); }
+    else if (!mod && (k==='[' || k===']')){
+      const el=$('brush'); el.value = clamp(+el.value + (k===']'?5:-5), +el.min, +el.max); el.dispatchEvent(new Event('input'));
+    }
+  });
+
+  updateEffectUI(); updateShapeUI(); refresh();
+})();
+</script>
+</body>
+</html>
