@@ -30,7 +30,16 @@
   .srcs label { display: inline-flex; gap: .25rem; align-items: center; margin: .15rem .8rem .15rem 0; }
   .ng { color: #d33; font-size: .8rem; }
   textarea { width: 100%; box-sizing: border-box; min-height: 3.5rem; font: inherit; padding: .4rem; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
-  h2.day { font-size: 1rem; margin: 1.4rem 0 .4rem; padding-bottom: .2rem; border-bottom: 1px solid var(--line); }
+  h2.day { font-size: 1.25rem; margin: 2rem 0 .5rem; padding: .35rem .7rem; border-left: 6px solid var(--accent); background: #4a7fd41a; border-radius: 0 6px 6px 0; display: flex; align-items: baseline; gap: .6rem; }
+  h2.day .cnt, details.old .cnt { font-size: .8rem; font-weight: normal; color: var(--muted); }
+  details.old { padding: 0; border: none; margin: .6rem 0; }
+  details.old > summary { list-style: none; padding: .5rem .7rem; border-left: 6px solid var(--muted); background: #8881; border-radius: 0 6px 6px 0; }
+  details.old > summary::-webkit-details-marker { display: none; }
+  details.old > summary::before { content: "▶"; font-size: .75rem; margin-right: .5rem; color: var(--muted); }
+  details.old[open] > summary::before { content: "▼"; }
+  details.old .d { font-size: 1.1rem; font-weight: 700; }
+  details.old .topics { display: block; font-size: .85rem; color: var(--muted); margin-top: .15rem; padding-left: 1.2rem; }
+  details.old > ul { padding: 0 .2rem; }
   ul.items { list-style: none; padding: 0; margin: 0; }
   ul.items li { padding: .55rem .2rem; border-bottom: 1px dashed var(--line); }
   ul.items li.hit { background: var(--hl); border-radius: 6px; }
@@ -63,8 +72,8 @@
   <input type="search" id="q" placeholder="キーワードで絞り込み（例: VPN, Windows, CVE-2026-）" autocomplete="off">
   <select id="period">
     <option value="1">24時間以内</option>
-    <option value="3" selected>3日以内</option>
-    <option value="7">7日以内</option>
+    <option value="3">3日以内</option>
+    <option value="7" selected>7日以内</option>
     <option value="30">30日以内</option>
   </select>
 </div>
@@ -121,7 +130,7 @@
   kwEl.value = store.get("keywords", DEFAULT_KW);
   const q = document.getElementById("q");
   const period = document.getElementById("period");
-  period.value = String(store.get("period", 3));
+  period.value = String(store.get("period", 7));
   const sevOnly = document.getElementById("sevOnly");
   const kwOnly = document.getElementById("kwOnly");
   sevOnly.checked = store.get("sevOnly", true);
@@ -194,15 +203,44 @@
     out.textContent = "";
     if (!list.length) { const p = document.createElement("p"); p.className = "empty"; p.textContent = "該当する記事はありません。"; out.append(p); return; }
 
-    let curDay = "", ul = null;
+    // 日付ごとにまとめる。今日を含む3日分はそのまま表示し、4日以上前は折りたたむ
+    const groups = [];
     for (const it of list) {
       const day = dayKey(it.date);
-      if (day !== curDay) {
-        curDay = day;
-        const h = document.createElement("h2"); h.className = "day"; h.textContent = day; out.append(h);
-        ul = document.createElement("ul"); ul.className = "items"; out.append(ul);
+      if (!groups.length || groups[groups.length - 1].day !== day) groups.push({ day, date: it.date, items: [] });
+      groups[groups.length - 1].items.push(it);
+    }
+    const todayNum = jstDayNum(new Date().toISOString());
+    for (const g of groups) {
+      const ul = document.createElement("ul"); ul.className = "items";
+      if (todayNum - jstDayNum(g.date) >= 3) {
+        const det = document.createElement("details"); det.className = "old";
+        const sm = document.createElement("summary");
+        const d = document.createElement("span"); d.className = "d"; d.textContent = g.day;
+        const c = document.createElement("span"); c.className = "cnt"; c.textContent = ` ${g.items.length}件`;
+        const tp = document.createElement("span"); tp.className = "topics";
+        const titles = [...new Set(g.items.map(it => shortTitle(it.title)))].slice(0, 3);
+        tp.textContent = titles.join("・") + (g.items.length > titles.length ? " ほか" : "");
+        sm.append(d, c, tp); det.append(sm, ul); out.append(det);
+      } else {
+        const h = document.createElement("h2"); h.className = "day"; h.textContent = g.day;
+        const c = document.createElement("span"); c.className = "cnt"; c.textContent = `${g.items.length}件`; h.append(c);
+        out.append(h, ul);
       }
-      const hits = hitOf(it);
+      for (const it of g.items) ul.append(itemEl(it, hitOf(it)));
+    }
+  }
+
+  // 折りたたみ見出し用にタイトルを短くする
+  function shortTitle(t) {
+    t = t.replace(/^【[^】]*】\s*/, "").replace(/\s*[-－|｜]\s*[^-－|｜]{0,20}$/, "").trim();
+    return t.length > 30 ? t.slice(0, 29) + "…" : t;
+  }
+  function jstDayNum(iso) {
+    const d = new Date(new Date(iso).getTime() + 9 * 3600000);
+    return Math.floor(d.getTime() / 86400000);
+  }
+  function itemEl(it, hits) {
       const li = document.createElement("li");
       if (hits.length) li.className = "hit";
       const t = document.createElement("div"); t.className = "t";
@@ -219,8 +257,7 @@
       sub.append(document.createTextNode(((srcById[it.src] || {}).name || it.src) + " ・ " + fmtJST(it.date)));
       li.append(t, sub);
       if (it.summary && it.summary !== it.title) { const s = document.createElement("div"); s.className = "sum"; s.textContent = it.summary; li.append(s); }
-      ul.append(li);
-    }
+      return li;
   }
 
   q.addEventListener("input", render);
