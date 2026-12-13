@@ -44,6 +44,7 @@ KEEP_DAYS = 30          # これより古い記事は消す
 MAX_PER_SOURCE = 80     # 1つの情報源から残す最大件数
 MAX_SUMMARY = 220       # 要約の最大文字数
 TIMEOUT = 25
+REFRESH_HOURS = 6     # 変化がなくても、この時間ごとに「最終更新」を進める
 UA = "Mozilla/5.0 (compatible; tools-security-news/1.0; GitHub Actions)"
 JST = dt.timezone(dt.timedelta(hours=9))
 
@@ -269,7 +270,11 @@ def main() -> int:
     if ok_count == 0:
         print("すべての情報源で取得に失敗しました。ページは更新しません", file=sys.stderr)
         return 1
-    if old_items and {i["link"] for i in old_items} == {i["link"] for i in kept} and \
+    # 記事に変化がなくても、最後の書き込みから REFRESH_HOURS 以上たっていれば
+    # 「最終更新」の時刻を進めるために書き込む（自動更新が動いていることが分かるように）
+    last = parse_date(old.get("updated"))
+    fresh = last is not None and now_utc() - last < dt.timedelta(hours=REFRESH_HOURS)
+    if fresh and old_items and {i["link"] for i in old_items} == {i["link"] for i in kept} and \
             [s["ok"] for s in old.get("sources", [])] == [s["ok"] for s in sources]:
         print("変化なし。ページは更新しません")
         return 0

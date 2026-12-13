@@ -2,8 +2,9 @@ name: セキュリティ情報の自動更新
 
 on:
   schedule:
-    # 日本時間 7時・12時・17時・22時ごろ（GitHubの混雑で数十分遅れることがあります）
-    - cron: "5 22,3,8,13 * * *"
+    # 1時間ごと（毎時17分）。GitHubの定期実行は混雑時に間引かれることがあるため、
+    # 回数を多めにして取りこぼしを防ぐ。記事に変化がなければ書き込みはしない（6時間ごとに時刻だけ更新）
+    - cron: "17 * * * *"
   workflow_dispatch:      # Actions 画面の「Run workflow」で手動実行
   pull_request:           # PRでは取得テストだけ行い、書き込みはしない
     paths:
@@ -47,6 +48,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add tools/security-news.html
           git commit -m "セキュリティ情報を自動更新"
+          git pull --rebase -q origin main
           git push
           # 念のため GitHub Pages の再構築を依頼（失敗しても問題なし）
           gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null 2>&1 || true
