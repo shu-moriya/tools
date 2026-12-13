@@ -49,6 +49,7 @@
   .b-kw { color: #8a6d00; }
   .empty { color: var(--muted); padding: 1rem 0; }
   button.small { font-size: .8rem; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+  label.opt { font-size: .85rem; display: inline-flex; gap: .25rem; align-items: center; }
   footer { margin: 2rem 0; font-size: .8rem; color: var(--muted); }
 </style>
 </head>
@@ -62,10 +63,14 @@
   <input type="search" id="q" placeholder="キーワードで絞り込み（例: VPN, Windows, CVE-2026-）" autocomplete="off">
   <select id="period">
     <option value="1">24時間以内</option>
-    <option value="3">3日以内</option>
-    <option value="7" selected>7日以内</option>
+    <option value="3" selected>3日以内</option>
+    <option value="7">7日以内</option>
     <option value="30">30日以内</option>
   </select>
+</div>
+<div class="bar">
+  <label class="opt"><input type="checkbox" id="sevOnly"> 脆弱性は緊急・重要・悪用確認済みのみ</label>
+  <label class="opt"><input type="checkbox" id="kwOnly"> ★注目キーワードに一致した記事のみ</label>
   <button class="small" id="markRead" title="NEW の印を消します">すべて既読にする</button>
 </div>
 
@@ -116,7 +121,15 @@
   kwEl.value = store.get("keywords", DEFAULT_KW);
   const q = document.getElementById("q");
   const period = document.getElementById("period");
-  period.value = String(store.get("period", 7));
+  period.value = String(store.get("period", 3));
+  const sevOnly = document.getElementById("sevOnly");
+  const kwOnly = document.getElementById("kwOnly");
+  sevOnly.checked = store.get("sevOnly", true);
+  kwOnly.checked = store.get("kwOnly", false);
+  // 深刻度が付いている脆弱性（JVN・JVN iPedia・CISA）は緊急・重要・悪用確認済みだけ残す。
+  // JPCERT/CC・IPA の注意喚起のように深刻度が付かない記事は、選ばれた重要情報なので常に表示する。
+  const IMPORTANT = new Set(["critical", "high", "exploited"]);
+  const sevPass = it => !sevOnly.checked || kindOf(it) !== "vuln" || !it.severity || IMPORTANT.has(it.severity);
 
   const fmtJST = (iso, withTime = true) => {
     const d = new Date(iso);
@@ -157,10 +170,11 @@
   function render() {
     const kws = keywords();
     const word = q.value.trim().toLowerCase();
-    const since = Date.now() - Number(period.value) * 86400000;
-    const base = items.filter(it => !hidden.has(it.src) && new Date(it.date).getTime() >= since &&
-      (!word || (it.title + " " + it.summary).toLowerCase().includes(word)));
     const hitOf = it => { const t = (it.title + " " + it.summary).toLowerCase(); return kws.filter(k => t.includes(k.toLowerCase())); };
+    const since = Date.now() - Number(period.value) * 86400000;
+    const base = items.filter(it => !hidden.has(it.src) && new Date(it.date).getTime() >= since && sevPass(it) &&
+      (!kwOnly.checked || hitOf(it).length) &&
+      (!word || (it.title + " " + it.summary).toLowerCase().includes(word)));
 
     const counts = { all: base.length, vuln: 0, news: 0, kw: 0, new: 0 };
     for (const it of base) { counts[kindOf(it)]++; if (hitOf(it).length) counts.kw++; if (isNew(it)) counts.new++; }
@@ -210,6 +224,8 @@
   }
 
   q.addEventListener("input", render);
+  sevOnly.addEventListener("change", () => { store.set("sevOnly", sevOnly.checked); render(); });
+  kwOnly.addEventListener("change", () => { store.set("kwOnly", kwOnly.checked); render(); });
   period.addEventListener("change", () => { store.set("period", Number(period.value)); render(); });
   kwEl.addEventListener("input", () => { store.set("keywords", kwEl.value); render(); });
   document.getElementById("markRead").addEventListener("click", () => {
