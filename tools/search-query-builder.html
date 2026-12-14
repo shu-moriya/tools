@@ -66,6 +66,15 @@
     font: inherit; font-size: .95rem; padding: .35rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); min-width: 0;
   }
   input[type=text] { flex: 1 1 220px; }
+  /* 入力欄の × ボタン */
+  .clr { position: relative; display: inline-flex; min-width: 0; }
+  .clr.wide { flex: 1 1 220px; }
+  .clr > input { flex: 1 1 auto; width: 100%; padding-right: 1.9rem; }
+  .clr > input[type=number] { width: 8rem; }
+  .clr > button { position: absolute; right: .3rem; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--sub); font-size: 1.05rem; line-height: 1; padding: .15rem .3rem; border-radius: 4px; }
+  .clr > button:hover { color: var(--fg); background: var(--code-bg); }
+  .clr > button[hidden] { display: none; }
+  input[type=number]::-webkit-inner-spin-button { margin-right: 1.4rem; }
   input[type=number] { width: 8rem; }
   input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
   .chk { display: inline-flex; gap: .3rem; align-items: center; font-size: .92rem; }
@@ -697,6 +706,7 @@
       nl.append(li);
     }
     localStorage.setItem(KEY + "draft", JSON.stringify(snapshot()));
+    syncClears();
   }
 
   function safeDecode(u) { try { return decodeURI(u); } catch { return u; } }
@@ -749,6 +759,22 @@
     $("save-name").value = "";
     renderSaved();
   });
+
+  // ---------- 入力欄の × ボタン（中身を消す）----------
+  document.querySelectorAll('#form input[type=text], #form input[type=number], #save-name').forEach(inp => {
+    const wrap = document.createElement("span");
+    wrap.className = "clr" + (inp.type === "text" ? " wide" : "");
+    inp.replaceWith(wrap);
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.textContent = "×"; btn.title = "消す"; btn.setAttribute("aria-label", "入力を消す");
+    btn.addEventListener("click", () => { inp.value = ""; inp.dispatchEvent(new Event("input", { bubbles: true })); inp.focus(); });
+    wrap.append(inp, btn);
+    const sync = () => { btn.hidden = inp.value === "" || inp.disabled; };
+    inp.addEventListener("input", sync);
+    inp._syncClear = sync;
+    sync();
+  });
+  function syncClears() { document.querySelectorAll(".clr > input").forEach(i => i._syncClear && i._syncClear()); }
 
   // ---------- 操作 ----------
   document.querySelectorAll("#form input, #form select").forEach(el => el.addEventListener("input", update));
