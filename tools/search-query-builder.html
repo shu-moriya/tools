@@ -233,8 +233,11 @@
     <tr><td>X（旧Twitter）</td><td><code>from:</code> <code>to:</code> <code>since:</code> <code>until:</code> <code>min_faves:</code> <code>min_retweets:</code> <code>filter:images</code> <code>-filter:replies</code> <code>lang:ja</code> <code>A OR B</code></td><td>until: はその日を含みません。near:（場所）は現在ほぼ効きません。X側の変更で効かなくなることがあります。</td></tr>
     <tr><td>Yahoo!オークション</td><td>検索窓で <code>"語順そのまま"</code> <code>-除外</code> <code>（A B）</code>（かっこで囲むとどれか）。価格・状態・並び順はURLで指定</td><td>OR と書くとふつうの語として扱われます。落札相場は「売り切れ・落札済み」を選ぶと過去の落札一覧を開きます。</td></tr>
     <tr><td>メルカリ</td><td>URLで「除外キーワード / 価格 / 状態 / 販売中・売り切れ / 送料込み / 並び順」を指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」はできません。</td></tr>
+    <tr><td>Yahoo!フリマ</td><td>検索窓で <code>-除外</code>。価格・状態・販売中/売り切れ・並び順はURLで指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」「送料」は指定できません。</td></tr>
+    <tr><td>ラクマ</td><td>URLで「除外キーワード / 価格 / 状態 / 販売中・売切れ / 送料込み / 並び順」を指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」はできません。</td></tr>
     <tr><td>Amazon</td><td>URLで「価格 / 新品・中古 / 送料無料 / 星4以上 / 販売元Amazon / 並び順」を指定。<code>"語順そのまま"</code> は検索窓で効きます</td><td>除外（-語）や OR は効きません。URLの記法は非公式で、変わることがあります。</td></tr>
     <tr><td>楽天市場</td><td>URLで「除外キーワード / 価格 / 新品・中古 / 送料無料 / 星4以上 / 並び順」を指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」「語順そのまま」はできません。</td></tr>
+    <tr><td>Yahoo!ショッピング</td><td>検索窓で <code>-除外</code>。価格・新品/中古・送料無料・並び順（安い/高い/レビュー件数）はURLで指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」と新着順はありません。</td></tr>
   </table>
   <p class="hint">2026年12月時点で、各社の公式ヘルプと公開されている検証記事をもとに作っています。ショッピングサイトのURLの書き方は公式に公開されていないため、使えなくなったら「検索ページを開く」で開いた画面で条件を確かめてください。</p>
 </details>
@@ -402,6 +405,37 @@
       },
     },
     {
+      id: "paypayfleamarket", name: "Yahoo!フリマ", kind: "shop", official: false,
+      fields: ["all", "phrase", "exclude", "price", "cond", "sale", "sort"],
+      why: { any: "Yahoo!フリマでは指定できません", where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "出品日では絞れません（新着順を使ってください）", xfrom: "X専用の条件です", free: "指定できません", star4: "指定できません", amzonly: "Amazon 専用です" },
+      presets: [
+        { label: "販売中を新着順", set: { "f-sale": "on", "f-sort": "new" } },
+        { label: "売り切れで相場を見る", set: { "f-sale": "sold" } },
+        { label: "中古を安い順", set: { "f-cond": "used", "f-sort": "cheap" } },
+        { label: "ジャンクを除く", set: { "f-exclude": "ジャンク 難あり" } },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        const kw = [...c.all, ...(c.phrase ? [c.phrase] : [])];
+        if (c.phrase) notes.push({ text: "語順そのままの指定（完全一致）はできないので、ふつうのキーワードとして入れます。" });
+        kw.forEach(w => parts.push([w, `「${w}」を含む`]));
+        c.exclude.forEach(w => parts.push(["-" + w, `「${w}」を含む商品を除く`]));
+        const q = parts.map(x => x[0]).join(" ");
+        const p = new URLSearchParams();
+        if (c.pmin) p.set("minPrice", c.pmin);
+        if (c.pmax) p.set("maxPrice", c.pmax);
+        if (c.pmin || c.pmax) parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "価格の範囲"]);
+        if (c.cond) { p.set("conditions", c.cond === "new" ? "NEW" : "USED10,USED20,USED40,USED60"); parts.push([c.cond === "new" ? "未使用" : "未使用以外すべて", "商品の状態"]); }
+        if (c.sale === "on") { p.set("open", "1"); parts.push(["販売中", "販売状況"]); }
+        if (c.sale === "sold") { p.set("sold", "1"); parts.push(["売り切れ", "販売状況"]); }
+        const sorts = { cheap: ["price", "asc", "価格が安い順"], high: ["price", "desc", "価格が高い順"], new: ["openTime", "desc", "新着順"], popular: ["likeCounts", "desc", "いいね！の多い順"] };
+        if (c.sort === "ending") notes.push({ text: "「終了が近い順」はオークション用です。Yahoo!フリマでは使えません。" });
+        else if (c.sort && sorts[c.sort]) { p.set("sort", sorts[c.sort][0]); p.set("order", sorts[c.sort][1]); parts.push([sorts[c.sort][2], "並び順"]); }
+        const qs = p.toString();
+        return { query: q, url: kw.length ? "https://paypayfleamarket.yahoo.co.jp/search/" + encodeURIComponent(q) + (qs ? "?" + qs : "") : "", parts, notes };
+      },
+    },
+    {
       id: "mercari", name: "メルカリ", kind: "shop", official: false,
       fields: ["all", "phrase", "exclude", "price", "cond", "sale", "free", "sort"],
       why: { any: "メルカリでは指定できません", where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "出品日では絞れません（新着順を使ってください）", xfrom: "X専用の条件です", star4: "指定できません", amzonly: "Amazon 専用です" },
@@ -429,6 +463,36 @@
         if (c.sort === "ending") notes.push({ text: "「終了が近い順」はオークション用です。メルカリでは使えません。" });
         else if (c.sort && sorts[c.sort]) { p.set("sort", sorts[c.sort][0]); p.set("order", sorts[c.sort][1]); parts.push([sorts[c.sort][2], "並び順"]); }
         return { query: kw.join(" "), url: kw.length ? "https://jp.mercari.com/search?" + p : "", parts, notes };
+      },
+    },
+    {
+      id: "rakuma", name: "ラクマ", kind: "shop", official: false,
+      fields: ["all", "phrase", "exclude", "price", "cond", "sale", "free", "sort"],
+      why: { any: "ラクマでは指定できません", where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "出品日では絞れません（新着順を使ってください）", xfrom: "X専用の条件です", star4: "指定できません", amzonly: "Amazon 専用です" },
+      presets: [
+        { label: "販売中を新着順", set: { "f-sale": "on", "f-sort": "new" } },
+        { label: "売り切れで相場を見る", set: { "f-sale": "sold" } },
+        { label: "新品・未使用を安い順", set: { "f-cond": "new", "f-sort": "cheap" } },
+        { label: "ジャンクを除く", set: { "f-exclude": "ジャンク 難あり" } },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        const kw = [...c.all, ...(c.phrase ? [c.phrase] : [])];
+        if (c.phrase) notes.push({ text: "語順そのままの指定（完全一致）はできないので、ふつうのキーワードとして入れます。" });
+        const p = new URLSearchParams();
+        if (kw.length) { p.set("query", kw.join(" ")); parts.push([kw.join(" "), "キーワード"]); }
+        if (c.exclude.length) { p.set("excluded_query", c.exclude.join(" ")); parts.push([c.exclude.join(" "), "除外キーワード"]); }
+        if (c.pmin) p.set("min", c.pmin);
+        if (c.pmax) p.set("max", c.pmax);
+        if (c.pmin || c.pmax) parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "価格の範囲"]);
+        if (c.cond) { p.set("statuses", c.cond === "new" ? "5" : "4,6,3,2,1"); parts.push([c.cond === "new" ? "新品、未使用" : "未使用以外すべて", "商品の状態"]); }
+        if (c.sale === "on") { p.set("transaction", "selling"); parts.push(["販売中のみ", "販売状況"]); }
+        if (c.sale === "sold") { p.set("transaction", "soldout"); parts.push(["売切れのみ", "販売状況"]); }
+        if (c.free) { p.set("carriage", "1"); parts.push(["送料込み", "配送料の負担"]); }
+        const sorts = { cheap: ["sell_price", "asc", "安い順"], high: ["sell_price", "desc", "高い順"], new: ["created_at", "desc", "新着順"], popular: ["like_count", "desc", "いいねが多い順"] };
+        if (c.sort === "ending") notes.push({ text: "「終了が近い順」はオークション用です。ラクマでは使えません。" });
+        else if (c.sort && sorts[c.sort]) { p.set("sort", sorts[c.sort][0]); p.set("order", sorts[c.sort][1]); parts.push([sorts[c.sort][2], "並び順"]); }
+        return { query: kw.join(" "), url: kw.length ? "https://fril.jp/s?" + p : "", parts, notes };
       },
     },
     {
@@ -490,6 +554,35 @@
         const path = kw.flatMap(w => w.split(/\s+/)).map(w => encodeURIComponent(w)).join("+");
         const qs = p.toString();
         return { query: kw.join(" "), url: kw.length ? `https://search.rakuten.co.jp/search/mall/${path}/` + (qs ? "?" + qs : "") : "", parts, notes };
+      },
+    },
+    {
+      id: "yshopping", name: "Yahoo!ショッピング", kind: "shop", official: false,
+      fields: ["all", "phrase", "exclude", "price", "cond", "free", "sort"],
+      why: { any: "Yahoo!ショッピングでは指定できません", where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "指定できません", xfrom: "X専用の条件です", sale: "指定できません", star4: "指定できません", amzonly: "Amazon 専用です" },
+      presets: [
+        { label: "送料無料を安い順", set: { "f-free": true, "f-sort": "cheap" } },
+        { label: "レビューの多い順", set: { "f-sort": "popular" } },
+        { label: "中古だけ", set: { "f-cond": "used" } },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        const kw = [...c.all, ...(c.phrase ? [c.phrase] : [])];
+        if (c.phrase) notes.push({ text: "語順そのままの指定（完全一致）はできないので、ふつうのキーワードとして入れます。" });
+        kw.forEach(w => parts.push([w, `「${w}」を含む`]));
+        c.exclude.forEach(w => parts.push(["-" + w, `「${w}」を含む商品を除く`]));
+        const q = parts.map(x => x[0]).join(" ");
+        const p = new URLSearchParams({ p: q });
+        if (c.pmin) p.set("pf", c.pmin);
+        if (c.pmax) p.set("pt", c.pmax);
+        if (c.pmin || c.pmax) parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "価格の範囲"]);
+        if (c.cond) { p.set("used", c.cond === "new" ? "2" : "1"); parts.push([c.cond === "new" ? "新品" : "中古", "商品の状態"]); }
+        if (c.free) { p.set("ship", "on"); parts.push(["送料無料", "送料"]); }
+        const sorts = { cheap: ["2", "価格が安い順"], high: ["3", "価格が高い順"], popular: ["8", "レビュー件数順"] };
+        if (c.sort === "ending") notes.push({ text: "「終了が近い順」はオークション用です。Yahoo!ショッピングでは使えません。" });
+        else if (c.sort === "new") notes.push({ text: "Yahoo!ショッピングには「新着順」がありません。" });
+        else if (c.sort && sorts[c.sort]) { p.set("X", sorts[c.sort][0]); parts.push([sorts[c.sort][1], "並び順"]); }
+        return { query: q, url: kw.length ? "https://shopping.yahoo.co.jp/search?" + p : "", parts, notes };
       },
     },
   ];
