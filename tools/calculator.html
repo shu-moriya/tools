@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>テープ付き電卓</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --card: #fff; --fg: #1d232b; --sub: #5b6573; --line: #dde1e7;
+    --accent: #2563eb; --accent-bg: #e8effd; --key: #eef1f5; --key-op: #e2e8f2; --key-eq: #2563eb;
+    --err: #b91c1c; --ok: #0f766e; --flash: #fde68a; --time: #7a4fb5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181d; --card: #1e232a; --fg: #e5e8ec; --sub: #9aa4b1; --line: #333b45;
+      --accent: #7aa7ff; --accent-bg: #23314a; --key: #2a3039; --key-op: #313a48; --key-eq: #3b6fd6;
+      --err: #f28b8b; --ok: #6fd6c6; --flash: #7a5f14; --time: #c6a6f0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 1rem; }
+  a.back { font-size: .9rem; color: var(--accent); }
+  h1 { font-size: 1.45rem; margin: .4rem 0 .1rem; }
+  .lead { color: var(--sub); margin: 0 0 .8rem; font-size: .9rem; }
+  .num, .mono { font-family: "Cascadia Mono", Consolas, "BIZ UDGothic", "MS Gothic", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: minmax(330px, 420px) 1fr; gap: 1rem; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .8rem; }
+  .left { display: grid; gap: 1rem; }
+
+  /* 表示部 */
+  .display { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .6rem .4rem; }
+  .line1 { min-height: 1.4em; color: var(--sub); font-size: .9rem; text-align: right; overflow-wrap: anywhere; }
+  .line1.err { color: var(--err); }
+  #expr { width: 100%; border: 0; background: transparent; color: var(--fg); font-size: 2rem; text-align: right; padding: .1rem 0; outline: none; }
+  #expr::selection { background: var(--accent-bg); color: var(--fg); }
+  #expr::placeholder { color: var(--sub); opacity: .6; font-size: 1.1rem; }
+  .line3 { min-height: 1.3em; color: var(--sub); font-size: .85rem; text-align: right; }
+  .line3 .time { color: var(--time); }
+  .actions { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .5rem; }
+  .actions select { font-size: .8rem; }
+  button, select, input { font: inherit; color: inherit; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: .2rem .6rem; cursor: pointer; font-size: .82rem; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  label.small { font-size: .8rem; color: var(--sub); display: inline-flex; gap: .25rem; align-items: center; }
+
+  /* キー */
+  .keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; margin-top: .7rem; }
+  .keys button { border: 1px solid var(--line); border-radius: 9px; background: var(--key); font-size: 1.25rem; padding: .55rem 0; cursor: pointer; transition: background .08s; user-select: none; }
+  .keys button.op { background: var(--key-op); }
+  .keys button.fn { font-size: .95rem; }
+  .keys button.eq { background: var(--key-eq); color: #fff; grid-column: span 2; }
+  .keys button.flash, .keys button:active { background: var(--flash); color: var(--fg); }
+  .keys small { display: block; font-size: .6rem; color: var(--sub); line-height: 1; }
+
+  /* テープ */
+  .tape-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .tape-head h2, .panel h2 { font-size: 1.05rem; margin: 0; }
+  #tape { list-style: none; margin: .5rem 0; padding: 0; max-height: min(62vh, 640px); overflow: auto; border-top: 1px solid var(--line); }
+  #tape li { display: grid; grid-template-columns: auto minmax(5rem, 9rem) 1fr auto auto; gap: .4rem; align-items: center; padding: .3rem .1rem; border-bottom: 1px dashed var(--line); }
+  #tape li.off { opacity: .45; }
+  #tape .memo { border: 1px solid transparent; background: transparent; border-radius: 5px; padding: .1rem .3rem; font-size: .85rem; min-width: 0; width: 100%; }
+  #tape .memo:hover, #tape .memo:focus { border-color: var(--line); background: var(--bg); }
+  #tape .ex { color: var(--sub); font-size: .85rem; text-align: right; cursor: pointer; overflow-wrap: anywhere; }
+  #tape .ex:hover { text-decoration: underline; }
+  #tape .res { font-weight: 600; text-align: right; cursor: pointer; padding: 0 .2rem; border-radius: 5px; }
+  #tape .res:hover { background: var(--accent-bg); }
+  #tape .res.time { color: var(--time); }
+  #tape .del { border: 0; background: transparent; color: var(--sub); cursor: pointer; font-size: 1rem; }
+  #tape .del:hover { color: var(--err); }
+  .tape-empty { color: var(--sub); font-size: .88rem; padding: .8rem 0; }
+  .sum { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; background: var(--accent-bg); border-radius: 8px; padding: .45rem .6rem; }
+  .sum .big { font-size: 1.25rem; font-weight: 700; }
+  .sum .meta { font-size: .8rem; color: var(--sub); }
+
+  /* 便利パネル */
+  .tabs { display: flex; gap: .25rem; flex-wrap: wrap; margin: .4rem 0 .6rem; }
+  .tabs button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: .15rem .7rem; font-size: .85rem; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .rows { display: grid; gap: .1rem; }
+  .row { display: grid; grid-template-columns: 1fr auto auto; gap: .4rem; align-items: center; padding: .25rem .2rem; border-bottom: 1px dashed var(--line); font-size: .9rem; }
+  .row .v { font-weight: 600; text-align: right; }
+  .row .v.use { cursor: pointer; border-radius: 5px; padding: 0 .25rem; }
+  .row .v.use:hover { background: var(--accent-bg); }
+  .row .lbl small { color: var(--sub); }
+  .field { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: .25rem 0; font-size: .9rem; }
+  .field input[type=text], .field input[type=number] { width: 9rem; padding: .15rem .35rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); text-align: right; }
+  .field input[type=date] { padding: .1rem .3rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+  .note { color: var(--sub); font-size: .8rem; margin: .4rem 0 0; }
+  .kanji { font-size: 1.05rem; overflow-wrap: anywhere; }
+
+  details.help { margin-top: 1rem; font-size: .88rem; }
+  details.help summary { cursor: pointer; color: var(--accent); }
+  details.help table { border-collapse: collapse; margin: .5rem 0; }
+  details.help td, details.help th { border: 1px solid var(--line); padding: .2rem .5rem; text-align: left; vertical-align: top; }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; font-size: .8rem; background: var(--card); }
+
+  #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: #1d232b; color: #fff; padding: .45rem .9rem; border-radius: 8px; font-size: .88rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+  #toast.show { opacity: .95; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>テープ付き電卓</h1>
+<p class="lead">テンキーでそのまま打てます（NumLockがオフでもOK）。計算はすべて履歴テープに残り、メモを付けたり合計したりできます。入力内容はどこにも送信されません。</p>
+
+<div class="grid">
+  <div class="left">
+    <section class="card" aria-label="電卓">
+      <div class="display">
+        <div class="line1 num" id="line1"></div>
+        <input id="expr" class="num" type="text" autocomplete="off" spellcheck="false" placeholder="式を入力（例: 1,200+340、交通費 980×2）" aria-label="計算式">
+        <div class="line3" id="line3"></div>
+      </div>
+      <div class="keys" id="keys">
+        <button data-k="ac" class="fn" title="すべてクリア (Esc 2回 / Delete)">AC</button>
+        <button data-k="bs" class="fn" title="1文字消す (Backspace)">⌫</button>
+        <button data-k="(" class="op">(</button>
+        <button data-k=")" class="op">)</button>
+        <button data-k="/" class="op" title="割る (/)">÷</button>
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+        <button data-k="%" class="op" title="パーセント: 1000+10% = 1100">%</button>
+        <button data-k="*" class="op" title="掛ける (*)">×</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+        <button data-k=":" class="op fn" title="時間: 1:30 + 0:45 = 2:15">時:分<small>:</small></button>
+        <button data-k="-" class="op" title="引く (-)">−</button>
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+        <button data-k="万" class="op fn" title="3万 = 30000、1億2000万 も可">万</button>
+        <button data-k="+" class="op" title="足す (+)">+</button>
+        <button data-k="0">0</button><button data-k="00">00</button><button data-k=".">.</button>
+        <button data-k="=" class="eq" title="計算 (Enter)">=</button>
+      </div>
+      <div class="actions">
+        <button class="btn" id="copyRes" title="表示どおり（カンマ付き）でコピー">答えをコピー</button>
+        <button class="btn" id="copyPlain" title="Excelなどに貼る用（カンマなし）">カンマなしでコピー</button>
+        <label class="small">小数 <select id="places">
+          <option value="auto">自動</option><option value="0">0桁</option><option value="1">1桁</option><option value="2">2桁</option><option value="3">3桁</option><option value="4">4桁</option>
+        </select></label>
+        <label class="small">端数 <select id="mode">
+          <option value="round">四捨五入</option><option value="down">切り捨て</option><option value="up">切り上げ</option>
+        </select></label>
+      </div>
+    </section>
+
+    <section class="card panel" aria-label="便利パネル">
+      <h2>答えをもとに…</h2>
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-tab="tax" aria-selected="true">消費税・割引</button>
+        <button role="tab" data-tab="ratio">割合・増減</button>
+        <button role="tab" data-tab="split">割り勘</button>
+        <button role="tab" data-tab="date">日付</button>
+        <button role="tab" data-tab="kanji">漢数字</button>
+      </div>
+
+      <div data-pane="tax">
+        <div class="field">
+          <span>もとの金額 <b class="num" id="taxBase">—</b></span>
+          <label class="small">円未満 <select id="taxMode"><option value="down">切り捨て</option><option value="round">四捨五入</option><option value="up">切り上げ</option></select></label>
+        </div>
+        <div class="rows" id="taxRows"></div>
+        <div class="field" style="margin-top:.5rem">
+          <input type="number" id="discP" value="20" min="0" max="100" style="width:4.5rem"> % 引き /
+          <input type="number" id="upP" value="10" min="0" style="width:4.5rem"> % 増し
+        </div>
+        <div class="rows" id="discRows"></div>
+        <p class="note">値をクリックすると入力欄に入って、続けて計算できます。</p>
+      </div>
+
+      <div data-pane="ratio" hidden>
+        <div class="field">A <input type="text" id="rA" class="num"> <button class="btn" data-fill="rA">← 答え</button></div>
+        <div class="field">B <input type="text" id="rB" class="num"> <button class="btn" data-fill="rB">← 答え</button></div>
+        <div class="rows" id="ratioRows"></div>
+        <p class="note">欄には式も書けます（例: 1200×3）。「B から A」= 前年B → 今年A のような比較です。</p>
+      </div>
+
+      <div data-pane="split" hidden>
+        <div class="field">金額 <input type="text" id="sAmt" class="num"> <button class="btn" data-fill="sAmt">← 答え</button></div>
+        <div class="field">人数 <input type="number" id="sN" value="4" min="1" style="width:4.5rem"> 人
+          <label class="small">集める単位 <select id="sUnit"><option>1</option><option>10</option><option selected>100</option><option>500</option><option>1000</option></select> 円</label></div>
+        <div class="rows" id="splitRows"></div>
+      </div>
+
+      <div data-pane="date" hidden>
+        <div class="field">開始 <input type="date" id="d1"> 〜 終了 <input type="date" id="d2"> <button class="btn" id="dToday">今日</button></div>
+        <div class="rows" id="dateRows"></div>
+        <div class="field" style="margin-top:.6rem">開始日の <input type="text" id="dN" class="num" value="30" style="width:5rem"> 日後</div>
+        <div class="rows" id="dateRows2"></div>
+        <p class="note">平日＝土日を除いた日数です（祝日は考慮していません）。マイナスの日数で「◯日前」になります。</p>
+      </div>
+
+      <div data-pane="kanji" hidden>
+        <div class="rows" id="kanjiRows"></div>
+        <p class="note">大字（だいじ）は領収書・のし袋などで書き換えを防ぐための書き方です。小数部分は無視します。</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="履歴テープ">
+    <div class="tape-head">
+      <h2>履歴テープ</h2>
+      <div class="actions" style="margin:0">
+        <button class="btn" id="copyTape" title="メモ・式・答えをタブ区切りでコピー（Excelに貼れます）">Excel用にコピー</button>
+        <button class="btn" id="toggleAll">全部チェック/解除</button>
+        <button class="btn" id="clearTape">全消去</button>
+      </div>
+    </div>
+    <ul id="tape"></ul>
+    <div class="sum">
+      <div><div class="meta" id="sumMeta">チェックした 0件の合計</div><div class="big num" id="sumVal">0</div></div>
+      <div class="actions" style="margin:0">
+        <button class="btn" id="sumUse">入力欄へ</button>
+        <button class="btn" id="sumCopy">コピー</button>
+      </div>
+    </div>
+    <p class="note">答えをクリック → 入力欄に入る／式をクリック → 式を直して再計算／メモ欄は自由に書けます。テープはこのブラウザの中だけに保存されます。</p>
+
+    <details class="help">
+      <summary>使い方・キー操作</summary>
+      <table>
+        <tr><th>キー</th><th>動き</th></tr>
+        <tr><td><kbd>Enter</kbd> / <kbd>=</kbd></td><td>計算してテープに追加</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>入力を消す（もう一度で AC）</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>過去の式を呼び出す</td></tr>
+        <tr><td>答えの直後に <kbd>+</kbd> など</td><td>答えの続きから計算（数字を打てば新しい計算）</td></tr>
+        <tr><td>テンキー</td><td>どこにカーソルがあっても電卓に入ります（メモ欄などの入力中を除く）。NumLock がオフでも数字として入ります</td></tr>
+      </table>
+      <table>
+        <tr><th>書き方</th><th>例</th></tr>
+        <tr><td>パーセント</td><td><code>1000+10%</code> → 1,100　<code>3000-20%</code> → 2,400　<code>50%</code> → 0.5</td></tr>
+        <tr><td>時間（時:分）</td><td><code>1:30+0:45</code> → 2:15　<code>0:45×5</code> → 3:45　<code>8:00-1:15</code> → 6:45（時間に普通の数字を足すと「分」扱い）</td></tr>
+        <tr><td>万・億・千</td><td><code>3万×12</code> → 360,000　<code>1億2000万÷3</code></td></tr>
+        <tr><td>メモ付き</td><td>先頭に文字を書くとテープのメモになります: <code>交通費 980×2</code></td></tr>
+        <tr><td>貼り付け</td><td>Excelの列や表をそのまま貼ると、数値だけ拾って足し算の式にします（<code>1,234円</code> <code>△500</code> もOK）</td></tr>
+        <tr><td>全角・記号</td><td>全角数字、<code>×</code> <code>÷</code> <code>x</code>、カンマ、<code>円</code> <code>¥</code> はそのまま使えます</td></tr>
+      </table>
+    </details>
+  </section>
+</div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+// ================= 10進数の正確な計算（0.1+0.2 も 0.3 になる） =================
+const SP = 20, SCALE = 10n ** 20n;
+const P10 = n => 10n ** BigInt(n);
+const sgn = x => x < 0n ? -1n : x > 0n ? 1n : 0n;
+const babs = x => x < 0n ? -x : x;
+class CalcError extends Error {}
+const fail = m => { throw new CalcError(m); };
+function dec(s) { // "123.45" -> 内部値
+  let neg = false; s = String(s);
+  if (s[0] === "-") { neg = true; s = s.slice(1); }
+  let [i, f = ""] = s.split(".");
+  const v = BigInt(i || "0") * SCALE + BigInt((f + "0".repeat(SP)).slice(0, SP) || "0");
+  return neg ? -v : v;
+}
+const D = n => BigInt(n) * SCALE;
+function divRound(n, d) { let q = n / d; const r = n % d; if (r !== 0n && babs(r) * 2n >= babs(d)) q += sgn(n) * sgn(d); return q; }
+const mul = (a, b) => divRound(a * b, SCALE);
+const div = (a, b) => b === 0n ? fail("0では割れません") : divRound(a * SCALE, b);
+function roundDec(a, places, mode) { // mode: round / down(0に近い方) / up(0から遠い方)
+  const unit = P10(SP - places); let q = a / unit; const r = a % unit;
+  if (r !== 0n) { if (mode === "up") q += sgn(a); else if (mode === "round" && babs(r) * 2n >= unit) q += sgn(a); }
+  return q * unit;
+}
+const commas = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+function fmt(a, places = "auto", mode = "round", comma = true) {
+  const auto = places === "auto";
+  const r = roundDec(a, auto ? 10 : +places, auto ? "round" : mode);
+  const x = babs(r); const i = (x / SCALE).toString();
+  let f = (x % SCALE).toString().padStart(SP, "0");
+  f = auto ? f.slice(0, 10).replace(/0+$/, "") : f.slice(0, +places);
+  const neg = r < 0n;
+  return (neg ? "-" : "") + (comma ? commas(i) : i) + (f ? "." + f : "");
+}
+const exact = a => fmt(a, 20, "round", false).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+function fmtTime(min) { // 分 -> h:mm
+  const r = roundDec(min, 0, "round") / SCALE; const neg = r < 0n; const m = neg ? -r : r;
+  return (neg ? "-" : "") + (m / 60n).toString() + ":" + (m % 60n).toString().padStart(2, "0");
+}
+
+// ================= 式の読み取り =================
+const UNITS = { "千": 3, "万": 4, "億": 8, "兆": 12 };
+function normalize(raw) {
+  let s = raw.normalize("NFKC");
+  let label = "";
+  const m = /^[^\d.+\-*/×÷−ー△▲()%:]+/.exec(s);
+  if (m) { label = m[0].trim(); s = s.slice(m[0].length); }
+  s = s.replace(/[−ー‐―–—△▲]/g, "-").replace(/[×xX✕]/g, "*").replace(/÷/g, "/")
+       .replace(/[,\s円¥\\]/g, "").replace(/=+$/, "");
+  return { label, s };
+}
+function tokenize(s) {
+  const t = []; let i = 0; const numRe = /^(\d+(?:\.\d*)?|\.\d+)/;
+  while (i < s.length) {
+    const c = s[i];
+    if ("+-*/()%".includes(c)) { t.push({ k: c }); i++; continue; }
+    const m = numRe.exec(s.slice(i));
+    if (m) {
+      i += m[0].length;
+      if (s[i] === ":") {
+        const m2 = /^\d+(?:\.\d+)?/.exec(s.slice(i + 1));
+        if (!m2) fail("時間は 1:30 のように「時:分」で書きます");
+        i += 1 + m2[0].length;
+        t.push({ k: "n", v: dec(m[0]) * 60n + dec(m2[0]), t: true }); continue;
+      }
+      let total = 0n, cur = dec(m[0]);
+      while (cur !== null && UNITS[s[i]]) {
+        total += cur * P10(UNITS[s[i]]); i++; cur = null;
+        const m3 = numRe.exec(s.slice(i)); if (m3) { cur = dec(m3[0]); i += m3[0].length; }
+      }
+      if (cur !== null) total += cur;
+      t.push({ k: "n", v: total, t: false }); continue;
+    }
+    if (c === ":") fail("「:」の前に「時」の数字が必要です");
+    if (UNITS[c]) fail(`「${c}」の前に数字が必要です`);
+    fail(`使えない文字があります: 「${c}」`);
+  }
+  return t;
+}
+function evaluate(tokens) {
+  let p = 0; const peek = () => tokens[p], next = () => tokens[p++];
+  function expr() {
+    let a = term();
+    while (peek() && (peek().k === "+" || peek().k === "-")) {
+      const op = next().k, b = term();
+      if (b.pct) { const d = mul(a.v, b.v); a = { v: op === "+" ? a.v + d : a.v - d, t: a.t }; }
+      else a = { v: op === "+" ? a.v + b.v : a.v - b.v, t: a.t || b.t };
+    }
+    return a;
+  }
+  function term() {
+    let a = factor(), single = true;
+    while (peek() && (peek().k === "*" || peek().k === "/")) {
+      single = false; const op = next().k, b = factor();
+      a = op === "*" ? { v: mul(a.v, b.v), t: a.t !== b.t } : { v: div(a.v, b.v), t: a.t && !b.t };
+    }
+    if (!single) a.pct = false;
+    return a;
+  }
+  function factor() {
+    const tk = peek(); if (!tk) fail("式が途中で終わっています");
+    if (tk.k === "-" || tk.k === "+") { next(); const f = factor(); return { v: tk.k === "-" ? -f.v : f.v, t: f.t, pct: f.pct }; }
+    let a = primary();
+    while (peek() && peek().k === "%") { next(); a = { v: div(a.v, D(100)), t: a.t, pct: true }; }
+    return a;
+  }
+  function primary() {
+    const tk = next(); if (!tk) fail("式が途中で終わっています");
+    if (tk.k === "n") return { v: tk.v, t: tk.t };
+    if (tk.k === "(") {
+      const a = expr();
+      if (!peek()) return { v: a.v, t: a.t };            // 閉じ忘れの ) は補う
+      if (peek().k !== ")") fail("「)」が足りません");
+      next(); return { v: a.v, t: a.t };
+    }
+    fail(tk.k === ")" ? "「(」が足りません" : `「${tk.k === "*" ? "×" : tk.k === "/" ? "÷" : tk.k}」の位置を確認してください`);
+  }
+  if (!tokens.length) fail("式が空です");
+  const r = expr();
+  if (p < tokens.length) fail(tokens[p].k === ")" ? "「(」が足りません" : "式の書き方を確認してください");
+  return r;
+}
+function calc(raw) { const { label, s } = normalize(raw); const r = evaluate(tokenize(s)); return { ...r, label, body: s }; }
+function tryCalc(raw) { try { return calc(raw); } catch (e) { if (e instanceof CalcError) return null; throw e; } }
+
+// ================= 状態 =================
+const $ = id => document.getElementById(id);
+const exprEl = $("expr"), line1 = $("line1"), line3 = $("line3");
+const LS_TAPE = "calculator:tape", LS_SET = "calculator:settings";
+let tape = [];
+try { tape = JSON.parse(localStorage.getItem(LS_TAPE) || "[]").map(e => ({ ...e, v: BigInt(e.v) })); } catch { tape = []; }
+let settings = { places: "auto", mode: "round", taxMode: "down", tab: "tax" };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(LS_SET) || "{}")); } catch {}
+let ans = null;          // { v, t } 直前の答え（正確な値）
+let shown = "";          // 入力欄に表示した答えの文字列
+let histPos = -1;
+if (tape.length) { const last = tape[tape.length - 1]; ans = { v: last.v, t: last.t }; }
+
+function saveTape() { localStorage.setItem(LS_TAPE, JSON.stringify(tape.slice(-500).map(e => ({ ...e, v: e.v.toString() })))); }
+function saveSet() { localStorage.setItem(LS_SET, JSON.stringify(settings)); }
+const show = r => r.t ? fmtTime(r.v) : fmt(r.v, settings.places, settings.mode);
+const showPlain = r => r.t ? fmtTime(r.v) : fmt(r.v, settings.places, settings.mode, false);
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 1600); }
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  toast("コピーしました: " + (text.length > 40 ? text.slice(0, 40) + "…" : text));
+}
+
+// 1億2,345万6,789 のような読み
+function manReading(v) {
+  const i = babs(v) / SCALE; if (i < 10000n) return "";
+  const units = ["", "万", "億", "兆", "京"]; let x = i, k = 0, parts = [];
+  while (x > 0n) { const g = x % 10000n; if (g) parts.unshift(commas(g.toString()) + units[k]); x /= 10000n; k++; }
+  return (v < 0n ? "-" : "") + parts.join("");
+}
+function subInfo(r) {
+  if (!r) return "";
+  if (r.t) return `<span class="time">${fmt(div(r.v, D(60)), 2, "round")} 時間 ／ ${fmt(r.v, 0, "round")} 分</span>`;
+  const m = manReading(r.v); return m ? "読み: " + m : "";
+}
+
+// ================= 入力欄 =================
+function isFreshAnswer() { return shown && exprEl.value === shown && exprEl.selectionStart === 0 && exprEl.selectionEnd === shown.length; }
+function resolveAns(raw) { // 表示上は丸めた答えでも、続きの計算は正確な値で
+  return (ans && shown && raw.startsWith(shown) && !ans.t) ? exact(ans.v) + raw.slice(shown.length) : raw;
+}
+function preview() {
+  line1.classList.remove("err");
+  const raw = exprEl.value;
+  if (!raw.trim()) { line1.textContent = ""; line3.innerHTML = ""; return; }
+  if (raw === shown) return;
+  const r = tryCalc(resolveAns(raw));
+  line1.textContent = r ? "= " + show(r) : "";
+  line3.innerHTML = r ? subInfo(r) : "";
+}
+function onInput() {
+  // * / を × ÷ に（1文字ずつ置き換えるのでカーソル位置は変わらない）
+  const v = exprEl.value, nv = v.replace(/\*/g, "×").replace(/\//g, "÷");
+  if (nv !== v) { const s = exprEl.selectionStart, e = exprEl.selectionEnd; exprEl.value = nv; exprEl.setSelectionRange(s, e); }
+  histPos = -1;
+  preview(); updatePanels();
+}
+exprEl.addEventListener("input", onInput);
+
+function insert(text) {
+  if (document.activeElement !== exprEl) { exprEl.focus(); if (!isFreshAnswer()) exprEl.setSelectionRange(exprEl.value.length, exprEl.value.length); }
+  if (isFreshAnswer() && /^[+\-*/%×÷)]/.test(text)) exprEl.setSelectionRange(shown.length, shown.length);
+  const s = exprEl.selectionStart, e = exprEl.selectionEnd;
+  exprEl.setRangeText(text, s, e, "end");
+  onInput();
+}
+function backspace() {
+  exprEl.focus();
+  let s = exprEl.selectionStart, e = exprEl.selectionEnd;
+  if (s === e) { if (s === 0) return; s--; }
+  exprEl.setRangeText("", s, e, "end"); onInput();
+}
+function clearAll() { exprEl.value = ""; shown = ""; ans = null; line1.textContent = ""; line3.innerHTML = ""; updatePanels(); exprEl.focus(); }
+function clearEntry() { if (exprEl.value) { exprEl.value = ""; preview(); updatePanels(); } else clearAll(); }
+
+function setAnswer(r, exprText) {
+  ans = { v: r.v, t: r.t };
+  shown = show(r);
+  exprEl.value = shown; exprEl.focus(); exprEl.select();
+  line1.classList.remove("err");
+  line1.textContent = exprText ? exprText + " =" : "";
+  line3.innerHTML = subInfo(r);
+  updatePanels();
+}
+function compute() {
+  const raw = exprEl.value.trim();
+  if (!raw || raw === shown) return;
+  try {
+    const r = calc(resolveAns(raw));
+    const pretty = r.label ? raw.replace(r.label, "").trim() : raw;
+    tape.push({ id: Date.now() + Math.random(), expr: raw, ex: pretty, v: r.v, t: r.t, memo: r.label, on: true, at: new Date().toTimeString().slice(0, 5) });
+    if (tape.length > 500) tape.splice(0, tape.length - 500);
+    saveTape(); renderTape(true);
+    setAnswer(r, (r.label ? r.label + "： " : "") + pretty);
+  } catch (e) {
+    if (!(e instanceof CalcError)) throw e;
+    line1.textContent = "⚠ " + e.message; line1.classList.add("err");
+  }
+}
+
+// テンキー：キー → 画面のボタン
+const keyBtn = k => document.querySelector(`#keys button[data-k="${CSS.escape(k)}"]`);
+function flash(k) { const b = keyBtn(k); if (!b) return; b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 120); }
+const CHAR_KEYS = new Set("0123456789.+-*/()%:".split(""));
+function numpadChar(e) { // NumLock オフでも数字として扱う
+  const m = /^Numpad(\d)$/.exec(e.code); if (m && e.key !== m[1]) return m[1];
+  if (e.code === "NumpadDecimal" && e.key !== ".") return ".";
+  return null;
+}
+function handleKey(e, fromOutside) {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  const np = numpadChar(e);
+  const k = np || e.key;
+  if (k === "Enter" || k === "=") { e.preventDefault(); flash("="); compute(); return; }
+  if (k === "Escape") { e.preventDefault(); flash("ac"); clearEntry(); return; }
+  if (k === "Delete" && (fromOutside || !exprEl.value || isFreshAnswer())) { e.preventDefault(); flash("ac"); clearAll(); return; }
+  if (k === "ArrowUp" || k === "ArrowDown") { e.preventDefault(); recall(k === "ArrowUp" ? 1 : -1); return; }
+  if (k === "Backspace") { flash("bs"); if (fromOutside) { e.preventDefault(); backspace(); } return; }
+  if (CHAR_KEYS.has(k)) {
+    flash(k);
+    if (np || fromOutside || isFreshAnswer()) { e.preventDefault(); insert(k); }
+  }
+}
+exprEl.addEventListener("keydown", e => handleKey(e, false));
+document.addEventListener("keydown", e => {
+  if (e.target === exprEl) return;
+  const t = e.target, tag = t.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable) return;
+  if (tag === "INPUT" && !["button", "checkbox", "radio"].includes(t.type)) return;
+  if (tag === "BUTTON" && (e.key === " " || (e.key === "Enter" && e.code !== "NumpadEnter"))) return;
+  handleKey(e, true);
+});
+function recall(dir) {
+  if (!tape.length) return;
+  histPos = Math.max(-1, Math.min(tape.length - 1, histPos + dir));
+  const v = histPos < 0 ? "" : tape[tape.length - 1 - histPos].expr;
+  exprEl.value = v; exprEl.setSelectionRange(v.length, v.length);
+  const keep = histPos; preview(); updatePanels(); histPos = keep;
+}
+
+// 貼り付け：表や列なら数値を拾って足し算に
+exprEl.addEventListener("paste", e => {
+  const text = (e.clipboardData || window.clipboardData).getData("text");
+  if (!/[\t\n]/.test(text.trim())) return;
+  e.preventDefault();
+  const nums = []; let skipped = 0;
+  for (let cell of text.split(/[\t\r\n]+/)) {
+    cell = cell.normalize("NFKC").replace(/[,\s円¥\\]/g, "");
+    if (!cell) continue;
+    let neg = false;
+    if (/^[△▲-]/.test(cell)) { neg = true; cell = cell.slice(1); }
+    const paren = /^\((.+)\)$/.exec(cell); if (paren) { neg = true; cell = paren[1]; }
+    if (/^\d+(\.\d+)?$/.test(cell) || /^\.\d+$/.test(cell)) nums.push((neg ? "-" : "") + cell); else skipped++;
+  }
+  if (!nums.length) { toast("貼り付けた中に数値が見つかりませんでした"); return; }
+  const ex = nums.map((n, i) => i === 0 ? n : (n[0] === "-" ? n : "+" + n)).join("");
+  insert(ex);
+  toast(`${nums.length}個の数値を足し算の式にしました` + (skipped ? `（数値でない ${skipped} 個は無視）` : ""));
+});
+
+// 画面のボタン（フォーカスを奪わない）
+$("keys").addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); });
+$("keys").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const k = b.dataset.k;
+  if (k === "=") compute(); else if (k === "ac") clearAll(); else if (k === "bs") backspace(); else insert(k);
+});
+if (matchMedia("(pointer: coarse)").matches) exprEl.setAttribute("inputmode", "none"); // スマホは画面のキーで
+$("copyRes").onclick = () => { const r = currentValue(); if (r) copy(show(r)); };
+$("copyPlain").onclick = () => { const r = currentValue(); if (r) copy(showPlain(r)); };
+$("places").value = settings.places; $("mode").value = settings.mode;
+$("places").onchange = $("mode").onchange = () => {
+  settings.places = $("places").value; settings.mode = $("mode").value; saveSet();
+  const fresh = isFreshAnswer() || exprEl.value === shown;
+  renderTape(); if (fresh && ans) setAnswer(ans, line1.textContent.replace(/ =$/, "")); else preview();
+  updatePanels();
+};
+
+// ================= 履歴テープ =================
+const tapeEl = $("tape");
+function renderTape(scroll) {
+  tapeEl.replaceChildren();
+  if (!tape.length) { const li = document.createElement("li"); li.className = "tape-empty"; li.style.display = "block"; li.textContent = "まだ計算はありません。Enter で計算するとここに残ります。"; tapeEl.append(li); }
+  for (const e of tape) {
+    const li = document.createElement("li"); if (!e.on) li.className = "off";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = e.on; cb.title = "合計に含める";
+    cb.onchange = () => { e.on = cb.checked; li.classList.toggle("off", !e.on); saveTape(); renderSum(); };
+    const memo = document.createElement("input"); memo.className = "memo"; memo.value = e.memo || ""; memo.placeholder = "メモ"; memo.title = e.at ? e.at + " に計算" : "";
+    memo.oninput = () => { e.memo = memo.value; saveTape(); };
+    const ex = document.createElement("span"); ex.className = "ex num"; ex.textContent = e.ex ?? e.expr; ex.title = "クリックで式を入力欄に戻して直す";
+    ex.onclick = () => { exprEl.value = e.expr; shown = ""; exprEl.focus(); exprEl.setSelectionRange(e.expr.length, e.expr.length); preview(); updatePanels(); };
+    const res = document.createElement("span"); res.className = "res num" + (e.t ? " time" : ""); res.textContent = show(e); res.title = "クリックで入力欄へ";
+    res.onclick = () => useValue(e);
+    const del = document.createElement("button"); del.className = "del"; del.textContent = "×"; del.title = "この行を消す";
+    del.onclick = () => { tape = tape.filter(x => x !== e); saveTape(); renderTape(); };
+    li.append(cb, memo, ex, res, del); tapeEl.append(li);
+  }
+  if (scroll) tapeEl.scrollTop = tapeEl.scrollHeight;
+  renderSum();
+}
+let sumRes = null;
+function renderSum() {
+  const on = tape.filter(e => e.on);
+  const nums = on.filter(e => !e.t), times = on.filter(e => e.t);
+  const sN = nums.reduce((a, e) => a + e.v, 0n), sT = times.reduce((a, e) => a + e.v, 0n);
+  let txt, meta;
+  if (times.length && !nums.length) { sumRes = { v: sT, t: true }; txt = fmtTime(sT); }
+  else { sumRes = { v: sN, t: false }; txt = fmt(sN, settings.places, settings.mode) + (times.length ? `　＋ 時間 ${fmtTime(sT)}` : ""); }
+  meta = `チェックした ${on.length}件の合計`;
+  if (nums.length > 1) meta += `（平均 ${fmt(div(sN, D(nums.length)), settings.places === "auto" ? 2 : settings.places, settings.mode)}）`;
+  $("sumVal").textContent = txt; $("sumMeta").textContent = meta;
+}
+function useValue(r) { setAnswer({ v: r.v, t: r.t }, ""); line1.textContent = "テープから"; }
+$("sumUse").onclick = () => { if (sumRes) useValue(sumRes); };
+$("sumCopy").onclick = () => { if (sumRes) copy(sumRes.t ? fmtTime(sumRes.v) : fmt(sumRes.v, settings.places, settings.mode, false)); };
+$("toggleAll").onclick = () => { const all = tape.every(e => e.on); tape.forEach(e => e.on = !all); saveTape(); renderTape(); };
+$("copyTape").onclick = () => {
+  if (!tape.length) return;
+  const lines = ["メモ\t式\t答え", ...tape.map(e => [e.memo || "", e.ex ?? e.expr, showPlain(e)].join("\t"))];
+  copy(lines.join("\n"));
+};
+let clearArm = 0;
+$("clearTape").onclick = () => {
+  if (!tape.length) return;
+  if (Date.now() - clearArm > 3000) { clearArm = Date.now(); $("clearTape").textContent = "もう一度押すと消去"; setTimeout(() => $("clearTape").textContent = "全消去", 3000); return; }
+  tape = []; saveTape(); renderTape(); $("clearTape").textContent = "全消去"; toast("テープを消去しました");
+};
+
+// ================= 便利パネル =================
+function currentValue() {
+  const raw = exprEl.value.trim();
+  if (raw && raw !== shown) { const r = tryCalc(resolveAns(raw)); if (r) return r; }
+  return ans;
+}
+function row(label, valText, onUse, copyText) {
+  const d = document.createElement("div"); d.className = "row";
+  const l = document.createElement("span"); l.className = "lbl"; l.innerHTML = label;
+  const v = document.createElement("span"); v.className = "v num" + (onUse ? " use" : ""); v.textContent = valText;
+  if (onUse) { v.title = "クリックで入力欄へ"; v.onclick = onUse; }
+  const c = document.createElement("button"); c.className = "btn"; c.textContent = "コピー"; c.onclick = () => copy(copyText ?? valText.replace(/,/g, ""));
+  if (copyText === "") c.style.visibility = "hidden";
+  d.append(l, v, c); return d;
+}
+const yen = (v, mode) => fmt(roundDec(v, 0, mode), 0);
+const useNum = v => () => useValue({ v, t: false });
+function fieldVal(id, useAns) { // 空欄なら（指定があれば）答えを使う
+  const s = $(id).value.trim();
+  if (!s) { const a = useAns && currentValue(); $(id).placeholder = a && !a.t ? "答え " + fmt(a.v) : ""; return a && !a.t ? a.v : null; }
+  const r = tryCalc(s); return r ? r.v : null;
+}
+
+function updateTax() {
+  const r = currentValue(), rows = $("taxRows"), drows = $("discRows");
+  rows.replaceChildren(); drows.replaceChildren();
+  if (!r || r.t) { $("taxBase").textContent = "—"; return; }
+  const R = r.v, m = settings.taxMode;
+  $("taxBase").textContent = fmt(R, settings.places, settings.mode);
+  for (const rate of [10, 8]) {
+    const outTax = roundDec(mul(R, D(rate)) / 100n, 0, m);
+    const inTax = roundDec(div(mul(R, D(rate)), D(100 + rate)), 0, m);
+    const tag = rate === 8 ? "<small>（軽減 8%）</small>" : "<small>（10%）</small>";
+    rows.append(
+      row(`税込にする ${tag}`, fmt(R + outTax, 0), useNum(roundDec(R + outTax, 0, "down"))),
+      row(`税抜にする ${tag} <small>※答えが税込のとき</small>`, fmt(R - inTax, 0), useNum(roundDec(R - inTax, 0, "down"))),
+      row(`消費税額 ${tag} <small>外税 / 内税</small>`, `${fmt(outTax, 0)} / ${fmt(inTax, 0)}`, null, `${exact(outTax)}\t${exact(inTax)}`),
+    );
+  }
+  const dp = +$("discP").value || 0, up = +$("upP").value || 0;
+  const disc = roundDec(div(mul(R, D(100 - dp)), D(100)), 0, m), upv = roundDec(div(mul(R, D(100 + up)), D(100)), 0, m);
+  drows.append(
+    row(`${dp}% 引き <small>（${100 - dp}%）</small>`, fmt(disc, 0), useNum(disc)),
+    row(`${up}% 増し <small>（${100 + up}%）</small>`, fmt(upv, 0), useNum(upv)),
+  );
+}
+function updateRatio() {
+  const A = fieldVal("rA", true), B = fieldVal("rB"), rows = $("ratioRows"); rows.replaceChildren();
+  if (A === null || B === null) { rows.append(row("A と B を入れてください", "", null, "")); return; }
+  const p = B === 0n ? null : div(mul(A, D(100)), B);
+  const diff = A - B, ch = B === 0n ? null : div(mul(diff, D(100)), B);
+  rows.append(
+    row("A は B の何%", p === null ? "—" : fmt(p, 2, "round") + " %", p === null ? null : useNum(p)),
+    row("B から A への増減", (diff > 0n ? "+" : "") + fmt(diff, settings.places, settings.mode), useNum(diff)),
+    row("増減率", ch === null ? "—" : (ch > 0n ? "+" : "") + fmt(ch, 2, "round") + " %", ch === null ? null : useNum(ch)),
+    row("A の B%（例: 5000 の 15%）", fmt(div(mul(A, B), D(100)), settings.places, settings.mode), useNum(div(mul(A, B), D(100)))),
+  );
+}
+function updateSplit() {
+  const amt = fieldVal("sAmt", true), n = Math.max(1, Math.floor(+$("sN").value || 1)), unit = D(+$("sUnit").value || 1), rows = $("splitRows");
+  rows.replaceChildren();
+  if (amt === null) { rows.append(row("金額を入れてください", "", null, "")); return; }
+  const each = div(amt, D(n));
+  const upEach = (each / unit + (each % unit > 0n ? 1n : 0n)) * unit;
+  const downEach = (each / unit) * unit;
+  rows.append(
+    row(`ぴったり割ると 1人`, fmt(each, 2, "round") + " 円", useNum(each)),
+    row(`${fmt(unit, 0)}円単位で切り上げ → 1人 <small>（集まる ${fmt(upEach * BigInt(n), 0)} 円・おつり ${fmt(upEach * BigInt(n) - amt, 0)} 円）</small>`, fmt(upEach, 0) + " 円", useNum(upEach)),
+    row(`${fmt(unit, 0)}円単位で切り捨て → 1人 <small>（幹事は ${fmt(amt - downEach * BigInt(n - 1), 0)} 円）</small>`, fmt(downEach, 0) + " 円", useNum(downEach)),
+  );
+}
+// 日付
+const WD = "日月火水木金土";
+const ymd = d => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`;
+const toISO = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const fromISO = s => { const [y, m, d] = s.split("-").map(Number); return s ? new Date(y, m - 1, d) : null; };
+const dayNo = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+function weekdaysBetween(a, b) { // a〜b（両端含む）の平日数
+  if (b < a) return -weekdaysBetween(b, a);
+  let n = 0; const d = new Date(a); while (d <= b) { const w = d.getDay(); if (w && w !== 6) n++; d.setDate(d.getDate() + 1); if (n > 400000) break; } return n;
+}
+function monthsDays(a, b) {
+  if (b < a) return null;
+  let m = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+  let t = new Date(a.getFullYear(), a.getMonth() + m, a.getDate()); if (t > b) { m--; t = new Date(a.getFullYear(), a.getMonth() + m, a.getDate()); }
+  return { y: Math.floor(m / 12), m: m % 12, d: dayNo(b) - dayNo(t) };
+}
+function updateDate() {
+  const a = fromISO($("d1").value), b = fromISO($("d2").value), rows = $("dateRows"), rows2 = $("dateRows2");
+  rows.replaceChildren(); rows2.replaceChildren();
+  if (a && b) {
+    const diff = dayNo(b) - dayNo(a), md = monthsDays(a, b);
+    rows.append(
+      row(`${ymd(a)} → ${ymd(b)} は`, `${diff} 日後`, useNum(D(diff)), String(diff)),
+      row("両端の日を含めると <small>（期間の日数）</small>", `${Math.abs(diff) + 1} 日`, useNum(D(Math.abs(diff) + 1)), String(Math.abs(diff) + 1)),
+      row("うち平日（土日を除く・両端含む）", `${Math.abs(weekdaysBetween(a, b))} 日`, useNum(D(Math.abs(weekdaysBetween(a, b)))), String(Math.abs(weekdaysBetween(a, b)))),
+    );
+    if (md) rows.append(row("年・月・日で", `${md.y ? md.y + "年" : ""}${md.m}か月${md.d}日`, null, `${md.y ? md.y + "年" : ""}${md.m}か月${md.d}日`));
+  }
+  const r = tryCalc($("dN").value);
+  if (a && r && !r.t) {
+    const n = Number(roundDec(r.v, 0, "down") / SCALE);
+    const t = new Date(a); t.setDate(t.getDate() + n);
+    const w = new Date(a); let k = Math.abs(n); const step = n < 0 ? -1 : 1;
+    while (k > 0 && Math.abs(dayNo(w) - dayNo(a)) < 400000) { w.setDate(w.getDate() + step); if (w.getDay() && w.getDay() !== 6) k--; }
+    rows2.append(
+      row(`${n} 日${n < 0 ? "前" : "後"}`, ymd(t), null, toISO(t).replace(/-/g, "/")),
+      row(`平日だけ数えて ${Math.abs(n)} 日${n < 0 ? "前" : "後"} <small>（土日を飛ばす）</small>`, ymd(w), null, toISO(w).replace(/-/g, "/")),
+    );
+  }
+}
+// 漢数字
+function kanji(nBig, daiji) {
+  if (nBig === 0n) return daiji ? "零" : "〇";
+  const dig = daiji ? ["", "壱", "弐", "参", "四", "伍", "六", "七", "八", "九"] : ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+  const small = daiji ? ["", "拾", "百", "阡"] : ["", "十", "百", "千"];
+  const big = daiji ? ["", "萬", "億", "兆", "京"] : ["", "万", "億", "兆", "京"];
+  let out = "", k = 0, x = nBig;
+  while (x > 0n) {
+    const g = Number(x % 10000n); x /= 10000n;
+    if (g) {
+      let s = "";
+      for (let p = 3; p >= 0; p--) { const d = Math.floor(g / 10 ** p) % 10; if (!d) continue; s += (d === 1 && p > 0 && !daiji ? "" : dig[d]) + small[p]; }
+      out = s + big[k] + out;
+    }
+    k++;
+  }
+  return out;
+}
+function updateKanji() {
+  const r = currentValue(), rows = $("kanjiRows"); rows.replaceChildren();
+  if (!r || r.t) { rows.append(row("答えがありません", "", null, "")); return; }
+  const i = babs(r.v) / SCALE, neg = r.v < 0n ? "マイナス" : "";
+  const k1 = neg + kanji(i, false), k2 = "金" + kanji(i, true) + "円也", k3 = (r.v < 0n ? "-" : "") + (manReading(r.v).replace(/^-/, "") || commas(i.toString()));
+  for (const [l, v] of [["漢数字", k1], ["大字（領収書など）", k2], ["万・億で区切る", k3]]) {
+    const d = row(l, v, null, v); d.querySelector(".v").classList.add("kanji"); rows.append(d);
+  }
+}
+function updatePanels() {
+  const tab = settings.tab;
+  if (tab === "tax") updateTax(); else if (tab === "ratio") updateRatio(); else if (tab === "split") updateSplit();
+  else if (tab === "date") updateDate(); else if (tab === "kanji") updateKanji();
+}
+function selectTab(tab) {
+  settings.tab = tab; saveSet();
+  for (const b of $("tabs").children) b.setAttribute("aria-selected", b.dataset.tab === tab);
+  for (const p of document.querySelectorAll("[data-pane]")) p.hidden = p.dataset.pane !== tab;
+  updatePanels();
+}
+$("tabs").onclick = e => { const b = e.target.closest("button"); if (b) selectTab(b.dataset.tab); };
+document.querySelectorAll("[data-fill]").forEach(b => b.onclick = () => { const r = currentValue(); if (r && !r.t) { $(b.dataset.fill).value = fmt(r.v); updatePanels(); } });
+for (const id of ["discP", "upP", "rA", "rB", "sAmt", "sN", "sUnit", "d1", "d2", "dN"]) $(id).addEventListener("input", updatePanels);
+$("taxMode").value = settings.taxMode;
+$("taxMode").onchange = () => { settings.taxMode = $("taxMode").value; saveSet(); updatePanels(); };
+$("dToday").onclick = () => { const t = toISO(new Date()); $("d1").value = t; updatePanels(); };
+$("d1").value = $("d2").value = toISO(new Date());
+
+// ================= 起動 =================
+renderTape(true);
+selectTab(["tax", "ratio", "split", "date", "kanji"].includes(settings.tab) ? settings.tab : "tax");
+if (ans) { shown = show(ans); exprEl.value = shown; line3.innerHTML = subInfo(ans); line1.textContent = "前回の答え"; }
+if (!matchMedia("(pointer: coarse)").matches) { exprEl.focus(); exprEl.select(); }
+</script>
+</body>
+</html>
