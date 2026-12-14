@@ -231,10 +231,10 @@
     <tr><th>サービス</th><th>使える書き方</th><th>注意</th></tr>
     <tr><td>Google</td><td><code>"語順そのまま"</code> <code>-除外</code> <code>A OR B</code> <code>site:</code> <code>filetype:</code> <code>after:2026-01-01</code> <code>before:2026-02-01</code> <code>intitle:</code> <code>inurl:</code></td><td>公式ヘルプにあるのは " " / - / site: / filetype: / before: / after: です。OR・intitle:・inurl: は昔から使える書き方ですが、効きが弱いことがあります。before: はその日を含みません。</td></tr>
     <tr><td>X（旧Twitter）</td><td><code>from:</code> <code>to:</code> <code>since:</code> <code>until:</code> <code>min_faves:</code> <code>min_retweets:</code> <code>filter:images</code> <code>-filter:replies</code> <code>lang:ja</code> <code>A OR B</code></td><td>until: はその日を含みません。near:（場所）は現在ほぼ効きません。X側の変更で効かなくなることがあります。</td></tr>
-    <tr><td>Yahoo!オークション</td><td>検索窓で <code>"語順そのまま"</code> <code>-除外</code> <code>（A B）</code>（かっこで囲むとどれか）。価格・状態・並び順はURLで指定</td><td>OR と書くとふつうの語として扱われます。落札相場は「売り切れ・落札済み」を選ぶと過去の落札一覧を開きます。送料無料は検索結果の画面で絞り込んでください。</td></tr>
-    <tr><td>メルカリ</td><td>URLで「除外キーワード / 価格 / 状態 / 販売中・売り切れ / 送料込み / 並び順」を指定</td><td>「どれかを含む」はできません。</td></tr>
+    <tr><td>Yahoo!オークション</td><td>検索窓で <code>"語順そのまま"</code> <code>-除外</code> <code>（A B）</code>（かっこで囲むとどれか）。価格・状態・並び順はURLで指定</td><td>OR と書くとふつうの語として扱われます。落札相場は「売り切れ・落札済み」を選ぶと過去の落札一覧を開きます。</td></tr>
+    <tr><td>メルカリ</td><td>URLで「除外キーワード / 価格 / 状態 / 販売中・売り切れ / 送料込み / 並び順」を指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」はできません。</td></tr>
     <tr><td>Amazon</td><td>URLで「価格 / 新品・中古 / 送料無料 / 星4以上 / 販売元Amazon / 並び順」を指定。<code>"語順そのまま"</code> は検索窓で効きます</td><td>除外（-語）や OR は効きません。URLの記法は非公式で、変わることがあります。</td></tr>
-    <tr><td>楽天市場</td><td>URLで「除外キーワード / 価格 / 新品・中古 / 送料無料 / 星4以上 / 並び順」を指定</td><td>「どれかを含む」「語順そのまま」はできません。</td></tr>
+    <tr><td>楽天市場</td><td>URLで「除外キーワード / 価格 / 新品・中古 / 送料無料 / 星4以上 / 並び順」を指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」「語順そのまま」はできません。</td></tr>
   </table>
   <p class="hint">2026年12月時点で、各社の公式ヘルプと公開されている検証記事をもとに作っています。ショッピングサイトのURLの書き方は公式に公開されていないため、使えなくなったら「検索ページを開く」で開いた画面で条件を確かめてください。</p>
 </details>
@@ -367,8 +367,8 @@
     },
     {
       id: "yahuoku", name: "Yahoo!オークション", kind: "shop", official: false,
-      fields: ["all", "phrase", "any", "exclude", "price", "cond", "sale", "sort"],
-      why: { where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "出品日では絞れません（新着順を使ってください）", xfrom: "X専用の条件です", free: "検索結果の画面の「送料無料」で絞り込んでください", star4: "指定できません", amzonly: "Amazon 専用です" },
+      fields: ["all", "phrase", "any", "exclude", "price", "cond", "sale", "free", "sort"],
+      why: { where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "出品日では絞れません（新着順を使ってください）", xfrom: "X専用の条件です", star4: "指定できません", amzonly: "Amazon 専用です" },
       presets: [
         { label: "落札相場を見る", set: { "f-sale": "sold" } },
         { label: "中古を安い順", set: { "f-cond": "used", "f-sort": "cheap" } },
@@ -390,11 +390,12 @@
         if (c.pmax) p.set("max", c.pmax);
         if (c.pmin || c.pmax) { p.set("price_type", "currentprice"); parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "現在価格の範囲"]); }
         if (c.cond) { p.set("istatus", c.cond === "new" ? "1" : "2"); parts.push([c.cond === "new" ? "新品" : "中古", "商品の状態"]); }
+        if (c.free) { p.set("pstagefree", "1"); parts.push(["送料無料", "送料"]); }
         const sorts = { cheap: ["cbids", "a", "現在価格の安い順"], high: ["cbids", "d", "現在価格の高い順"], new: ["new", "d", "新着順"], popular: ["bids", "a", "入札の多い順"]  /* 実機確認: o1=d だと少ない順になった */, ending: ["end", "a", "終了が近い順"] };
         if (c.sort && sorts[c.sort]) { p.set("s1", sorts[c.sort][0]); p.set("o1", sorts[c.sort][1]); parts.push([sorts[c.sort][2], "並び順"]); }
         p.set("n", "50");
         let base = "https://auctions.yahoo.co.jp/search/search?";
-        if (c.sale === "sold") { base = "https://auctions.yahoo.co.jp/closedsearch/closedsearch?"; parts.push(["落札済み", "過去の落札一覧（落札相場）を開く"]); }
+        if (c.sale === "sold") { base = "https://auctions.yahoo.co.jp/closedsearch/closedsearch?"; parts.push(["落札済み", "過去の落札一覧（落札相場）を開く"]); if (c.sort) notes.push({ text: "落札相場の画面では並び順が反映されないことがあります。開いた画面で選び直してください。" }); }
         if (c.any.length > 1) notes.push({ info: true, text: "ヤフオクの「どれかを含む」は OR ではなく、かっこで囲んでスペースで区切ります。" });
         notes.push({ info: true, text: "初期設定ではタイトルだけが検索対象です。商品説明も探すときは結果画面の条件指定で切り替えてください。" });
         return { query: q, url: q ? base + p : "", parts, notes };
