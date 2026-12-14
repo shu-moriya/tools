@@ -42,9 +42,16 @@
   .display { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .6rem .4rem; }
   .line1 { min-height: 1.4em; color: var(--sub); font-size: .9rem; text-align: right; overflow-wrap: anywhere; }
   .line1.err { color: var(--err); }
-  #expr { width: 100%; border: 0; background: transparent; color: var(--fg); font-size: 2rem; text-align: right; padding: .1rem 0; outline: none; }
-  #expr::selection { background: var(--accent-bg); color: var(--fg); }
-  #expr::placeholder { color: var(--sub); opacity: .6; font-size: 1.1rem; }
+  /* 入力欄は「文字入力欄」ではなく自前の表示。日本語入力(IME)がオンでも影響を受けない */
+  #expr { min-height: 2.9rem; font-size: 2rem; text-align: right; padding: .1rem 0; outline: none; cursor: text; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
+  .display:focus-within { border-color: var(--accent); }
+  #expr .sel { background: var(--accent-bg); }
+  #expr .ph { color: var(--sub); opacity: .6; font-size: 1.05rem; }
+  #expr .caret { display: inline-block; width: 0; height: 1.1em; vertical-align: -0.15em; border-left: 2px solid transparent; margin: 0 -1px; }
+  #expr:focus .caret { border-color: var(--accent); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { border-color: transparent; } }
+  .memo-row { display: flex; justify-content: space-between; align-items: center; gap: .4rem; margin-top: .15rem; }
+  #memoIn { flex: 0 1 12rem; min-width: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: .1rem .35rem; font-size: .82rem; }
   .line3 { min-height: 1.3em; color: var(--sub); font-size: .85rem; text-align: right; }
   .line3 .time { color: var(--time); }
   .actions { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .5rem; }
@@ -114,15 +121,18 @@
 <div class="wrap">
 <a class="back" href="../index.html">← ツール一覧へ</a>
 <h1>テープ付き電卓</h1>
-<p class="lead">テンキーでそのまま打てます（NumLockがオフでもOK）。計算はすべて履歴テープに残り、メモを付けたり合計したりできます。入力内容はどこにも送信されません。</p>
+<p class="lead">テンキーでそのまま打てます（日本語入力オンのままでも、NumLockがオフでもOK）。計算はすべて履歴テープに残り、メモを付けたり合計したりできます。入力内容はどこにも送信されません。</p>
 
 <div class="grid">
   <div class="left">
     <section class="card" aria-label="電卓">
       <div class="display">
         <div class="line1 num" id="line1"></div>
-        <input id="expr" class="num" type="text" autocomplete="off" spellcheck="false" placeholder="式を入力（例: 1,200+340、交通費 980×2）" aria-label="計算式">
-        <div class="line3" id="line3"></div>
+        <div id="expr" class="num" tabindex="0" role="textbox" aria-label="計算式"></div>
+        <div class="memo-row">
+          <input id="memoIn" type="text" autocomplete="off" placeholder="メモ（日本語OK・任意）" title="次の計算のメモ。テープに残ります。Enter で計算">
+          <div class="line3" id="line3"></div>
+        </div>
       </div>
       <div class="keys" id="keys">
         <button data-k="ac" class="fn" title="すべてクリア (Esc 2回 / Delete)">AC</button>
@@ -234,14 +244,15 @@
         <tr><td><kbd>Esc</kbd></td><td>入力を消す（もう一度で AC）</td></tr>
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>過去の式を呼び出す</td></tr>
         <tr><td>答えの直後に <kbd>+</kbd> など</td><td>答えの続きから計算（数字を打てば新しい計算）</td></tr>
-        <tr><td>テンキー</td><td>どこにカーソルがあっても電卓に入ります（メモ欄などの入力中を除く）。NumLock がオフでも数字として入ります</td></tr>
+        <tr><td>テンキー</td><td>どこにカーソルがあっても電卓に入ります（テープのメモ欄などの入力中を除く）。日本語入力がオンのままでも、NumLock がオフでも、そのまま数字として入ります</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd> / クリック</td><td>式の途中にカーソルを移して直せます</td></tr>
       </table>
       <table>
         <tr><th>書き方</th><th>例</th></tr>
         <tr><td>パーセント</td><td><code>1000+10%</code> → 1,100　<code>3000-20%</code> → 2,400　<code>50%</code> → 0.5</td></tr>
         <tr><td>時間（時:分）</td><td><code>1:30+0:45</code> → 2:15　<code>0:45×5</code> → 3:45　<code>8:00-1:15</code> → 6:45（時間に普通の数字を足すと「分」扱い）</td></tr>
         <tr><td>万・億・千</td><td><code>3万×12</code> → 360,000　<code>1億2000万÷3</code></td></tr>
-        <tr><td>メモ付き</td><td>先頭に文字を書くとテープのメモになります: <code>交通費 980×2</code></td></tr>
+        <tr><td>メモ付き</td><td>式の下の「メモ」欄に書くと、次の計算と一緒にテープに残ります（メモ欄で Enter を押しても計算します）。<code>交通費 980×2</code> のように先頭に文字が付いた式を貼り付けても、文字がメモになります</td></tr>
         <tr><td>貼り付け</td><td>Excelの列や表をそのまま貼ると、数値だけ拾って足し算の式にします（<code>1,234円</code> <code>△500</code> もOK）</td></tr>
         <tr><td>全角・記号</td><td>全角数字、<code>×</code> <code>÷</code> <code>x</code>、カンマ、<code>円</code> <code>¥</code> はそのまま使えます</td></tr>
       </table>
@@ -379,7 +390,38 @@ function tryCalc(raw) { try { return calc(raw); } catch (e) { if (e instanceof C
 
 // ================= 状態 =================
 const $ = id => document.getElementById(id);
-const exprEl = $("expr"), line1 = $("line1"), line3 = $("line3");
+// 計算式の入力欄（input の代わり。キー入力はすべて自分で処理するので日本語入力のオン/オフに関係なく動く）
+class Editor {
+  constructor(el, placeholder) { this.el = el; this.ph = placeholder; this.v = ""; this.s = 0; this.e = 0;
+    el.addEventListener("mousedown", ev => { const sp = ev.target.closest("[data-i]"); let i = this.v.length;
+      if (sp) { const r = sp.getBoundingClientRect(); i = +sp.dataset.i + (ev.clientX > r.left + r.width / 2 ? 1 : 0); }
+      ev.preventDefault(); this.focus(); this.setSelectionRange(i, i); });
+    this.render(); }
+  get value() { return this.v; }
+  set value(x) { this.v = String(x); this.s = this.e = this.v.length; this.render(); }
+  get selectionStart() { return this.s; }
+  get selectionEnd() { return this.e; }
+  setSelectionRange(a, b) { const n = this.v.length; this.s = Math.max(0, Math.min(a, n)); this.e = Math.max(this.s, Math.min(b, n)); this.render(); }
+  select() { this.setSelectionRange(0, this.v.length); }
+  setRangeText(t, a, b) { this.v = this.v.slice(0, a) + t + this.v.slice(b); this.s = this.e = a + t.length; this.render(); }
+  focus() { this.el.focus({ preventScroll: true }); }
+  render() {
+    const el = this.el, caret = () => { const c = document.createElement("span"); c.className = "caret"; return c; };
+    el.replaceChildren(); el.dataset.value = this.v;
+    if (!this.v) { const ph = document.createElement("span"); ph.className = "ph"; ph.textContent = this.ph; el.append(caret(), ph); return; }
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < this.v.length; i++) {
+      if (i === this.s && this.s === this.e) frag.append(caret());
+      const c = document.createElement("span"); c.textContent = this.v[i]; c.dataset.i = i;
+      if (i >= this.s && i < this.e) c.className = "sel";
+      frag.append(c);
+    }
+    if (this.s === this.e && this.s === this.v.length) frag.append(caret());
+    el.append(frag);
+  }
+}
+const exprBox = $("expr"), memoIn = $("memoIn");
+const exprEl = new Editor(exprBox, "式を入力（例: 1,200+340）"), line1 = $("line1"), line3 = $("line3");
 const LS_TAPE = "calculator:tape", LS_SET = "calculator:settings";
 let tape = [];
 try { tape = JSON.parse(localStorage.getItem(LS_TAPE) || "[]").map(e => ({ ...e, v: BigInt(e.v) })); } catch { tape = []; }
@@ -436,15 +478,9 @@ function onInput() {
   histPos = -1;
   preview(); updatePanels();
 }
-exprEl.addEventListener("input", e => { if (!e.isComposing) onInput(); });
-exprEl.addEventListener("compositionend", () => { // 全角で確定した数字・記号を半角に
-  const v = exprEl.value, nv = v.replace(/[０-９．＋＊／（）％：]/g, c => c.normalize("NFKC"));
-  if (nv !== v) { const s = exprEl.selectionStart, e2 = exprEl.selectionEnd; exprEl.value = nv; exprEl.setSelectionRange(s, e2); }
-  onInput();
-});
 
 function insert(text) {
-  if (document.activeElement !== exprEl) { exprEl.focus(); if (!isFreshAnswer()) exprEl.setSelectionRange(exprEl.value.length, exprEl.value.length); }
+  if (document.activeElement !== exprBox) { exprEl.focus(); if (!isFreshAnswer()) exprEl.setSelectionRange(exprEl.value.length, exprEl.value.length); }
   if (isFreshAnswer() && /^[+\-*/%×÷)]/.test(text)) exprEl.setSelectionRange(shown.length, shown.length);
   const s = exprEl.selectionStart, e = exprEl.selectionEnd;
   exprEl.setRangeText(text, s, e, "end");
@@ -474,6 +510,7 @@ function compute() {
   try {
     const r = calc(resolveAns(raw));
     const pretty = r.label ? raw.replace(r.label, "").trim() : raw;
+    if (memoIn.value.trim()) { r.label = memoIn.value.trim(); memoIn.value = ""; }
     tape.push({ id: Date.now() + Math.random(), expr: raw, ex: pretty, v: r.v, t: r.t, memo: r.label, on: true, at: new Date().toTimeString().slice(0, 5) });
     if (tape.length > 500) tape.splice(0, tape.length - 500);
     saveTape(); renderTape(true);
@@ -497,27 +534,52 @@ function numpadChar(e) { // NumLock オフでも数字として扱う
   return null;
 }
 function handleKey(e, fromOutside) {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.key === "Process" || e.keyCode === 229) return; // 日本語入力(IME)中は IME に任せる
+  if (e.isComposing || e.key === "Process" || e.keyCode === 229) return;
+  if (e.ctrlKey || e.metaKey) { // Ctrl+C: 選択部分（なければ全部）をコピー
+    if (!fromOutside && e.key.toLowerCase() === "c" && !String(getSelection())) { e.preventDefault(); const t = exprEl.value.slice(exprEl.selectionStart, exprEl.selectionEnd) || exprEl.value; if (t) copy(t); }
+    if (!fromOutside && e.key.toLowerCase() === "a") { e.preventDefault(); exprEl.select(); }
+    return;
+  }
+  if (e.altKey) return;
   const np = numpadChar(e);
-  const k = np || e.key;
+  // 日本語入力オンで全角になったキー（１ ＋ など）も半角として扱う
+  const k = np || (e.key.length === 1 ? e.key.normalize("NFKC").replace(/[xX×]/, "*").replace("÷", "/") : e.key);
+  const box = exprEl, len = box.value.length;
   if (k === "Enter" || k === "=") { e.preventDefault(); flash("="); compute(); return; }
   if (k === "Escape") { e.preventDefault(); flash("ac"); clearEntry(); return; }
-  if (k === "Delete" && (fromOutside || !exprEl.value || isFreshAnswer())) { e.preventDefault(); flash("ac"); clearAll(); return; }
-  if (k === "ArrowUp" || k === "ArrowDown") { e.preventDefault(); recall(k === "ArrowUp" ? 1 : -1); return; }
-  if (k === "Backspace") { flash("bs"); if (fromOutside) { e.preventDefault(); backspace(); } return; }
-  if (CHAR_KEYS.has(k)) {
-    flash(k);
-    if (np || fromOutside || isFreshAnswer()) { e.preventDefault(); insert(k); }
+  if (k === "Delete") {
+    e.preventDefault();
+    if (fromOutside || !len || isFreshAnswer()) { flash("ac"); clearAll(); return; }
+    let s = box.selectionStart, en = box.selectionEnd; if (s === en) { if (en >= len) return; en++; }
+    box.setRangeText("", s, en); onInput(); return;
   }
+  if (k === "ArrowUp" || k === "ArrowDown") { e.preventDefault(); recall(k === "ArrowUp" ? 1 : -1); return; }
+  if (!fromOutside && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) {
+    e.preventDefault();
+    let s = box.selectionStart, en = box.selectionEnd, pos;
+    if (k === "Home") pos = 0; else if (k === "End") pos = len;
+    else if (k === "ArrowLeft") pos = s !== en ? s : s - 1; else pos = s !== en ? en : en + 1;
+    if (e.shiftKey && (k === "Home" || k === "End")) box.setSelectionRange(Math.min(s, pos), Math.max(en, pos)); else box.setSelectionRange(pos, pos);
+    return;
+  }
+  if (k === "Backspace") { e.preventDefault(); flash("bs"); backspace(); return; }
+  if (CHAR_KEYS.has(k)) { e.preventDefault(); flash(k); insert(k); return; }
+  if (k === " " && !fromOutside) { e.preventDefault(); return; }
 }
-exprEl.addEventListener("keydown", e => handleKey(e, false));
+exprBox.addEventListener("keydown", e => handleKey(e, false));
 document.addEventListener("keydown", e => {
-  if (e.target === exprEl) return;
+  if (e.target === exprBox || e.target === memoIn) return;
   const t = e.target, tag = t.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable) return;
   if (tag === "INPUT" && !["button", "checkbox", "radio"].includes(t.type)) return;
   if (tag === "BUTTON" && (e.key === " " || (e.key === "Enter" && e.code !== "NumpadEnter"))) return;
   handleKey(e, true);
+});
+// メモ欄: Enter で計算（式が空なら電卓に戻る）。テンキーの数字・記号は電卓へ
+memoIn.addEventListener("keydown", e => {
+  if (e.isComposing || e.key === "Process" || e.keyCode === 229) return;
+  if (e.key === "Enter") { e.preventDefault(); if (exprEl.value.trim() && exprEl.value !== shown) compute(); else exprEl.focus(); return; }
+  if (/^Numpad/.test(e.code) || e.key === "Escape") { exprEl.focus(); handleKey(e, false); }
 });
 function recall(dir) {
   if (!tape.length) return;
@@ -528,10 +590,12 @@ function recall(dir) {
 }
 
 // 貼り付け：表や列なら数値を拾って足し算に
-exprEl.addEventListener("paste", e => {
+document.addEventListener("paste", e => {
+  const a = document.activeElement;
+  if (a !== exprBox && (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable))) return;
   const text = (e.clipboardData || window.clipboardData).getData("text");
-  if (!/[\t\n]/.test(text.trim())) return;
   e.preventDefault();
+  if (!/[\t\n]/.test(text.trim())) { insert(text.trim()); return; }
   const nums = []; let skipped = 0;
   for (let cell of text.split(/[\t\r\n]+/)) {
     cell = cell.normalize("NFKC").replace(/[,\s円¥\\]/g, "");
@@ -554,7 +618,6 @@ $("keys").addEventListener("click", e => {
   const k = b.dataset.k;
   if (k === "=") compute(); else if (k === "ac") clearAll(); else if (k === "bs") backspace(); else insert(k);
 });
-if (matchMedia("(pointer: coarse)").matches) exprEl.setAttribute("inputmode", "none"); // スマホは画面のキーで
 $("copyRes").onclick = () => { const r = currentValue(); if (r) copy(show(r)); };
 $("copyPlain").onclick = () => { const r = currentValue(); if (r) copy(showPlain(r)); };
 $("places").value = settings.places; $("mode").value = settings.mode;
