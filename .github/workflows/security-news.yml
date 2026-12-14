@@ -2,9 +2,10 @@ name: セキュリティ情報の自動更新
 
 on:
   schedule:
-    # 1時間ごと（毎時17分）。GitHubの定期実行は混雑時に間引かれることがあるため、
-    # 回数を多めにして取りこぼしを防ぐ。記事に変化がなければ書き込みはしない（6時間ごとに時刻だけ更新）
-    - cron: "17 * * * *"
+    # GitHubの定期実行は新しいリポジトリだと動かないことが多いため、
+    # 主な仕組みは下の「次回の予約」（実行の最後に1時間待って次の実行を自分で起動する）。
+    # この cron は、その連鎖が途切れたときに再開させるための予備。
+    - cron: "17 */3 * * *"
   workflow_dispatch:      # Actions 画面の「Run workflow」で手動実行
   pull_request:           # PRでは取得テストだけ行い、書き込みはしない
     paths:
@@ -15,9 +16,11 @@ on:
 permissions:
   contents: write
   pages: write
+  actions: write   # 次回の実行を起動するため
 
+# 同時に動くのは1つだけ。待機は1つまでで、新しいものが古い待機を置き換えるので、連鎖が増殖しない
 concurrency:
-  group: security-news
+  group: security-news-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -52,5 +55,19 @@ jobs:
           git push
           # 念のため GitHub Pages の再構築を依頼（失敗しても問題なし）
           gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null 2>&1 || true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  next:
+    # 1時間待ってから、この自動更新をもう一度起動する（失敗した回でも連鎖は続ける）
+    needs: update
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - name: 1時間待つ
+        run: sleep 3300
+      - name: 次回の実行を起動
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/security-news.yml/dispatches" -f ref=main
         env:
           GH_TOKEN: ${{ github.token }}
