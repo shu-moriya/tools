@@ -231,7 +231,7 @@
     <tr><th>サービス</th><th>使える書き方</th><th>注意</th></tr>
     <tr><td>Google</td><td><code>"語順そのまま"</code> <code>-除外</code> <code>A OR B</code> <code>site:</code> <code>filetype:</code> <code>after:2026-01-01</code> <code>before:2026-02-01</code> <code>intitle:</code> <code>inurl:</code></td><td>公式ヘルプにあるのは " " / - / site: / filetype: / before: / after: です。OR・intitle:・inurl: は昔から使える書き方ですが、効きが弱いことがあります。before: はその日を含みません。</td></tr>
     <tr><td>X（旧Twitter）</td><td><code>from:</code> <code>to:</code> <code>since:</code> <code>until:</code> <code>min_faves:</code> <code>min_retweets:</code> <code>filter:images</code> <code>-filter:replies</code> <code>lang:ja</code> <code>A OR B</code></td><td>until: はその日を含みません。near:（場所）は現在ほぼ効きません。X側の変更で効かなくなることがあります。</td></tr>
-    <tr><td>Yahoo!オークション</td><td>検索ページのURLで「すべて含む / いずれか含む / 含まない / 価格 / 状態 / 並び順」を指定</td><td>落札相場は「売り切れ・落札済み」を選ぶと過去の落札一覧を開きます。送料無料は検索結果の画面で絞り込んでください。</td></tr>
+    <tr><td>Yahoo!オークション</td><td>検索窓で <code>"語順そのまま"</code> <code>-除外</code> <code>（A B）</code>（かっこで囲むとどれか）。価格・状態・並び順はURLで指定</td><td>OR と書くとふつうの語として扱われます。落札相場は「売り切れ・落札済み」を選ぶと過去の落札一覧を開きます。送料無料は検索結果の画面で絞り込んでください。</td></tr>
     <tr><td>メルカリ</td><td>URLで「除外キーワード / 価格 / 状態 / 販売中・売り切れ / 送料込み / 並び順」を指定</td><td>「どれかを含む」はできません。</td></tr>
     <tr><td>Amazon</td><td>URLで「価格 / 新品・中古 / 送料無料 / 星4以上 / 販売元Amazon / 並び順」を指定。<code>"語順そのまま"</code> は検索窓で効きます</td><td>除外（-語）や OR は効きません。URLの記法は非公式で、変わることがあります。</td></tr>
     <tr><td>楽天市場</td><td>URLで「除外キーワード / 価格 / 新品・中古 / 送料無料 / 星4以上 / 並び順」を指定</td><td>「どれかを含む」「語順そのまま」はできません。</td></tr>
@@ -377,14 +377,17 @@
       ],
       build(c) {
         const parts = [], notes = [];
-        const kw = [...c.all, ...(c.phrase ? [c.phrase] : [])];
-        if (c.phrase) notes.push({ text: "語順そのままの指定（完全一致）はできないので、ふつうのキーワードとして入れます。" });
+        // 2026年の検索画面では URL の va/vo/ve が効かないため、検索窓の記法（括弧でOR、-で除外、""で語順そのまま）で p に入れる
+        c.all.forEach(w => parts.push([quoteIfSpace(w), `「${w}」を含む`]));
+        if (c.phrase) parts.push([`"${c.phrase}"`, `「${c.phrase}」をこの語順のまま含む`]);
+        if (c.any.length === 1) parts.push([c.any[0], `「${c.any[0]}」を含む`]);
+        else if (c.any.length > 1) parts.push([`（${c.any.join(" ")}）`, `${c.any.map(w => `「${w}」`).join("か")}のどれかを含む（かっこで囲む。OR とは書かない）`]);
+        c.exclude.forEach(w => parts.push(["-" + quoteIfSpace(w), `「${w}」を含む商品を除く`]));
+        const q = parts.map(x => x[0]).join(" ");
         const p = new URLSearchParams();
-        if (kw.length) { p.set("p", kw.join(" ")); p.set("va", kw.join(" ")); parts.push([kw.join(" "), "すべて含む"]); }
-        if (c.any.length) { p.set("vo", c.any.join(" ")); parts.push([c.any.join(" "), "どれかを含む（URLの vo=）"]); }
-        if (c.exclude.length) { p.set("ve", c.exclude.join(" ")); parts.push([c.exclude.join(" "), "含まない（URLの ve=）"]); }
-        if (c.pmin) { p.set("aucminprice", c.pmin); p.set("min", c.pmin); }
-        if (c.pmax) { p.set("aucmaxprice", c.pmax); p.set("max", c.pmax); }
+        if (q) p.set("p", q);
+        if (c.pmin) p.set("min", c.pmin);
+        if (c.pmax) p.set("max", c.pmax);
         if (c.pmin || c.pmax) { p.set("price_type", "currentprice"); parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "現在価格の範囲"]); }
         if (c.cond) { p.set("istatus", c.cond === "new" ? "1" : "2"); parts.push([c.cond === "new" ? "新品" : "中古", "商品の状態"]); }
         const sorts = { cheap: ["cbids", "a", "現在価格の安い順"], high: ["cbids", "d", "現在価格の高い順"], new: ["new", "d", "新着順"], popular: ["bids", "d", "入札の多い順"], ending: ["end", "a", "終了が近い順"] };
@@ -392,8 +395,9 @@
         p.set("n", "50");
         let base = "https://auctions.yahoo.co.jp/search/search?";
         if (c.sale === "sold") { base = "https://auctions.yahoo.co.jp/closedsearch/closedsearch?"; parts.push(["落札済み", "過去の落札一覧（落札相場）を開く"]); }
-        if (c.any.length || c.exclude.length) notes.push({ info: true, text: "「どれかを含む」「含まない」は検索窓ではなくURLで渡します。検索窓だけで探すときは上の文字に加えて、結果画面の「詳細検索」で指定してください。" });
-        return { query: kw.join(" "), url: (kw.length || c.any.length) ? base + p : "", parts, notes };
+        if (c.any.length > 1) notes.push({ info: true, text: "ヤフオクの「どれかを含む」は OR ではなく、かっこで囲んでスペースで区切ります。" });
+        notes.push({ info: true, text: "初期設定ではタイトルだけが検索対象です。商品説明も探すときは結果画面の条件指定で切り替えてください。" });
+        return { query: q, url: q ? base + p : "", parts, notes };
       },
     },
     {
