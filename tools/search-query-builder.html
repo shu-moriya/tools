@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+   - connect-src 'none' : fetch / XHR / WebSocket などの送信を全面禁止
+   - form-action 'none' : フォーム送信を禁止
+   - 外部の script / css / 画像 / フォントは読み込めません（すべてHTML内に書く）
+  「検索ページを開く」はふつうのリンクです。押したときだけ新しいタブで各サイトを開きます。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>検索式ビルダー</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --card: #fff; --fg: #1d232b; --sub: #5b6573; --line: #dde1e7;
+    --accent: #2563eb; --accent-bg: #e8effd; --code-bg: #f1f3f6;
+    --ok: #15803d; --ok-bg: #e3f4e8; --warn: #b45309; --warn-bg: #fdf1e1; --off: #9aa3ae;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181d; --card: #1e232a; --fg: #e5e8ec; --sub: #9aa4b1; --line: #333b45;
+      --accent: #7aa7ff; --accent-bg: #23314a; --code-bg: #262c35;
+      --ok: #6fd69a; --ok-bg: #1c3627; --warn: #f0b264; --warn-bg: #3b2c18; --off: #5f6874;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; margin: 0; background: var(--bg); color: var(--fg); line-height: 1.6; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 1rem; }
+  a.back { font-size: .9rem; color: var(--accent); }
+  h1 { font-size: 1.5rem; margin: .4rem 0 .1rem; }
+  .lead { color: var(--sub); margin: 0 0 .8rem; font-size: .92rem; }
+  code, .mono { font-family: "Cascadia Mono", Consolas, "BIZ UDGothic", "MS Gothic", monospace; }
+  button { font: inherit; cursor: pointer; }
+
+  .tabs { display: flex; gap: .35rem; flex-wrap: wrap; margin: .2rem 0 .8rem; }
+  .tab { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px; padding: .35rem 1rem; font-size: .95rem; }
+  .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .tab.on { color: #10151c; } }
+  .tab .k { font-size: .72rem; opacity: .8; margin-left: .3rem; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 1rem; align-items: start; }
+  @media (max-width: 880px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; }
+  .card + .card { margin-top: 1rem; }
+  h2 { font-size: 1rem; margin: 0 0 .5rem; }
+  .sec { border-top: 1px dashed var(--line); padding-top: .6rem; margin-top: .7rem; }
+  .sec:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+  .sec-title { font-size: .82rem; color: var(--sub); font-weight: 600; margin-bottom: .3rem; }
+
+  .field { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .5rem; align-items: center; margin: .35rem 0; }
+  @media (max-width: 560px) { .field { grid-template-columns: 1fr; gap: .15rem; } }
+  .field > label { font-size: .9rem; }
+  .field .why { grid-column: 2; font-size: .78rem; color: var(--warn); margin-top: -.25rem; }
+  @media (max-width: 560px) { .field .why { grid-column: 1; } }
+  .field.off > label, .field.off .ctl { opacity: .45; }
+  .field.off .ctl * { cursor: not-allowed; }
+  .ctl { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; min-width: 0; }
+  input[type=text], input[type=number], input[type=date], select {
+    font: inherit; font-size: .95rem; padding: .35rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); min-width: 0;
+  }
+  input[type=text] { flex: 1 1 220px; }
+  input[type=number] { width: 8rem; }
+  input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .chk { display: inline-flex; gap: .3rem; align-items: center; font-size: .92rem; }
+  .mini { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 6px; padding: .2rem .55rem; font-size: .8rem; }
+  .mini:hover { border-color: var(--accent); }
+  .hint { font-size: .78rem; color: var(--sub); }
+  [hidden] { display: none !important; }
+  #r-url { word-break: break-all; overflow-wrap: anywhere; }
+
+  .presets { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .preset { border: 1px solid var(--accent); background: var(--accent-bg); color: var(--accent); border-radius: 999px; padding: .2rem .75rem; font-size: .85rem; }
+
+  .result { position: sticky; top: .8rem; }
+  @media (max-width: 880px) { .result { position: static; } }
+  .outlabel { font-size: .82rem; color: var(--sub); margin: .2rem 0 .2rem; }
+  .out { background: var(--code-bg); border-radius: 8px; padding: .6rem .7rem; font-size: 1rem; word-break: break-all; white-space: pre-wrap; min-height: 2.6rem; }
+  .out.empty { color: var(--sub); font-family: inherit; font-size: .9rem; }
+  .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .6rem 0 .2rem; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: .45rem .9rem; font-size: .92rem; text-decoration: none; display: inline-block; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #10151c; } }
+  .btn.disabled { opacity: .45; pointer-events: none; }
+  .copied { font-size: .82rem; color: var(--ok); align-self: center; }
+  .parts { list-style: none; padding: 0; margin: .5rem 0 0; font-size: .85rem; }
+  .parts li { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: .5rem; padding: .25rem 0; border-top: 1px solid var(--line); }
+  .parts code { background: var(--code-bg); border-radius: 4px; padding: 0 .3rem; word-break: break-all; }
+  .notes { margin: .6rem 0 0; padding: 0; list-style: none; font-size: .82rem; }
+  .notes li { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: .3rem .55rem; margin-top: .3rem; }
+  .notes li.info { background: var(--ok-bg); color: var(--ok); }
+  .badge { font-size: .72rem; border-radius: 4px; padding: .05rem .4rem; border: 1px solid currentColor; white-space: nowrap; margin-left: .4rem; vertical-align: 2px; }
+  .b-official { color: var(--ok); } .b-unofficial { color: var(--warn); }
+
+  .saved { list-style: none; padding: 0; margin: .4rem 0 0; }
+  .saved li { display: flex; gap: .4rem; align-items: center; padding: .25rem 0; border-top: 1px solid var(--line); font-size: .9rem; }
+  .saved li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .saved li .sv { font-size: .75rem; color: var(--sub); }
+  details.help { margin-top: 1rem; font-size: .88rem; }
+  details.help summary { cursor: pointer; color: var(--sub); }
+  details.help table { border-collapse: collapse; width: 100%; margin-top: .4rem; }
+  details.help th, details.help td { border: 1px solid var(--line); padding: .25rem .45rem; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>検索式ビルダー</h1>
+<p class="lead">条件を入れると、選んだサービス用の検索式（検索窓に入れる文字）と検索ページのURLを作ります。入力内容はどこにも送信されません。「検索ページを開く」を押したときだけ、そのサイトを新しいタブで開きます。</p>
+
+<div class="tabs" id="tabs" role="tablist"></div>
+
+<div class="layout">
+  <div>
+    <div class="card" id="form">
+      <div class="sec">
+        <div class="sec-title">よく使う組み合わせ（押すと条件が入ります）</div>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">キーワード</div>
+        <div class="field" data-f="all"><label for="f-all">すべて含む</label><div class="ctl"><input type="text" id="f-all" placeholder="例: 確定申告 医療費控除（スペース区切り）"></div></div>
+        <div class="field" data-f="phrase"><label for="f-phrase">この語順のまま</label><div class="ctl"><input type="text" id="f-phrase" placeholder="例: ふるさと納税 ワンストップ（ひとかたまりで探す）"></div></div>
+        <div class="field" data-f="any"><label for="f-any">どれかを含む</label><div class="ctl"><input type="text" id="f-any" placeholder="例: エクセル Excel（どれか1つでOK）"></div></div>
+        <div class="field" data-f="exclude"><label for="f-exclude">含まない</label><div class="ctl"><input type="text" id="f-exclude" placeholder="例: ジャンク 部品取り（スペース区切り）"></div></div>
+        <div class="field" data-f="where"><label for="f-where">キーワードの場所</label><div class="ctl">
+          <select id="f-where"><option value="">ページ内のどこでも</option><option value="title">ページのタイトルに</option><option value="url">ページのURLに</option></select>
+        </div></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">場所・形式</div>
+        <div class="field" data-f="site"><label for="f-site">このサイトだけ</label><div class="ctl"><input type="text" id="f-site" placeholder="例: go.jp lg.jp（ドメイン、スペース区切り）"></div></div>
+        <div class="field" data-f="exsite"><label for="f-exsite">このサイトを除く</label><div class="ctl"><input type="text" id="f-exsite" placeholder="例: chiebukuro.yahoo.co.jp"></div></div>
+        <div class="field" data-f="filetype"><label for="f-filetype">ファイル形式</label><div class="ctl">
+          <select id="f-filetype"><option value="">指定なし</option><option value="pdf">PDF</option><option value="xlsx">Excel（xlsx）</option><option value="xls">Excel（古い xls）</option><option value="docx">Word（docx）</option><option value="pptx">PowerPoint（pptx）</option><option value="csv">CSV</option></select>
+        </div></div>
+        <div class="field" data-f="lang"><label for="f-lang">言語</label><div class="ctl"><label class="chk"><input type="checkbox" id="f-lang"> 日本語のページ・投稿だけ</label></div></div>
+        <div class="field" data-f="webonly"><label for="f-webonly">表示</label><div class="ctl"><label class="chk"><input type="checkbox" id="f-webonly"> 「AIによる概要」などを出さず、ウェブページの一覧だけ</label></div></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">期間</div>
+        <div class="field" data-f="period"><label for="f-from">日付</label><div class="ctl">
+          <input type="date" id="f-from" aria-label="開始日"> 〜 <input type="date" id="f-to" aria-label="終了日">
+          <button class="mini" data-days="1" type="button">24時間</button>
+          <button class="mini" data-days="7" type="button">1週間</button>
+          <button class="mini" data-days="31" type="button">1か月</button>
+          <button class="mini" data-days="365" type="button">1年</button>
+          <button class="mini" data-days="0" type="button">クリア</button>
+        </div></div>
+      </div>
+
+      <div class="sec" id="sec-x">
+        <div class="sec-title">X（旧Twitter）の条件</div>
+        <div class="field" data-f="xfrom"><label for="f-xfrom">この人の投稿</label><div class="ctl"><input type="text" id="f-xfrom" placeholder="例: NHK_PR（@なしのユーザー名）"></div></div>
+        <div class="field" data-f="xto"><label for="f-xto">この人への返信</label><div class="ctl"><input type="text" id="f-xto" placeholder="例: NHK_PR"></div></div>
+        <div class="field" data-f="xfaves"><label for="f-xfaves">反応の数</label><div class="ctl">
+          いいね <input type="number" id="f-xfaves" min="0" placeholder="例: 100"> 以上 ／ リポスト <input type="number" id="f-xrt" min="0" placeholder="例: 50"> 以上
+        </div></div>
+        <div class="field" data-f="xmedia"><label for="f-xmedia">添付</label><div class="ctl">
+          <select id="f-xmedia"><option value="">指定なし</option><option value="images">画像付き</option><option value="videos">動画付き</option><option value="media">画像か動画付き</option><option value="links">リンク付き</option></select>
+          <label class="chk"><input type="checkbox" id="f-xnoreply"> 返信を除く</label>
+        </div></div>
+        <div class="field" data-f="xlatest"><label for="f-xlatest">表示順</label><div class="ctl"><label class="chk"><input type="checkbox" id="f-xlatest"> 新しい順（「最新」タブ）で開く</label></div></div>
+      </div>
+
+      <div class="sec" id="sec-shop">
+        <div class="sec-title">ショッピングの条件</div>
+        <div class="field" data-f="price"><label for="f-pmin">価格</label><div class="ctl">
+          <input type="number" id="f-pmin" min="0" placeholder="下限"> 円 〜 <input type="number" id="f-pmax" min="0" placeholder="上限"> 円
+        </div></div>
+        <div class="field" data-f="cond"><label for="f-cond">商品の状態</label><div class="ctl">
+          <select id="f-cond"><option value="">指定なし</option><option value="new">新品・未使用</option><option value="used">中古</option></select>
+        </div></div>
+        <div class="field" data-f="sale"><label for="f-sale">販売状況</label><div class="ctl">
+          <select id="f-sale"><option value="">指定なし</option><option value="on">販売中・出品中だけ</option><option value="sold">売り切れ・落札済み（相場を見る）</option></select>
+        </div></div>
+        <div class="field" data-f="free"><label for="f-free">送料</label><div class="ctl"><label class="chk"><input type="checkbox" id="f-free"> 送料無料・送料込みだけ</label></div></div>
+        <div class="field" data-f="sort"><label for="f-sort">並び順</label><div class="ctl">
+          <select id="f-sort"><option value="">おすすめ（標準）</option><option value="cheap">安い順</option><option value="high">高い順</option><option value="new">新着順</option><option value="popular">人気順（入札・いいね・レビュー）</option><option value="ending">終了が近い順</option></select>
+        </div></div>
+        <div class="field" data-f="star4"><label for="f-star4">評価</label><div class="ctl"><label class="chk"><input type="checkbox" id="f-star4"> 星4つ以上だけ</label></div></div>
+        <div class="field" data-f="amzonly"><label for="f-amzonly">販売元</label><div class="ctl"><label class="chk"><input type="checkbox" id="f-amzonly"> Amazon.co.jp が販売するものだけ</label></div></div>
+      </div>
+
+      <div class="actions" style="margin-top:.9rem">
+        <button class="btn" id="clear" type="button">条件をすべて消す</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="result">
+    <div class="card">
+      <h2 id="r-title">結果</h2>
+      <div class="outlabel" id="r-qlabel">検索窓に入れる文字</div>
+      <div class="out mono" id="r-query"></div>
+      <div class="actions">
+        <button class="btn" id="copy-q" type="button">検索式をコピー</button>
+        <a class="btn primary" id="open" target="_blank" rel="noopener noreferrer" href="#">検索ページを開く ↗</a>
+        <span class="copied" id="copied" hidden>コピーしました</span>
+      </div>
+      <div class="hint" id="r-url"></div>
+      <ul class="parts" id="r-parts"></ul>
+      <ul class="notes" id="r-notes"></ul>
+    </div>
+
+    <div class="card">
+      <h2>よく使う条件を保存</h2>
+      <div class="ctl">
+        <input type="text" id="save-name" placeholder="名前（例: 中古カメラ相場）">
+        <button class="btn" id="save" type="button">保存</button>
+      </div>
+      <p class="hint" style="margin:.3rem 0 0">この端末のこのブラウザの中だけに保存されます。</p>
+      <ul class="saved" id="saved"></ul>
+    </div>
+  </div>
+</div>
+
+<details class="help">
+  <summary>各サービスの記法の早見表と注意</summary>
+  <table>
+    <tr><th>サービス</th><th>使える書き方</th><th>注意</th></tr>
+    <tr><td>Google</td><td><code>"語順そのまま"</code> <code>-除外</code> <code>A OR B</code> <code>site:</code> <code>filetype:</code> <code>after:2026-01-01</code> <code>before:2026-02-01</code> <code>intitle:</code> <code>inurl:</code></td><td>公式ヘルプにあるのは " " / - / site: / filetype: / before: / after: です。OR・intitle:・inurl: は昔から使える書き方ですが、効きが弱いことがあります。before: はその日を含みません。</td></tr>
+    <tr><td>X（旧Twitter）</td><td><code>from:</code> <code>to:</code> <code>since:</code> <code>until:</code> <code>min_faves:</code> <code>min_retweets:</code> <code>filter:images</code> <code>-filter:replies</code> <code>lang:ja</code> <code>A OR B</code></td><td>until: はその日を含みません。near:（場所）は現在ほぼ効きません。X側の変更で効かなくなることがあります。</td></tr>
+    <tr><td>Yahoo!オークション</td><td>検索窓で <code>"語順そのまま"</code> <code>-除外</code> <code>（A B）</code>（かっこで囲むとどれか）。価格・状態・並び順はURLで指定</td><td>OR と書くとふつうの語として扱われます。落札相場は「売り切れ・落札済み」を選ぶと過去の落札一覧を開きます。</td></tr>
+    <tr><td>メルカリ</td><td>URLで「除外キーワード / 価格 / 状態 / 販売中・売り切れ / 送料込み / 並び順」を指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」はできません。</td></tr>
+    <tr><td>Amazon</td><td>URLで「価格 / 新品・中古 / 送料無料 / 星4以上 / 販売元Amazon / 並び順」を指定。<code>"語順そのまま"</code> は検索窓で効きます</td><td>除外（-語）や OR は効きません。URLの記法は非公式で、変わることがあります。</td></tr>
+    <tr><td>楽天市場</td><td>URLで「除外キーワード / 価格 / 新品・中古 / 送料無料 / 星4以上 / 並び順」を指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」「語順そのまま」はできません。</td></tr>
+  </table>
+  <p class="hint">2026年12月時点で、各社の公式ヘルプと公開されている検証記事をもとに作っています。ショッピングサイトのURLの書き方は公式に公開されていないため、使えなくなったら「検索ページを開く」で開いた画面で条件を確かめてください。</p>
+</details>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const KEY = "search-query-builder:";
+  const $ = id => document.getElementById(id);
+
+  // ---------- 入力の読み取り ----------
+  const words = s => (s || "").replace(/　/g, " ").trim().split(/\s+/).filter(Boolean);
+  const num = id => { const v = $(id).value.trim(); return v === "" ? "" : String(Math.max(0, Math.floor(Number(v)))); };
+  const quoteIfSpace = w => /\s/.test(w) ? `"${w}"` : w;
+  const cleanDomain = d => d.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  const cleanUser = u => u.replace(/^@/, "").replace(/^https?:\/\/(x|twitter)\.com\//i, "").replace(/[/?#].*$/, "");
+
+  function read() {
+    return {
+      all: words($("f-all").value), phrase: $("f-phrase").value.replace(/　/g, " ").trim().replace(/"/g, ""),
+      any: words($("f-any").value), exclude: words($("f-exclude").value),
+      where: $("f-where").value, site: words($("f-site").value).map(cleanDomain), exsite: words($("f-exsite").value).map(cleanDomain),
+      filetype: $("f-filetype").value, lang: $("f-lang").checked, webonly: $("f-webonly").checked,
+      from: $("f-from").value, to: $("f-to").value,
+      xfrom: words($("f-xfrom").value).map(cleanUser), xto: words($("f-xto").value).map(cleanUser),
+      xfaves: num("f-xfaves"), xrt: num("f-xrt"), xmedia: $("f-xmedia").value, xnoreply: $("f-xnoreply").checked, xlatest: $("f-xlatest").checked,
+      pmin: num("f-pmin"), pmax: num("f-pmax"), cond: $("f-cond").value, sale: $("f-sale").value, free: $("f-free").checked,
+      sort: $("f-sort").value, star4: $("f-star4").checked, amzonly: $("f-amzonly").checked,
+    };
+  }
+
+  // 終了日はその日を含めたいので、before:/until: には翌日を入れる
+  function nextDay(ymd) {
+    const [y, m, d] = ymd.split("-").map(Number);
+    const t = new Date(y, m - 1, d + 1);
+    return ymdOf(t);
+  }
+  function ymdOf(t) {
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  }
+
+  // 「入力されているか」の判定（使えない条件の警告用）
+  const filled = {
+    all: c => c.all.length > 0, phrase: c => !!c.phrase, any: c => c.any.length > 0, exclude: c => c.exclude.length > 0,
+    where: c => !!c.where, site: c => c.site.length > 0, exsite: c => c.exsite.length > 0, filetype: c => !!c.filetype,
+    lang: c => c.lang, webonly: c => c.webonly, period: c => !!(c.from || c.to),
+    xfrom: c => c.xfrom.length > 0, xto: c => c.xto.length > 0, xfaves: c => !!(c.xfaves || c.xrt), xmedia: c => !!(c.xmedia || c.xnoreply), xlatest: c => c.xlatest,
+    price: c => !!(c.pmin || c.pmax), cond: c => !!c.cond, sale: c => !!c.sale, free: c => c.free, sort: c => !!c.sort,
+    star4: c => c.star4, amzonly: c => c.amzonly,
+  };
+  const FIELD_LABEL = {
+    all: "すべて含む", phrase: "この語順のまま", any: "どれかを含む", exclude: "含まない", where: "キーワードの場所",
+    site: "このサイトだけ", exsite: "このサイトを除く", filetype: "ファイル形式", lang: "言語", webonly: "ウェブページだけ表示", period: "期間",
+    xfrom: "この人の投稿", xto: "この人への返信", xfaves: "反応の数", xmedia: "添付・返信", xlatest: "表示順",
+    price: "価格", cond: "商品の状態", sale: "販売状況", free: "送料", sort: "並び順", star4: "評価", amzonly: "販売元",
+  };
+
+  // ---------- サービスごとの変換 ----------
+  // fields: 使える条件 / why: 使えない条件の理由（表示用）/ build: 検索式・URL・解説を作る
+  const SERVICES = [
+    {
+      id: "google", name: "Google", kind: "web", official: true,
+      fields: ["all", "phrase", "any", "exclude", "where", "site", "exsite", "filetype", "lang", "webonly", "period"],
+      why: { xfrom: "X専用の条件です", price: "ショッピング専用の条件です" },
+      presets: [
+        { label: "PDF資料だけ", set: { "f-filetype": "pdf" } },
+        { label: "官公庁・自治体のサイトだけ", set: { "f-site": "go.jp lg.jp" } },
+        { label: "Q&Aサイトを除く", set: { "f-exsite": "chiebukuro.yahoo.co.jp oshiete.goo.ne.jp okwave.jp" } },
+        { label: "この1年の情報", days: 365 },
+        { label: "AI概要なしでページ一覧だけ", set: { "f-webonly": true } },
+        { label: "日本語ページだけ", set: { "f-lang": true } },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        const pre = c.where === "title" ? "intitle:" : c.where === "url" ? "inurl:" : "";
+        c.all.forEach(w => parts.push([pre + quoteIfSpace(w), pre ? `「${w}」が${c.where === "title" ? "タイトル" : "URL"}に入る` : `「${w}」を含む`]));
+        if (c.phrase) parts.push([pre + `"${c.phrase}"`, `「${c.phrase}」をこの語順のまま含む`]);
+        if (c.any.length === 1) parts.push([c.any[0], `「${c.any[0]}」を含む`]);
+        else if (c.any.length > 1) parts.push([`(${c.any.join(" OR ")})`, `${c.any.map(w => `「${w}」`).join("か")}のどれかを含む（OR は大文字）`]);
+        c.exclude.forEach(w => parts.push(["-" + quoteIfSpace(w), `「${w}」を含むページを除く`]));
+        if (c.site.length === 1) parts.push([`site:${c.site[0]}`, `${c.site[0]} のページだけ`]);
+        else if (c.site.length > 1) parts.push([`(${c.site.map(s => "site:" + s).join(" OR ")})`, `${c.site.join("・")} のページだけ`]);
+        c.exsite.forEach(s => parts.push([`-site:${s}`, `${s} を除く`]));
+        if (c.filetype) parts.push([`filetype:${c.filetype}`, `${c.filetype.toUpperCase()} ファイルだけ`]);
+        if (c.from) parts.push([`after:${c.from}`, `${c.from} より後に更新されたページ`]);
+        if (c.to) parts.push([`before:${nextDay(c.to)}`, `${c.to} までに更新されたページ（before: はその日を含まないので翌日を指定）`]);
+        const q = parts.map(p => p[0]).join(" ");
+        const params = new URLSearchParams({ q });
+        if (c.lang) { params.set("lr", "lang_ja"); notes.push({ info: true, text: "言語の指定は検索式ではなくURLの設定（lr=lang_ja）で渡します。" }); }
+        if (c.webonly) { params.set("udm", "14"); notes.push({ info: true, text: "「ウェブ」タブ（udm=14）で開くので、AIによる概要や画像・動画の枠が出ません。" }); }
+        if (c.where) notes.push({ text: "intitle: / inurl: は公式ヘルプに載っていない昔からの書き方です。効きが弱いことがあります。" });
+        if (c.any.length > 1) notes.push({ info: true, text: "OR は公式ヘルプに載っていませんが、長く使えている書き方です。" });
+        return { query: q, url: q ? "https://www.google.com/search?" + params : "", parts, notes };
+      },
+    },
+    {
+      id: "x", name: "X（旧Twitter）", kind: "web", official: false,
+      fields: ["all", "phrase", "any", "exclude", "lang", "period", "xfrom", "xto", "xfaves", "xmedia", "xlatest"],
+      why: { where: "X では指定できません", site: "X では指定できません", exsite: "X では指定できません", filetype: "X では指定できません", webonly: "Google 専用です", price: "ショッピング専用の条件です" },
+      presets: [
+        { label: "よく見られた投稿（いいね1000以上）", set: { "f-xfaves": "1000" } },
+        { label: "画像付きだけ", set: { "f-xmedia": "images" } },
+        { label: "返信を除いて新しい順", set: { "f-xnoreply": true, "f-xlatest": true } },
+        { label: "日本語・この1週間", set: { "f-lang": true }, days: 7 },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        c.all.forEach(w => parts.push([quoteIfSpace(w), `「${w}」を含む`]));
+        if (c.phrase) parts.push([`"${c.phrase}"`, `「${c.phrase}」をこの語順のまま含む`]);
+        if (c.any.length === 1) parts.push([c.any[0], `「${c.any[0]}」を含む`]);
+        else if (c.any.length > 1) parts.push([`(${c.any.join(" OR ")})`, `${c.any.map(w => `「${w}」`).join("か")}のどれかを含む`]);
+        c.exclude.forEach(w => parts.push(["-" + quoteIfSpace(w), `「${w}」を含む投稿を除く`]));
+        if (c.xfrom.length === 1) parts.push([`from:${c.xfrom[0]}`, `@${c.xfrom[0]} の投稿`]);
+        else if (c.xfrom.length > 1) parts.push([`(${c.xfrom.map(u => "from:" + u).join(" OR ")})`, `${c.xfrom.map(u => "@" + u).join("・")} の投稿`]);
+        c.xto.forEach(u => parts.push([`to:${u}`, `@${u} への返信`]));
+        if (c.xfaves) parts.push([`min_faves:${c.xfaves}`, `いいね ${c.xfaves} 以上`]);
+        if (c.xrt) parts.push([`min_retweets:${c.xrt}`, `リポスト ${c.xrt} 以上`]);
+        if (c.xmedia) parts.push([`filter:${c.xmedia}`, { images: "画像付き", videos: "動画付き", media: "画像か動画付き", links: "リンク付き" }[c.xmedia]]);
+        if (c.xnoreply) parts.push(["-filter:replies", "返信を除く"]);
+        if (c.lang) parts.push(["lang:ja", "日本語の投稿"]);
+        if (c.from) parts.push([`since:${c.from}`, `${c.from} 以降`]);
+        if (c.to) parts.push([`until:${nextDay(c.to)}`, `${c.to} まで（until: はその日を含まないので翌日を指定）`]);
+        const q = parts.map(p => p[0]).join(" ");
+        const params = new URLSearchParams({ q, src: "typed_query" });
+        if (c.xlatest) params.set("f", "live");
+        notes.push({ text: "X の検索はログインが必要です。min_faves: などは公式ヘルプに個別の記載がなく、仕様変更で効かなくなることがあります。" });
+        return { query: q, url: q ? "https://x.com/search?" + params : "", parts, notes };
+      },
+    },
+    {
+      id: "yahuoku", name: "Yahoo!オークション", kind: "shop", official: false,
+      fields: ["all", "phrase", "any", "exclude", "price", "cond", "sale", "free", "sort"],
+      why: { where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "出品日では絞れません（新着順を使ってください）", xfrom: "X専用の条件です", star4: "指定できません", amzonly: "Amazon 専用です" },
+      presets: [
+        { label: "落札相場を見る", set: { "f-sale": "sold" } },
+        { label: "中古を安い順", set: { "f-cond": "used", "f-sort": "cheap" } },
+        { label: "終了間近から", set: { "f-sort": "ending" } },
+        { label: "ジャンク・部品取りを除く", set: { "f-exclude": "ジャンク 部品取り 難あり" } },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        // 2026年の検索画面では URL の va/vo/ve が効かないため、検索窓の記法（括弧でOR、-で除外、""で語順そのまま）で p に入れる
+        c.all.forEach(w => parts.push([quoteIfSpace(w), `「${w}」を含む`]));
+        if (c.phrase) parts.push([`"${c.phrase}"`, `「${c.phrase}」をこの語順のまま含む`]);
+        if (c.any.length === 1) parts.push([c.any[0], `「${c.any[0]}」を含む`]);
+        else if (c.any.length > 1) parts.push([`（${c.any.join(" ")}）`, `${c.any.map(w => `「${w}」`).join("か")}のどれかを含む（かっこで囲む。OR とは書かない）`]);
+        c.exclude.forEach(w => parts.push(["-" + quoteIfSpace(w), `「${w}」を含む商品を除く`]));
+        const q = parts.map(x => x[0]).join(" ");
+        const p = new URLSearchParams();
+        if (q) p.set("p", q);
+        if (c.pmin) p.set("min", c.pmin);
+        if (c.pmax) p.set("max", c.pmax);
+        if (c.pmin || c.pmax) { p.set("price_type", "currentprice"); parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "現在価格の範囲"]); }
+        if (c.cond) { p.set("istatus", c.cond === "new" ? "1" : "2"); parts.push([c.cond === "new" ? "新品" : "中古", "商品の状態"]); }
+        if (c.free) { p.set("pstagefree", "1"); parts.push(["送料無料", "送料"]); }
+        const sorts = { cheap: ["cbids", "a", "現在価格の安い順"], high: ["cbids", "d", "現在価格の高い順"], new: ["new", "d", "新着順"], popular: ["bids", "a", "入札の多い順"]  /* 実機確認: o1=d だと少ない順になった */, ending: ["end", "a", "終了が近い順"] };
+        if (c.sort && sorts[c.sort]) { p.set("s1", sorts[c.sort][0]); p.set("o1", sorts[c.sort][1]); parts.push([sorts[c.sort][2], "並び順"]); }
+        p.set("n", "50");
+        let base = "https://auctions.yahoo.co.jp/search/search?";
+        if (c.sale === "sold") { base = "https://auctions.yahoo.co.jp/closedsearch/closedsearch?"; parts.push(["落札済み", "過去の落札一覧（落札相場）を開く"]); if (c.sort) notes.push({ text: "落札相場の画面では並び順が反映されないことがあります。開いた画面で選び直してください。" }); }
+        if (c.any.length > 1) notes.push({ info: true, text: "ヤフオクの「どれかを含む」は OR ではなく、かっこで囲んでスペースで区切ります。" });
+        notes.push({ info: true, text: "初期設定ではタイトルだけが検索対象です。商品説明も探すときは結果画面の条件指定で切り替えてください。" });
+        return { query: q, url: q ? base + p : "", parts, notes };
+      },
+    },
+    {
+      id: "mercari", name: "メルカリ", kind: "shop", official: false,
+      fields: ["all", "phrase", "exclude", "price", "cond", "sale", "free", "sort"],
+      why: { any: "メルカリでは指定できません", where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "出品日では絞れません（新着順を使ってください）", xfrom: "X専用の条件です", star4: "指定できません", amzonly: "Amazon 専用です" },
+      presets: [
+        { label: "販売中を新着順", set: { "f-sale": "on", "f-sort": "new" } },
+        { label: "売り切れで相場を見る", set: { "f-sale": "sold" } },
+        { label: "新品・未使用を安い順", set: { "f-cond": "new", "f-sort": "cheap" } },
+        { label: "ジャンクを除く", set: { "f-exclude": "ジャンク 難あり" } },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        const kw = [...c.all, ...(c.phrase ? [c.phrase] : [])];
+        if (c.phrase) notes.push({ text: "語順そのままの指定（完全一致）はできないので、ふつうのキーワードとして入れます。" });
+        const p = new URLSearchParams();
+        if (kw.length) { p.set("keyword", kw.join(" ")); parts.push([kw.join(" "), "キーワード"]); }
+        if (c.exclude.length) { p.set("exclude_keyword", c.exclude.join(" ")); parts.push([c.exclude.join(" "), "除外キーワード"]); }
+        if (c.pmin) p.set("price_min", c.pmin);
+        if (c.pmax) p.set("price_max", c.pmax);
+        if (c.pmin || c.pmax) parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "価格の範囲"]);
+        if (c.cond) { p.set("item_condition_id", c.cond === "new" ? "1" : "2,3,4,5,6"); parts.push([c.cond === "new" ? "新品、未使用" : "未使用以外すべて", "商品の状態"]); }
+        if (c.sale === "on") { p.set("status", "on_sale"); parts.push(["販売中", "販売状況"]); }
+        if (c.sale === "sold") { p.set("status", "sold_out|trading"); parts.push(["売り切れ", "販売状況"]); }
+        if (c.free) { p.set("shipping_payer_id", "2"); parts.push(["送料込み（出品者負担）", "配送料の負担"]); }
+        const sorts = { cheap: ["price", "asc", "価格の安い順"], high: ["price", "desc", "価格の高い順"], new: ["created_time", "desc", "新しい順"], popular: ["num_likes", "desc", "いいね！順"] };
+        if (c.sort === "ending") notes.push({ text: "「終了が近い順」はオークション用です。メルカリでは使えません。" });
+        else if (c.sort && sorts[c.sort]) { p.set("sort", sorts[c.sort][0]); p.set("order", sorts[c.sort][1]); parts.push([sorts[c.sort][2], "並び順"]); }
+        return { query: kw.join(" "), url: kw.length ? "https://jp.mercari.com/search?" + p : "", parts, notes };
+      },
+    },
+    {
+      id: "amazon", name: "Amazon", kind: "shop", official: false,
+      fields: ["all", "phrase", "price", "cond", "free", "sort", "star4", "amzonly"],
+      why: { any: "Amazon では効きません", exclude: "Amazon では「-語」が効きません（逆に件数が増えることも）", where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "指定できません", xfrom: "X専用の条件です", sale: "指定できません" },
+      presets: [
+        { label: "Amazon販売・星4以上", set: { "f-amzonly": true, "f-star4": true } },
+        { label: "安い順・送料無料", set: { "f-sort": "cheap", "f-free": true } },
+        { label: "中古だけ", set: { "f-cond": "used" } },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        c.all.forEach(w => parts.push([quoteIfSpace(w), `「${w}」を含む`]));
+        if (c.phrase) parts.push([`"${c.phrase}"`, "語順そのまま（検索窓で効くことが確認されています）"]);
+        const q = parts.map(p => p[0]).join(" ");
+        const p = new URLSearchParams({ k: q });
+        const rh = [];
+        if (c.pmin) p.set("low-price", c.pmin);
+        if (c.pmax) p.set("high-price", c.pmax);
+        if (c.pmin || c.pmax) parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "価格の範囲（URLの low-price / high-price）"]);
+        if (c.cond) { rh.push("p_n_condition-type:" + (c.cond === "new" ? "2249602051" : "2249603051")); parts.push([c.cond === "new" ? "新品" : "中古", "商品の状態"]); }
+        if (c.free) { rh.push("p_n_free_shipping_eligible:8070708051"); parts.push(["通常配送料無料", "送料"]); }
+        if (c.star4) { rh.push("p_72:82399051"); parts.push(["星4つ以上", "評価"]); }
+        if (c.amzonly) { p.set("emi", "AN1VRQENFRJN5"); parts.push(["Amazon.co.jp", "販売元"]); }
+        if (rh.length) p.set("rh", rh.join(","));
+        const sorts = { cheap: ["price-asc-rank", "価格の安い順"], high: ["price-desc-rank", "価格の高い順"], new: ["date-desc-rank", "新着順"], popular: ["review-rank", "レビュー評価順"] };
+        if (c.sort === "ending") notes.push({ text: "「終了が近い順」はオークション用です。Amazon では使えません。" });
+        else if (c.sort && sorts[c.sort]) { p.set("s", sorts[c.sort][0]); parts.push([sorts[c.sort][1], "並び順"]); }
+        notes.push({ text: "Amazon の絞り込みURLは非公式の書き方です。効かないときは開いた画面の左側の絞り込みを使ってください。" });
+        return { query: q, url: q ? "https://www.amazon.co.jp/s?" + p : "", parts, notes };
+      },
+    },
+    {
+      id: "rakuten", name: "楽天市場", kind: "shop", official: false,
+      fields: ["all", "phrase", "exclude", "price", "cond", "free", "sort", "star4"],
+      why: { any: "楽天市場では指定できません", where: "指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", period: "指定できません", xfrom: "X専用の条件です", sale: "指定できません", amzonly: "Amazon 専用です" },
+      presets: [
+        { label: "送料無料を安い順", set: { "f-free": true, "f-sort": "cheap" } },
+        { label: "星4以上", set: { "f-star4": true } },
+        { label: "訳あり・中古を除く", set: { "f-exclude": "訳あり 中古 アウトレット" } },
+      ],
+      build(c) {
+        const parts = [], notes = [];
+        const kw = [...c.all, ...(c.phrase ? [c.phrase] : [])];
+        if (c.phrase) notes.push({ text: "語順そのままの指定（完全一致）はできないので、ふつうのキーワードとして入れます。" });
+        if (kw.length) parts.push([kw.join(" "), "キーワード"]);
+        const p = new URLSearchParams();
+        if (c.exclude.length) { p.set("nitem", c.exclude.join(" ")); parts.push([c.exclude.join(" "), "除外キーワード（URLの nitem=）"]); }
+        if (c.pmin) p.set("min", c.pmin);
+        if (c.pmax) p.set("max", c.pmax);
+        if (c.pmin || c.pmax) parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "価格の範囲"]);
+        if (c.cond) { p.set("used", c.cond === "new" ? "0" : "1"); parts.push([c.cond === "new" ? "新品" : "中古", "商品の状態"]); }
+        if (c.free) { p.set("f", "2"); parts.push(["送料無料", "送料"]); }
+        if (c.star4) { p.set("review", "4"); parts.push(["星4つ以上", "評価"]); }
+        const sorts = { cheap: ["2", "価格の安い順"], high: ["3", "価格の高い順"], new: ["4", "新着順"], popular: ["5", "レビュー件数の多い順"] };
+        if (c.sort === "ending") notes.push({ text: "「終了が近い順」はオークション用です。楽天市場では使えません。" });
+        else if (c.sort && sorts[c.sort]) { p.set("s", sorts[c.sort][0]); parts.push([sorts[c.sort][1], "並び順"]); }
+        const path = kw.flatMap(w => w.split(/\s+/)).map(w => encodeURIComponent(w)).join("+");
+        const qs = p.toString();
+        return { query: kw.join(" "), url: kw.length ? `https://search.rakuten.co.jp/search/mall/${path}/` + (qs ? "?" + qs : "") : "", parts, notes };
+      },
+    },
+  ];
+
+  // ---------- 画面 ----------
+  let current = localStorage.getItem(KEY + "service") || "google";
+  if (!SERVICES.some(s => s.id === current)) current = "google";
+  const svc = () => SERVICES.find(s => s.id === current);
+
+  function renderTabs() {
+    const tabs = $("tabs");
+    tabs.replaceChildren();
+    for (const s of SERVICES) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "tab" + (s.id === current ? " on" : "");
+      b.setAttribute("role", "tab"); b.setAttribute("aria-selected", s.id === current);
+      b.textContent = s.name;
+      const k = document.createElement("span"); k.className = "k"; k.textContent = s.kind === "web" ? "検索式" : "URL";
+      b.append(k);
+      b.addEventListener("click", () => { current = s.id; localStorage.setItem(KEY + "service", current); renderAll(); });
+      tabs.append(b);
+    }
+  }
+
+  function renderPresets() {
+    const box = $("presets");
+    box.replaceChildren();
+    for (const pr of svc().presets) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "preset"; b.textContent = pr.label;
+      b.addEventListener("click", () => {
+        for (const [id, v] of Object.entries(pr.set || {})) {
+          const el = $(id);
+          if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+        }
+        if (pr.days) setDays(pr.days);
+        update();
+      });
+      box.append(b);
+    }
+  }
+
+  function renderFields() {
+    const s = svc();
+    document.querySelectorAll(".field").forEach(f => {
+      const id = f.dataset.f;
+      const ok = s.fields.includes(id);
+      f.classList.toggle("off", !ok);
+      f.querySelectorAll("input, select, button").forEach(el => { el.disabled = !ok; });
+      let why = f.querySelector(".why");
+      if (!ok) {
+        const reason = s.why[id] || (["xfrom", "xto", "xfaves", "xmedia", "xlatest"].includes(id) ? "X専用の条件です"
+          : ["price", "cond", "sale", "free", "sort", "star4", "amzonly"].includes(id) ? (s.kind === "web" ? "ショッピング専用の条件です" : "指定できません") : "指定できません");
+        if (!why) { why = document.createElement("div"); why.className = "why"; f.append(why); }
+        why.textContent = reason;
+      } else if (why) why.remove();
+      // ほかのサービス専用の条件は隠す（入力済みなら結果欄で知らせる）
+      f.hidden = !ok && /専用/.test(why ? why.textContent : "");
+    });
+    document.querySelectorAll("#form .sec").forEach(sec => {
+      const fs = sec.querySelectorAll(".field");
+      if (fs.length && sec.id !== "sec-x" && sec.id !== "sec-shop") sec.hidden = [...fs].every(f => f.hidden);
+    });
+    // そのサービスで使わない区分は丸ごと隠す
+    $("sec-x").hidden = s.id !== "x";
+    $("sec-shop").hidden = s.kind !== "shop";
+  }
+
+  function update() {
+    const s = svc();
+    const c = read();
+    const r = s.build(c);
+    $("r-title").innerHTML = "";
+    $("r-title").append(document.createTextNode(s.name + " 用"));
+    const badge = document.createElement("span");
+    badge.className = "badge " + (s.official ? "b-official" : "b-unofficial");
+    badge.textContent = s.official ? "公式ヘルプの記法が中心" : "非公式の記法を含む";
+    $("r-title").append(badge);
+
+    $("r-qlabel").textContent = s.kind === "web" ? "検索窓に入れる文字（検索式）" : "検索窓に入れる文字（ほかの条件はURLで渡します）";
+    const out = $("r-query");
+    out.textContent = r.query || "左の「すべて含む」などにキーワードを入れてください";
+    out.classList.toggle("empty", !r.query);
+    $("copy-q").disabled = !r.query;
+
+    const open = $("open");
+    if (r.url) { open.href = r.url; open.classList.remove("disabled"); open.removeAttribute("aria-disabled"); }
+    else { open.href = "#"; open.classList.add("disabled"); open.setAttribute("aria-disabled", "true"); }
+    $("r-url").textContent = r.url ? "開くURL: " + safeDecode(r.url) : "";
+
+    const ul = $("r-parts");
+    ul.replaceChildren();
+    for (const [code, ex] of r.parts) {
+      const li = document.createElement("li");
+      const a = document.createElement("div"); const cd = document.createElement("code"); cd.textContent = code; a.append(cd);
+      const b = document.createElement("div"); b.textContent = ex;
+      li.append(a, b); ul.append(li);
+    }
+
+    // 使えない条件が入っていたら知らせる
+    const notes = [...r.notes];
+    const ignored = Object.keys(filled).filter(k => !s.fields.includes(k) && filled[k](c));
+    const hiddenSec = k => (["xfrom", "xto", "xfaves", "xmedia", "xlatest"].includes(k) && s.id !== "x") || (["price", "cond", "sale", "free", "sort", "star4", "amzonly"].includes(k) && s.kind !== "shop");
+    const shown = ignored.filter(k => !hiddenSec(k));
+    if (shown.length) notes.unshift({ text: `${s.name} では使えない条件が入っています（${shown.map(k => FIELD_LABEL[k]).join("・")}）。式には含めていません。` });
+    const nl = $("r-notes");
+    nl.replaceChildren();
+    for (const n of notes) {
+      const li = document.createElement("li");
+      if (n.info) li.className = "info";
+      li.textContent = n.text;
+      nl.append(li);
+    }
+    localStorage.setItem(KEY + "draft", JSON.stringify(snapshot()));
+  }
+
+  function safeDecode(u) { try { return decodeURI(u); } catch { return u; } }
+
+  function renderAll() { renderTabs(); renderPresets(); renderFields(); update(); }
+
+  function setDays(days) {
+    if (!days) { $("f-from").value = ""; $("f-to").value = ""; return; }
+    const t = new Date(); t.setDate(t.getDate() - days);
+    $("f-from").value = ymdOf(t); $("f-to").value = "";
+  }
+
+  // ---------- 保存 ----------
+  const INPUT_IDS = [...document.querySelectorAll("#form input, #form select")].map(el => el.id).filter(Boolean);
+  function snapshot() {
+    const o = {};
+    for (const id of INPUT_IDS) { const el = $(id); o[id] = el.type === "checkbox" ? el.checked : el.value; }
+    return o;
+  }
+  function restore(o) {
+    for (const id of INPUT_IDS) {
+      const el = $(id);
+      if (!(id in o)) { if (el.type === "checkbox") el.checked = false; else el.value = ""; continue; }
+      if (el.type === "checkbox") el.checked = !!o[id]; else el.value = o[id];
+    }
+  }
+  function loadSaved() { try { return JSON.parse(localStorage.getItem(KEY + "saved") || "[]"); } catch { return []; } }
+  function storeSaved(list) { localStorage.setItem(KEY + "saved", JSON.stringify(list)); }
+  function renderSaved() {
+    const ul = $("saved");
+    ul.replaceChildren();
+    const list = loadSaved();
+    list.forEach((it, i) => {
+      const li = document.createElement("li");
+      const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = it.name;
+      const sv = document.createElement("span"); sv.className = "sv"; sv.textContent = (SERVICES.find(s => s.id === it.service) || {}).name || "";
+      const load = document.createElement("button"); load.type = "button"; load.className = "mini"; load.textContent = "呼び出す";
+      load.addEventListener("click", () => { restore(it.fields); if (SERVICES.some(s => s.id === it.service)) { current = it.service; localStorage.setItem(KEY + "service", current); } renderAll(); });
+      const del = document.createElement("button"); del.type = "button"; del.className = "mini"; del.textContent = "削除";
+      del.addEventListener("click", () => { const l = loadSaved(); l.splice(i, 1); storeSaved(l); renderSaved(); });
+      li.append(nm, sv, load, del); ul.append(li);
+    });
+  }
+  $("save").addEventListener("click", () => {
+    const c = read();
+    const name = $("save-name").value.trim() || [...c.all, c.phrase].filter(Boolean).join(" ") || "名前なし";
+    const list = loadSaved();
+    list.unshift({ name, service: current, fields: snapshot() });
+    storeSaved(list.slice(0, 50));
+    $("save-name").value = "";
+    renderSaved();
+  });
+
+  // ---------- 操作 ----------
+  document.querySelectorAll("#form input, #form select").forEach(el => el.addEventListener("input", update));
+  document.querySelectorAll("[data-days]").forEach(b => b.addEventListener("click", () => { setDays(Number(b.dataset.days)); update(); }));
+  $("clear").addEventListener("click", () => { restore({}); update(); });
+  $("copy-q").addEventListener("click", async () => {
+    const text = $("r-query").textContent;
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    const m = $("copied"); m.hidden = false; clearTimeout(m._t); m._t = setTimeout(() => { m.hidden = true; }, 1500);
+  });
+
+  try { const d = JSON.parse(localStorage.getItem(KEY + "draft") || "null"); if (d) restore(d); } catch { /* 壊れた保存データは無視 */ }
+  renderAll();
+  renderSaved();
+})();
+</script>
+</body>
+</html>
