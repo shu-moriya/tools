@@ -436,7 +436,12 @@ function onInput() {
   histPos = -1;
   preview(); updatePanels();
 }
-exprEl.addEventListener("input", onInput);
+exprEl.addEventListener("input", e => { if (!e.isComposing) onInput(); });
+exprEl.addEventListener("compositionend", () => { // 全角で確定した数字・記号を半角に
+  const v = exprEl.value, nv = v.replace(/[０-９．＋＊／（）％：]/g, c => c.normalize("NFKC"));
+  if (nv !== v) { const s = exprEl.selectionStart, e2 = exprEl.selectionEnd; exprEl.value = nv; exprEl.setSelectionRange(s, e2); }
+  onInput();
+});
 
 function insert(text) {
   if (document.activeElement !== exprEl) { exprEl.focus(); if (!isFreshAnswer()) exprEl.setSelectionRange(exprEl.value.length, exprEl.value.length); }
@@ -483,13 +488,16 @@ function compute() {
 const keyBtn = k => document.querySelector(`#keys button[data-k="${CSS.escape(k)}"]`);
 function flash(k) { const b = keyBtn(k); if (!b) return; b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 120); }
 const CHAR_KEYS = new Set("0123456789.+-*/()%:".split(""));
+// NumLock オフのときテンキーが送ってくるキー（これ以外、例えば日本語入力中の "Process" は触らない）
+const NUMLOCK_OFF_KEYS = new Set(["Insert", "End", "ArrowDown", "PageDown", "ArrowLeft", "Clear", "Unidentified", "ArrowRight", "Home", "ArrowUp", "PageUp", "Delete"]);
 function numpadChar(e) { // NumLock オフでも数字として扱う
-  const m = /^Numpad(\d)$/.exec(e.code); if (m && e.key !== m[1]) return m[1];
-  if (e.code === "NumpadDecimal" && e.key !== ".") return ".";
+  if (!NUMLOCK_OFF_KEYS.has(e.key)) return null;
+  const m = /^Numpad(\d)$/.exec(e.code); if (m) return m[1];
+  if (e.code === "NumpadDecimal") return ".";
   return null;
 }
 function handleKey(e, fromOutside) {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.key === "Process" || e.keyCode === 229) return; // 日本語入力(IME)中は IME に任せる
   const np = numpadChar(e);
   const k = np || e.key;
   if (k === "Enter" || k === "=") { e.preventDefault(); flash("="); compute(); return; }
