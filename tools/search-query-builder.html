@@ -390,7 +390,7 @@
         if (c.pmax) p.set("max", c.pmax);
         if (c.pmin || c.pmax) { p.set("price_type", "currentprice"); parts.push([`${c.pmin || "0"}〜${c.pmax || ""}円`, "現在価格の範囲"]); }
         if (c.cond) { p.set("istatus", c.cond === "new" ? "1" : "2"); parts.push([c.cond === "new" ? "新品" : "中古", "商品の状態"]); }
-        const sorts = { cheap: ["cbids", "a", "現在価格の安い順"], high: ["cbids", "d", "現在価格の高い順"], new: ["new", "d", "新着順"], popular: ["bids", "d", "入札の多い順"], ending: ["end", "a", "終了が近い順"] };
+        const sorts = { cheap: ["cbids", "a", "現在価格の安い順"], high: ["cbids", "d", "現在価格の高い順"], new: ["new", "d", "新着順"], popular: ["bids", "a", "入札の多い順"]  /* 実機確認: o1=d だと少ない順になった */, ending: ["end", "a", "終了が近い順"] };
         if (c.sort && sorts[c.sort]) { p.set("s1", sorts[c.sort][0]); p.set("o1", sorts[c.sort][1]); parts.push([sorts[c.sort][2], "並び順"]); }
         p.set("n", "50");
         let base = "https://auctions.yahoo.co.jp/search/search?";
