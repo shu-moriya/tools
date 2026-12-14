@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>Windowsコマンド豆本</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --card: #fff; --fg: #1d232b; --sub: #5b6573; --line: #dde1e7;
+    --accent: #2563eb; --accent-bg: #e8effd; --code-bg: #f1f3f6;
+    --cmd: #3f4a5a; --ps: #2a5db0; --run: #7a4fb5;
+    --admin: #b45309; --admin-bg: #fdf1e1; --danger: #b91c1c; --danger-bg: #fdeaea;
+    --tok: #0f766e; --tok-bg: #dff3f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181d; --card: #1e232a; --fg: #e5e8ec; --sub: #9aa4b1; --line: #333b45;
+      --accent: #7aa7ff; --accent-bg: #23314a; --code-bg: #262c35;
+      --cmd: #b8c2cf; --ps: #8fb4ff; --run: #c6a6f0;
+      --admin: #f0b264; --admin-bg: #3b2c18; --danger: #f28b8b; --danger-bg: #3d2020;
+      --tok: #6fd6c6; --tok-bg: #1d3a37;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; margin: 0; background: var(--bg); color: var(--fg); line-height: 1.6; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 1rem; }
+  a.back { font-size: .9rem; color: var(--accent); }
+  h1 { font-size: 1.5rem; margin: .4rem 0 .1rem; }
+  .lead { color: var(--sub); margin: 0 0 .8rem; font-size: .92rem; }
+  code, .mono { font-family: "Cascadia Mono", Consolas, "BIZ UDGothic", "MS Gothic", monospace; }
+
+  .controls { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: .6rem 0 .5rem; border-bottom: 1px solid var(--line); }
+  .searchrow { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  #q { flex: 1 1 320px; font-size: 1.05rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
+  #q:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button { font: inherit; cursor: pointer; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: .45rem .75rem; font-size: .9rem; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .tabs { display: flex; gap: .35rem; margin-top: .55rem; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px; padding: .3rem .9rem; font-size: .92rem; }
+  .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .tab.on { color: #10151c; } }
+  .tab .n { font-size: .78rem; opacity: .75; margin-left: .25rem; }
+  .cats { display: flex; gap: .3rem; margin-top: .45rem; flex-wrap: wrap; }
+  .cat { border: 1px solid transparent; background: none; color: var(--sub); border-radius: 6px; padding: .15rem .55rem; font-size: .85rem; }
+  .cat:hover { color: var(--fg); }
+  .cat.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+
+  details.vals { margin-top: .5rem; font-size: .88rem; }
+  details.vals summary { cursor: pointer; color: var(--sub); }
+  .valgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .4rem .6rem; margin: .45rem 0 .2rem; }
+  .valgrid label { display: flex; flex-direction: column; font-size: .8rem; color: var(--sub); }
+  .valgrid input { font: inherit; font-size: .9rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
+  .valnote { color: var(--sub); font-size: .8rem; margin: .2rem 0 0; }
+
+  .status { color: var(--sub); font-size: .85rem; margin: .7rem 0 .4rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 1rem; align-items: start; }
+  .card { break-inside: avoid; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem .9rem .7rem; min-width: 0; }
+  @media (max-width: 700px) { .controls { position: static; } }
+  .head { display: flex; align-items: flex-start; gap: .5rem; }
+  .name { font-size: 1.15rem; font-weight: 700; word-break: break-all; flex: 1; }
+  .star { background: none; border: none; font-size: 1.25rem; line-height: 1; color: var(--line); padding: 0 .1rem; }
+  .star.on { color: #e3a008; }
+  .badges { display: flex; gap: .3rem; flex-wrap: wrap; margin: .15rem 0 .25rem; }
+  .badge { font-size: .72rem; border-radius: 4px; padding: .05rem .4rem; border: 1px solid currentColor; white-space: nowrap; }
+  .b-cmd { color: var(--cmd); } .b-ps { color: var(--ps); } .b-run { color: var(--run); }
+  .b-cat { color: var(--sub); border-color: var(--line); }
+  .b-admin { color: var(--admin); background: var(--admin-bg); border-color: transparent; font-weight: 600; }
+  .b-danger { color: var(--danger); background: var(--danger-bg); border-color: transparent; font-weight: 600; }
+  .desc { margin: .1rem 0 .45rem; }
+  .ex { display: flex; gap: .4rem; align-items: flex-start; margin: .3rem 0; }
+  .ex .body { flex: 1; min-width: 0; }
+  .ex code { display: block; background: var(--code-bg); border-radius: 6px; padding: .3rem .5rem; font-size: .9rem; white-space: pre-wrap; word-break: break-all; }
+  .ex .note { font-size: .8rem; color: var(--sub); margin: .1rem 0 0 .2rem; }
+  .copy { flex: none; font-size: .78rem; padding: .3rem .5rem; border: 1px solid var(--line); background: var(--card); color: var(--sub); border-radius: 6px; }
+  .copy:hover { color: var(--accent); border-color: var(--accent); }
+  .copy.done { color: #15803d; border-color: #15803d; }
+  .tok { background: var(--tok-bg); color: var(--tok); border-radius: 3px; padding: 0 .15rem; }
+  .tok.filled { font-weight: 600; }
+  table.opts { width: 100%; border-collapse: collapse; font-size: .84rem; margin: .45rem 0 .2rem; }
+  table.opts td { border-top: 1px solid var(--line); padding: .2rem .3rem; vertical-align: top; }
+  table.opts td:first-child { white-space: nowrap; font-family: "Cascadia Mono", Consolas, monospace; width: 1%; }
+  .warn { font-size: .84rem; color: var(--danger); background: var(--danger-bg); border-radius: 6px; padding: .3rem .5rem; margin: .45rem 0 .1rem; }
+  .tip { font-size: .84rem; color: var(--sub); margin: .4rem 0 0; }
+  .rel { font-size: .82rem; color: var(--sub); margin-top: .4rem; }
+  .rel button { background: none; border: none; color: var(--accent); padding: 0 .2rem; font-size: .82rem; text-decoration: underline; }
+  .empty { text-align: center; color: var(--sub); padding: 3rem 1rem; }
+  footer { color: var(--sub); font-size: .8rem; margin: 1.5rem 0 1rem; }
+
+  @media print {
+    :root { --bg: #fff; --card: #fff; --fg: #000; --code-bg: #f3f3f3; --line: #ccc; }
+    .controls, a.back, .copy, .star, .status, footer, .noprint { display: none !important; }
+    body { font-size: 9pt; }
+    .wrap { max-width: none; padding: 0; }
+    .grid { display: block; columns: 2; column-gap: .6rem; }
+    .card { display: inline-block; width: 100%; }
+    .card { padding: .35rem .5rem; margin-bottom: .4rem; border-radius: 4px; }
+    .name { font-size: 10.5pt; }
+    .ex code { font-size: 8.5pt; padding: .1rem .3rem; }
+    .tok { background: none; text-decoration: underline; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>Windowsコマンド豆本</h1>
+<p class="lead">コマンドプロンプト・PowerShell・「ファイル名を指定して実行（Win+R）」でよく使うものを集めた早見表です。「IPを調べたい」のように、やりたいことでも検索できます。このツールはブラウザ内だけで動作し、入力内容はどこにも送信されません。</p>
+
+<div class="controls">
+  <div class="searchrow">
+    <input id="q" type="search" placeholder="検索（例: ipconfig / IPを調べたい / ポート / 再起動）　/ キーで移動" autocomplete="off">
+    <button class="btn" id="favOnly" title="★を付けたものだけ表示">★ お気に入りだけ</button>
+    <button class="btn noprint" id="printBtn" title="今表示しているものを印刷">印刷</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="cats" id="cats"></div>
+  <details class="vals">
+    <summary>例文に差し込む値（ホスト名・パスなど）を入力する</summary>
+    <div class="valgrid" id="valgrid"></div>
+    <p class="valnote">ここに入れた値は例文の <span class="tok">色付きの部分</span> に差し込まれ、そのままコピーできます。入力値は保存せず、ページを閉じると消えます。<button class="btn" id="clearVals" style="font-size:.78rem;padding:.1rem .5rem">クリア</button></p>
+  </details>
+</div>
+
+<div class="status" id="status"></div>
+<div class="grid" id="grid"></div>
+
+<footer>
+  <p>「管理者」の印があるものは、管理者として開いたコマンドプロンプト／PowerShell（スタートメニューで右クリック →「管理者として実行」）で実行します。「注意」の印は、削除・停止・設定変更など元に戻しにくい操作です。<br>
+  コマンドの詳しい使い方は、cmd では <code>コマンド /?</code>、PowerShell では <code>Get-Help コマンド -Examples</code> で確認できます。Windowsのバージョンによって使えないものがあります。</p>
+</footer>
+</div>
+
+<!--
+  ===== 収録データ =====
+  書き方（1行1項目。区切りは " ## "）
+    @モード カテゴリ     … モード: cmd / ps / run
+    * 名前 ## 説明        … 新しい項目
+    k キーワード          … 検索用（やりたいこと・言い換え）
+    $ 例文 ## 補足        … コピーできる例。{host} などは差し込み値
+    - オプション ## 説明
+    ! 注意書き（赤）
+    ? 補足（灰色）
+    f a / f x / f ax      … a=管理者が必要、x=注意（元に戻しにくい）
+    = 関連1, 関連2        … 関連項目（クリックで検索）
+-->
+<script type="text/plain" id="data">
+@cmd 基本操作
+* cd ## 今いるフォルダ（カレントディレクトリ）を移動・表示する
+k 移動 フォルダ 階層 ディレクトリ chdir 場所
+$ cd {dir} ## 指定したフォルダへ移動
+$ cd /d D:\ ## ドライブもまたいで移動（/d が無いとドライブが変わらない）
+$ cd .. ## 1つ上のフォルダへ
+$ cd ## 今いる場所を表示
+= Set-Location
+
+* dir ## フォルダの中身（ファイル・フォルダ一覧）を表示する
+k 一覧 ファイル一覧 中身 ls 表示 探す
+$ dir ## 今のフォルダの中身
+$ dir /s /b *.xlsx ## 下のフォルダも含めて .xlsx をパスだけで一覧
+$ dir /a ## 隠しファイルも表示
+$ dir /o:-d ## 新しい順に並べる
+- /s ## サブフォルダも含める
+- /b ## 名前（パス）だけ表示
+- /a ## 隠し・システムファイルも表示
+- /o:n /o:-d /o:s ## 名前順 / 新しい順 / サイズ順
+= Get-ChildItem, tree
+
+* cls ## 画面の表示を消す
+k クリア 消す 画面 きれいに
+$ cls
+= Clear-Host
+
+* echo ## 文字を表示する。ファイルへの書き出しにも使う
+k 表示 出力 書く
+$ echo Hello ## 文字を表示
+$ echo %USERNAME% ## 環境変数の中身を表示
+$ echo. ## 空行を表示
+$ echo 追記する文 >> {file} ## ファイルの末尾に1行追加
+
+* type ## テキストファイルの中身を表示する
+k 中身 見る 表示 cat 読む ログ
+$ type {file}
+$ type {file} | more ## 1画面ずつ表示（スペースで次へ）
+= Get-Content, more
+
+* more ## 長い結果を1画面ずつ表示する
+k ページ 1画面 スクロール 長い
+$ {cmd} | more ## 例: ipconfig /all | more
+? スペースで次のページ、Enterで1行、q で終了。
+
+* start ## アプリ・ファイル・フォルダ・URLを開く
+k 開く 起動 実行 エクスプローラー
+$ start . ## 今のフォルダをエクスプローラーで開く
+$ start {file} ## 関連付けられたアプリで開く
+$ start "" "C:\Program Files" ## 空白を含むパスは "" を前に付ける
+= Start-Process, explorer
+
+* explorer ## エクスプローラーでフォルダを開く
+k フォルダを開く エクスプローラー 表示
+$ explorer . ## 今のフォルダを開く
+$ explorer /select,{file} ## ファイルを選択した状態で開く
+$ explorer \\{host}\ ## 共有フォルダ一覧を開く
+
+* help ## コマンドの使い方を調べる
+k ヘルプ 使い方 オプション 調べる マニュアル
+$ {cmd} /? ## 例: robocopy /? （ほぼすべてのコマンドで使える）
+$ help ## cmd の基本コマンド一覧
+= Get-Help
+
+* doskey /history ## このウィンドウで入力したコマンドの履歴を表示する
+k 履歴 ヒストリー さっきのコマンド 入力履歴
+$ doskey /history
+? 上下キーで履歴を呼び出し、F7 で履歴一覧をポップアップ表示できます。
+= Get-History
+
+* exit ## コマンドプロンプトを閉じる
+k 閉じる 終了 終わる
+$ exit
+$ exit /b 1 ## バッチの中で終了コード1を返して抜ける
+
+* title ## ウィンドウのタイトルを変える
+k タイトル 名前 ウィンドウ 見分け
+$ title 本番サーバー作業中 ## 複数ウィンドウの見分けに
+
+@cmd ファイル・フォルダ
+* copy ## ファイルをコピーする
+k コピー 複製 複写
+$ copy {file} {dst} ## ファイルをコピー
+$ copy *.txt {dst} ## まとめてコピー
+- /y ## 上書き確認をしない
+= Copy-Item, xcopy, robocopy
+
+* xcopy ## フォルダごとコピーする（古いが手軽）
+k コピー フォルダごと サブフォルダ 複製
+$ xcopy {dir} {dst} /e /i /h /y ## フォルダの中身を丸ごとコピー
+- /e ## 空のフォルダも含めてサブフォルダをコピー
+- /i ## コピー先をフォルダとして扱う
+- /h ## 隠しファイルもコピー
+- /d ## 新しいファイルだけコピー
+? 大きなコピーや繰り返しのバックアップは robocopy の方が確実です。
+= robocopy
+
+* robocopy ## 大量・大容量のコピーやバックアップ。途中失敗の再試行もできる
+k コピー バックアップ ミラー 同期 移行 大量 サーバー 共有フォルダ
+$ robocopy {dir} {dst} /e /r:1 /w:1 ## サブフォルダごとコピー（失敗時の再試行は1回・1秒）
+$ robocopy {dir} {dst} /e /copy:DAT /log:C:\temp\copy.log /tee ## ログを残しながらコピー
+$ robocopy {dir} {dst} /mir ## コピー先を元と同じ状態にする（ミラー）
+- /e ## 空のフォルダも含めてサブフォルダをコピー
+- /mir ## ミラー。元に無いファイルはコピー先から削除される
+- /r:n /w:n ## 失敗時の再試行回数と待ち秒数（既定は100万回・30秒）
+- /mt:16 ## 16並列でコピー（速くなる）
+- /l ## 実際にはコピーせず、何が起きるかだけ表示
+- /log:ファイル /tee ## ログをファイルに出し、画面にも出す
+! /mir はコピー先にしか無いファイルを消します。先に /l で確認すると安全です。
+? 終了コード 0〜7 は成功、8以上は失敗を含みます。
+f x
+= xcopy, Copy-Item
+
+* move ## ファイルを移動する（名前の変更にも使える）
+k 移動 動かす 切り取り
+$ move {file} {dst}
+= Move-Item, ren
+
+* ren ## ファイル・フォルダの名前を変える
+k 名前変更 リネーム rename 拡張子
+$ ren {file} 新しい名前.txt
+$ ren *.txt *.bak ## 拡張子をまとめて変更
+= Rename-Item
+
+* del ## ファイルを削除する（ごみ箱に入らない）
+k 削除 消す erase
+$ del {file}
+$ del /s /q C:\temp\*.tmp ## サブフォルダも含めて確認なしで削除
+- /s ## サブフォルダも対象
+- /q ## 確認しない
+- /f ## 読み取り専用も削除
+! ごみ箱に入らず、元に戻せません。ワイルドカード（*）は先に dir で対象を確認してください。
+f x
+= Remove-Item, rmdir
+
+* mkdir ## フォルダを作る（md でも同じ）
+k フォルダ作成 新規フォルダ md 作る
+$ mkdir {dir}
+$ mkdir C:\work\2026\12 ## 途中の階層もまとめて作られる
+= New-Item
+
+* rmdir ## フォルダを削除する（rd でも同じ）
+k フォルダ削除 rd 消す
+$ rmdir {dir} ## 空のフォルダを削除
+$ rmdir /s /q {dir} ## 中身ごと確認なしで削除
+! /s は中身ごと消え、ごみ箱にも入りません。
+f x
+= Remove-Item
+
+* tree ## フォルダ構成をツリー表示する
+k 構成 階層 ツリー フォルダ構造
+$ tree {dir} ## フォルダだけ
+$ tree {dir} /f ## ファイルも表示
+$ tree {dir} /f > tree.txt ## ファイルに保存
+- /a ## 罫線を半角文字で表示（文字化け対策）
+
+* attrib ## 隠し・読み取り専用などの属性を表示・変更する
+k 属性 隠しファイル 読み取り専用 hidden
+$ attrib {file} ## 属性を表示
+$ attrib -r -h {file} ## 読み取り専用と隠し属性を外す
+- +r / -r ## 読み取り専用
+- +h / -h ## 隠しファイル
+- /s /d ## サブフォルダ・フォルダにも適用
+
+* where ## コマンドやファイルがどこにあるか探す
+k 場所 探す パス which ありか
+$ where python ## 実行ファイルの場所
+$ where /r C:\ {file} ## C:\ 以下からファイル名で探す
+= Get-Command
+
+* findstr ## ファイルの中から文字列を探す。結果の絞り込みにも使う
+k 検索 grep 文字列 含む 絞り込み 探す ログ
+$ findstr /i /n "{text}" *.log ## 大文字小文字を区別せず、行番号付きで検索
+$ findstr /s /i "{text}" *.txt ## サブフォルダも含めて検索
+$ ipconfig /all | findstr /i "IPv4 DNS" ## 結果からIPv4とDNSの行だけ表示
+- /i ## 大文字小文字を区別しない
+- /n ## 行番号を表示
+- /s ## サブフォルダも検索
+- /v ## 含まない行を表示
+- /c:"文字列" ## 空白を含む文字列をそのまま探す
+? 空白区切りで複数書くと「どれかを含む」行が出ます。
+= Select-String, find
+
+* find ## 指定した文字を含む行を表示・数える
+k 検索 数える 件数 含む
+$ tasklist | find /i "{proc}" ## 特定のプロセスがあるか
+$ find /c /v "" {file} ## ファイルの行数を数える
+= findstr
+
+* fc ## 2つのファイルの違いを表示する
+k 比較 差分 違い diff
+$ fc {file} {file2}
+$ fc /b {file} {file2} ## バイナリとして比較
+= Compare-Object, Get-FileHash
+
+* certutil -hashfile ## ファイルのハッシュ値（SHA256など）を出す
+k ハッシュ チェックサム 改ざん 同じファイルか SHA256 MD5 確認
+$ certutil -hashfile {file} SHA256
+? 配布元が公開しているハッシュ値と比べて、ファイルが壊れていないか・改ざんされていないかを確認できます。
+= Get-FileHash
+
+* icacls ## フォルダ・ファイルのアクセス権を表示・変更する
+k 権限 アクセス権 ACL 共有 アクセス拒否 NTFS
+$ icacls {dir} ## アクセス権を表示
+$ icacls {dir} /grant {user}:(OI)(CI)M ## 変更権限を付与（下のフォルダにも継承）
+- F / M / RX / R ## フル / 変更 / 読み取りと実行 / 読み取り
+- (OI)(CI) ## 中のファイル・フォルダに継承する
+- /t ## サブフォルダにも適用
+! 変更は影響範囲が大きいので、先に表示して元の状態を控えてください。
+f ax
+= Get-Acl
+
+* takeown ## ファイル・フォルダの所有者を自分にする
+k 所有者 所有権 アクセス拒否 消せない
+$ takeown /f {dir} /r /d y ## フォルダ以下すべての所有者を自分に
+f ax
+= icacls
+
+* mklink ## ショートカットのような「リンク」を作る
+k リンク シンボリックリンク ジャンクション
+$ mklink /d {dir} {dst} ## フォルダのシンボリックリンク
+$ mklink /j {dir} {dst} ## ジャンクション（管理者でなくても作れる）
+f a
+
+* notepad ## メモ帳でファイルを開く
+k メモ帳 編集 開く テキスト
+$ notepad {file}
+$ notepad C:\Windows\System32\drivers\etc\hosts ## hostsファイルを開く（保存は管理者で起動）
+
+@cmd ネットワーク
+* ipconfig ## IPアドレス・DNSなどネットワークの設定を表示する
+k IPアドレス 調べる 確認 MACアドレス DNS デフォルトゲートウェイ DHCP ネットワーク設定 自分のIP
+$ ipconfig ## IPアドレス・ゲートウェイの概要
+$ ipconfig /all ## MACアドレス・DNSサーバー・DHCPも含めて全部表示
+$ ipconfig /flushdns ## DNSのキャッシュを消す（名前解決がおかしいとき）
+$ ipconfig /release && ipconfig /renew ## DHCPでIPアドレスを取り直す
+- /all ## 詳細表示
+- /flushdns ## DNSキャッシュの削除
+- /displaydns ## DNSキャッシュの中身を表示
+- /release /renew ## IPアドレスの解放・再取得
+! /release を実行すると、その間ネットワークが切れます。リモート接続中は使わないでください。
+= Get-NetIPConfiguration, getmac
+
+* ping ## 相手に届くか（通信できるか）を確認する
+k 疎通確認 つながるか 届くか 応答 生きているか 死活 ネットワーク
+$ ping {host}
+$ ping -t {host} ## 止めるまで送り続ける（Ctrl+C で停止）
+$ ping -n 10 -l 1000 {host} ## 1000バイトで10回送る
+- -t ## 無制限に送り続ける
+- -n 回数 ## 送る回数（既定4回）
+- -l サイズ ## 送るデータのサイズ
+- -4 / -6 ## IPv4 / IPv6 を指定
+- -a ## IPアドレスから名前を逆引き
+? 「要求がタイムアウトしました」でも、相手のファイアウォールが ping を止めているだけのことがあります。
+= Test-NetConnection, tracert
+
+* tracert ## 相手までの経路（どこまで届いているか）を表示する
+k 経路 ルート どこで止まる 途中 traceroute ホップ
+$ tracert {host}
+$ tracert -d {host} ## 名前解決しないので速い
+- -d ## IPアドレスを名前に変換しない
+- -h 数 ## 最大ホップ数
+= pathping, Test-NetConnection
+
+* pathping ## 経路と各地点のパケットロスを調べる
+k 経路 遅い 途切れる パケットロス 品質
+$ pathping -n {host}
+? 結果が出るまで数分かかります。
+= tracert
+
+* nslookup ## DNSで名前からIPアドレスを調べる（逆も）
+k 名前解決 DNS ドメイン IPアドレス 逆引き 正引き 引けない
+$ nslookup {host} ## 名前 → IPアドレス
+$ nslookup {host} 8.8.8.8 ## 問い合わせ先のDNSサーバーを指定
+$ nslookup -type=mx {host} ## メールサーバー（MXレコード）を調べる
+= Resolve-DnsName
+
+* netstat ## 通信中の接続や待ち受けポートを表示する
+k ポート 接続 通信中 使用中 待ち受け LISTEN プロセス 何が使っている
+$ netstat -ano ## すべての接続とPIDを数字で表示
+$ netstat -ano | findstr :{port} ## 特定のポートを使っているものを探す
+$ netstat -b ## 接続しているプログラム名を表示（管理者）
+- -a ## すべての接続と待ち受けポート
+- -n ## 名前解決せず数字で表示
+- -o ## プロセスID（PID）を表示
+- -b ## プログラム名を表示（管理者が必要）
+? 出てきたPIDは tasklist /fi "pid eq 番号" でプログラム名を確認できます。
+= Get-NetTCPConnection, tasklist
+
+* arp -a ## 同じネットワーク内の機器のIPとMACアドレスの対応表を見る
+k MACアドレス 機器 同じネットワーク LAN 一覧
+$ arp -a
+$ arp -d * ## 対応表を消す（管理者）
+= getmac
+
+* getmac ## このPCのMACアドレスを表示する
+k MACアドレス 物理アドレス
+$ getmac /v ## アダプター名付きで表示
+= ipconfig, Get-NetAdapter
+
+* route print ## ルーティングテーブル（通信の行き先ルール）を表示する
+k ルーティング 経路 ゲートウェイ ルート
+$ route print
+$ route print -4 ## IPv4だけ
+$ route add 10.0.0.0 mask 255.0.0.0 {host} ## 経路を追加（再起動で消える。-p で固定）
+f x
+
+* netsh wlan ## Wi-Fiの状態や保存済みの接続先を確認する
+k WiFi 無線LAN 電波 SSID 接続先 パスワード 電波強度 プロファイル
+$ netsh wlan show interfaces ## 接続中のSSID・電波の強さ・速度
+$ netsh wlan show profiles ## 保存されているWi-Fiの一覧
+$ netsh wlan show profile name="{ssid}" key=clear ## 保存済みWi-Fiのパスワードを表示（管理者）
+$ netsh wlan export profile folder=C:\temp ## Wi-Fi設定をファイルに書き出す
+? key=clear の結果には実際のパスワードが表示されます。画面の映り込みに注意してください。
+
+* netsh winhttp show proxy ## システムのプロキシ設定を確認する
+k プロキシ proxy 設定 インターネット つながらない
+$ netsh winhttp show proxy
+$ netsh winhttp import proxy source=ie ## ブラウザ（IE/Edge）の設定をシステムに反映（管理者）
+$ netsh winhttp reset proxy ## プロキシなしに戻す（管理者）
+
+* netsh advfirewall ## Windowsファイアウォールの状態を確認・変更する
+k ファイアウォール FW 無効 有効 ポート開放
+$ netsh advfirewall show allprofiles state ## 有効/無効の確認
+$ netsh advfirewall firewall add rule name="許可{port}" dir=in action=allow protocol=TCP localport={port} ## ポートを許可（管理者）
+f x
+= wf.msc
+
+* netsh int ip reset ## TCP/IPの設定を初期状態に戻す
+k ネットワーク リセット 初期化 つながらない 修復 winsock
+$ netsh int ip reset
+$ netsh winsock reset ## Winsockの初期化
+! 実行後は再起動が必要です。固定IPの設定が消えることがあります。
+f ax
+
+* net use ## ネットワークドライブ（共有フォルダ）の割り当てを表示・接続・切断する
+k ネットワークドライブ 共有フォルダ 割り当て マウント ドライブ文字 切断
+$ net use ## 今の割り当てを表示
+$ net use Z: \\{host}\共有名 ## Zドライブに割り当て
+$ net use Z: \\{host}\共有名 /user:{user} /persistent:yes ## ユーザー指定・再起動後も残す
+$ net use Z: /delete ## 切断
+$ net use * /delete ## すべて切断
+= Get-SmbMapping
+
+* net view ## 相手のPC・サーバーの共有フォルダ一覧を見る
+k 共有 一覧 共有フォルダ サーバー
+$ net view \\{host}
+$ net share ## このPCが公開している共有の一覧
+
+* curl ## URLにアクセスして結果を表示する（Windows 10以降に標準搭載）
+k Web HTTP 接続確認 ダウンロード API ヘッダー
+$ curl -I https://{host} ## 応答ヘッダーだけ見る（つながるかの確認）
+$ curl -o {file} https://{host}/パス ## ファイルをダウンロード
+- -I ## ヘッダーだけ取得
+- -o ファイル ## 保存先
+- -k ## 証明書エラーを無視（確認用のみ）
+- -x プロキシ:ポート ## プロキシ経由
+= Invoke-WebRequest
+
+@cmd システム情報
+* systeminfo ## OSのバージョン・メモリ・起動時刻・更新プログラムなどをまとめて表示
+k システム情報 OS バージョン メモリ 起動時間 最後に再起動 ドメイン 更新プログラム 機種
+$ systeminfo
+$ systeminfo | findstr /c:"OS" /c:"起動時間" /c:"物理メモリ" ## 主要な行だけ
+$ systeminfo /s {host} ## 別のPCの情報（権限が必要）
+= Get-ComputerInfo, msinfo32
+
+* hostname ## このPCのコンピューター名を表示する
+k PC名 コンピューター名 ホスト名 端末名
+$ hostname
+$ echo %COMPUTERNAME%
+
+* whoami ## ログインしているユーザー名と所属グループを表示する
+k ユーザー名 誰 ログイン 権限 所属グループ ドメイン
+$ whoami ## ドメイン\ユーザー名
+$ whoami /groups ## 所属グループ
+$ whoami /upn ## UPN（メール形式のアカウント名）
+$ whoami /priv ## 持っている特権
+
+* ver ## Windowsのバージョン（ビルド番号）を表示する
+k バージョン ビルド OS
+$ ver
+= winver
+
+* gpresult ## グループポリシーの適用結果を確認する
+k グループポリシー GPO ポリシー 適用 AD ドメイン
+$ gpresult /r ## 適用されているGPOの概要
+$ gpresult /h C:\temp\gp.html ## 詳しいレポートをHTMLで保存
+$ gpresult /r /scope computer ## コンピューターの構成だけ（管理者）
+
+* gpupdate ## グループポリシーをすぐに再適用する
+k グループポリシー GPO 反映 更新 適用
+$ gpupdate /force
+- /force ## 変更が無くてもすべて再適用
+- /target:computer ## コンピューターの構成だけ
+- /boot ## 再起動が必要なら再起動
+
+* set ## 環境変数を表示・設定する
+k 環境変数 PATH 変数 USERPROFILE
+$ set ## すべての環境変数を表示
+$ set PATH ## PATH で始まる変数を表示
+$ set MYVAR=abc ## このウィンドウの中だけで有効
+$ setx MYVAR abc ## ずっと有効（次に開いたウィンドウから）
+= $env
+
+* driverquery ## インストールされているドライバーの一覧を表示する
+k ドライバー 一覧 デバイス
+$ driverquery /v ## 詳細表示
+$ driverquery /fo csv > drivers.csv ## CSVで保存
+
+* powercfg ## 電源設定やバッテリーの状態を確認する
+k 電源 バッテリー スリープ 省電力 劣化 休止状態
+$ powercfg /batteryreport ## バッテリー劣化のレポートを作成（作成先が表示される）
+$ powercfg /a ## 使えるスリープ状態
+$ powercfg /requests ## スリープを妨げているもの（管理者）
+$ powercfg /h off ## 休止状態を無効にする（管理者）
+
+* w32tm ## 時刻同期の状態を確認・同期する
+k 時刻 時計 ずれ 同期 NTP 時間
+$ w32tm /query /status ## 同期先と最終同期時刻
+$ w32tm /resync ## 今すぐ同期（管理者）
+? 時刻が5分以上ずれると、ドメインのログインなどに失敗することがあります。
+
+* wmic ## BIOS・シリアル番号などを調べる（古いコマンド）
+k シリアル番号 製造番号 BIOS 型番 機種 モデル
+$ wmic bios get serialnumber ## PCのシリアル番号
+$ wmic csproduct get name,vendor ## メーカー・機種名
+? 新しいWindowsでは削除されつつあります。使えないときは PowerShell の Get-CimInstance を使ってください。
+= Get-CimInstance
+
+@cmd プロセス・サービス
+* tasklist ## 動いているプログラム（プロセス）の一覧を表示する
+k プロセス 一覧 タスク 実行中 PID メモリ 動いている
+$ tasklist
+$ tasklist | findstr /i {proc} ## 名前で絞り込み
+$ tasklist /fi "pid eq {pid}" ## PIDからプログラム名を調べる
+$ tasklist /svc ## プロセスに含まれるサービス名も表示
+$ tasklist /s {host} ## 別のPCのプロセス（権限が必要）
+= Get-Process, taskkill
+
+* taskkill ## プログラム（プロセス）を強制終了する
+k 強制終了 止める 応答なし 固まった 終了 kill
+$ taskkill /im {proc} /f ## 名前を指定して強制終了
+$ taskkill /pid {pid} /f ## PIDを指定して強制終了
+$ taskkill /im {proc} /f /t ## 子プロセスもまとめて終了
+- /f ## 強制終了
+- /t ## 子プロセスも終了
+! 保存していないデータは失われます。
+f x
+= Stop-Process, tasklist
+
+* sc ## サービスの状態確認・開始・停止・設定変更をする
+k サービス 状態 起動 停止 自動起動 スタートアップの種類
+$ sc query {svc} ## サービスの状態
+$ sc queryex type= service state= all | findstr /i "SERVICE_NAME" ## サービス名の一覧
+$ sc qc {svc} ## 実行ファイルのパスや起動方法
+$ sc config {svc} start= auto ## 自動起動にする（= の後に空白が必要）
+- start= auto / demand / disabled ## 自動 / 手動 / 無効
+f a
+= Get-Service, net start
+
+* net start / net stop ## サービスを開始・停止する
+k サービス 開始 停止 再起動 起動
+$ net start ## 動いているサービスの一覧
+$ net stop {svc} && net start {svc} ## サービスを再起動
+f ax
+= Restart-Service, sc
+
+* shutdown ## PCをシャットダウン・再起動する
+k 再起動 シャットダウン 電源を切る リブート タイマー 予約 ログオフ
+$ shutdown /r /t 0 ## 今すぐ再起動
+$ shutdown /s /t 3600 ## 1時間後にシャットダウン
+$ shutdown /a ## 予約したシャットダウンを取り消す
+$ shutdown /r /m \\{host} /t 60 ## 別のPCを60秒後に再起動（権限が必要）
+- /s / /r ## シャットダウン / 再起動
+- /t 秒 ## 待ち時間
+- /f ## 開いているアプリを強制終了
+- /a ## 取り消し
+- /m \\PC名 ## 対象のPC
+f x
+= Restart-Computer
+
+* schtasks ## タスクスケジューラーのタスクを表示・実行・作成する
+k タスクスケジューラー 定期実行 予約 自動実行 スケジュール
+$ schtasks /query /fo list /v | more ## タスクの詳細一覧
+$ schtasks /run /tn "タスク名" ## 今すぐ実行
+$ schtasks /create /tn "毎朝バックアップ" /tr "C:\bat\backup.bat" /sc daily /st 08:00 ## 毎日8時に実行
+= Get-ScheduledTask, taskschd.msc
+
+@cmd ディスク・修復
+* chkdsk ## ディスクのエラーを検査・修復する
+k ディスク 検査 修復 エラー 不良セクタ チェック
+$ chkdsk C: ## 検査のみ
+$ chkdsk C: /f ## エラーを修復（Cドライブは次の再起動時に実行）
+- /f ## エラーを修復
+- /r ## 不良セクターも探す（時間がかかる）
+f a
+
+* sfc /scannow ## Windowsのシステムファイルの破損を検査・修復する
+k 修復 システムファイル 破損 不安定 おかしい
+$ sfc /scannow
+? 直らないときは先に DISM で修復してから、もう一度実行します。
+f a
+= DISM
+
+* DISM ## Windowsのイメージ（部品の元）を検査・修復する
+k 修復 破損 Windowsイメージ コンポーネント sfc 直らない
+$ DISM /Online /Cleanup-Image /CheckHealth ## 破損の記録があるか（すぐ終わる）
+$ DISM /Online /Cleanup-Image /RestoreHealth ## 修復（インターネットから部品を取得）
+$ DISM /Online /Cleanup-Image /StartComponentCleanup ## 不要な更新ファイルを削除して容量を空ける
+f a
+= sfc /scannow
+
+* diskpart ## ディスクやパーティションを操作する
+k パーティション ディスク フォーマット 初期化 USBメモリ ボリューム
+$ diskpart ## 起動（専用の画面に切り替わる）
+$ list disk ## diskpart の中で: ディスクの一覧
+$ list volume ## diskpart の中で: ボリュームの一覧
+! clean などはディスクの中身をすべて消します。select disk の番号を必ず確認してください。
+f ax
+= Get-Disk, diskmgmt.msc
+
+* manage-bde ## BitLockerの暗号化状態を確認する
+k BitLocker 暗号化 回復キー 回復パスワード
+$ manage-bde -status ## ドライブごとの暗号化状態
+$ manage-bde -protectors -get C: ## 回復パスワードを表示
+? 回復パスワードは重要な情報です。画面の映り込みや保存場所に注意してください。
+f a
+
+* defrag ## ドライブを最適化（デフラグ・TRIM）する
+k 最適化 デフラグ 遅い SSD TRIM
+$ defrag C: /a ## 分析だけ
+$ defrag C: /o ## ドライブの種類に合った最適化を実行
+f a
+
+* cleanmgr ## ディスクのクリーンアップ（不要ファイル削除）を開く
+k 容量 空き容量 不要ファイル 削除 Cドライブ いっぱい
+$ cleanmgr ## 通常
+$ cleanmgr /sageset:1 ## 消す項目を選んで保存（管理者）
+
+@cmd ユーザー・権限
+* net user ## ユーザーアカウントの情報を表示・変更する
+k ユーザー アカウント パスワード期限 ロック 有効期限 ドメインユーザー
+$ net user ## このPCのユーザー一覧
+$ net user {user} ## ユーザーの詳細（最終ログオン・パスワード期限など）
+$ net user {user} /domain ## ドメインユーザーの詳細（所属グループ・ロック状態など）
+$ net user {user} * ## パスワードを変更（入力を求められる・管理者）
+= Get-LocalUser, Get-ADUser
+
+* net localgroup ## ローカルグループとメンバーを表示・変更する
+k グループ 管理者 Administrators メンバー 権限 リモートデスクトップ
+$ net localgroup administrators ## 管理者グループのメンバー
+$ net localgroup administrators {user} /add ## 管理者グループに追加（管理者）
+$ net localgroup "Remote Desktop Users" {user} /add ## リモートデスクトップを許可（管理者）
+f x
+= Get-LocalGroupMember
+
+* runas ## 別のユーザーとしてプログラムを実行する
+k 別ユーザー 管理者として実行 権限 代理
+$ runas /user:{user} cmd ## 別ユーザーでコマンドプロンプトを開く
+$ runas /netonly /user:ドメイン\{user} mmc ## ネットワーク接続のときだけ別の資格情報を使う
+
+* query user ## このPC・サーバーにログインしているユーザーを表示する
+k ログイン中 セッション 誰が使っている リモートデスクトップ quser ログオフ
+$ query user ## または quser
+$ query user /server:{host} ## サーバーのログイン状況
+$ logoff セッションID /server:{host} ## 指定したセッションをログオフさせる
+f x
+
+* cmdkey ## 保存されている資格情報（ID・パスワード）を表示・削除する
+k 資格情報 パスワード 保存 資格情報マネージャー 共有 ログイン
+$ cmdkey /list ## 保存済みの一覧
+$ cmdkey /delete:{host} ## 指定した接続先の資格情報を削除
+= control keymgr.dll
+
+* klist ## Kerberosのチケットを表示・削除する
+k Kerberos チケット 認証 ドメイン グループ変更 反映
+$ klist ## チケットの一覧
+$ klist purge ## チケットを削除（グループ変更をログオフせずに反映したいとき）
+
+@cmd 便利な書き方
+* | （パイプ） ## 前のコマンドの結果を次のコマンドに渡す
+k パイプ 渡す 組み合わせ 絞り込み
+$ ipconfig /all | findstr /i "IPv4"
+$ tasklist | find /c /v "" ## 行数を数える
+
+* > / >> （リダイレクト） ## 結果をファイルに保存する
+k 保存 ファイルに出力 書き出し ログ リダイレクト
+$ ipconfig /all > {file} ## 上書き保存
+$ ipconfig /all >> {file} ## 末尾に追記
+$ ping {host} > {file} 2>&1 ## エラーメッセージも一緒に保存
+$ {cmd} > nul 2>&1 ## 結果を表示しない
+! > は既存のファイルを上書きします。
+
+* clip ## 結果をクリップボードにコピーする
+k コピー クリップボード 貼り付け
+$ ipconfig /all | clip ## 結果をコピーしてメールなどに貼り付け
+$ hostname | clip
+= Set-Clipboard
+
+* && / || / & ## 複数のコマンドを続けて実行する
+k 続けて 連続 成功したら 失敗したら まとめて
+$ cd {dir} && dir ## 前が成功したら次を実行
+$ ping -n 1 {host} > nul || echo 応答なし ## 前が失敗したら次を実行
+$ ipconfig /flushdns & ipconfig /registerdns ## 成否に関係なく続けて実行
+
+* %変数% ## 環境変数を使う
+k 環境変数 ユーザーフォルダ デスクトップ パス 日付 USERPROFILE
+$ cd %USERPROFILE%\Desktop ## デスクトップへ移動
+$ echo %DATE% %TIME% ## 今日の日付と時刻
+$ echo %ERRORLEVEL% ## 直前のコマンドの終了コード
+? よく使うもの: %USERPROFILE% %USERNAME% %COMPUTERNAME% %TEMP% %APPDATA% %PROGRAMFILES% %SYSTEMROOT%
+
+* for ## ファイルや行ごとに同じ処理を繰り返す
+k 繰り返し ループ まとめて 一括 連番
+$ for %i in (*.txt) do echo %i ## ファイルごとに処理
+$ for /l %i in (1,1,254) do @ping -n 1 -w 200 192.168.1.%i | find "TTL=" ## 192.168.1.1〜254 に ping
+$ for /f "tokens=*" %i in ({file}) do echo %i ## ファイルを1行ずつ処理
+? バッチファイル（.bat）の中では %i を %%i と書きます。
+
+* if exist ## ファイルがあるかどうかで処理を分ける
+k 条件 存在確認 あれば なければ 分岐
+$ if exist {file} (echo あります) else (echo ありません)
+$ if not exist {dir} mkdir {dir}
+
+* pause / timeout ## バッチの途中で止める・待つ
+k 待つ 一時停止 キーを押す 待機 秒
+$ pause ## 何かキーを押すまで待つ
+$ timeout /t 10 ## 10秒待つ
+$ timeout /t 10 /nobreak ## キーを押しても飛ばさない
+
+* cmd /k ・ cmd /c ## コマンドを実行して画面を残す／閉じる
+k ショートカット バッチ 画面を残す 閉じる
+$ cmd /k ipconfig /all ## 実行後も画面を残す
+$ cmd /c {file} ## 実行したら閉じる
+
+* ショートカットキー ## コマンドプロンプトで使える便利なキー操作
+k キー操作 ショートカット 履歴 補完 Tab コピー 貼り付け
+$ Tab ## ファイル名・フォルダ名の補完（押すたびに候補が切り替わる）
+$ ↑ / ↓ ・ F7 ## 入力履歴の呼び出し / 履歴の一覧
+$ Ctrl+C ## 実行中のコマンドを中止
+$ 右クリック ・ Ctrl+V ## 貼り付け
+$ Ctrl+A → Enter ・ Ctrl+Shift+C ## 画面の文字をコピー（Windows ターミナル）
+
+@ps 基本操作
+* Get-Help ## コマンドの使い方を調べる
+k ヘルプ 使い方 例 マニュアル 調べる
+$ Get-Help {cmd} -Examples ## 例: Get-Help Get-Process -Examples
+$ Get-Help {cmd} -Online ## Webの説明ページを開く
+$ Update-Help ## ヘルプを最新にする（管理者）
+= help
+
+* Get-Command ## 使えるコマンドを探す
+k 探す コマンド一覧 何がある which
+$ Get-Command *dns* ## 名前に dns を含むコマンド
+$ Get-Command -Module NetTCPIP ## 特定の機能のコマンド
+$ (Get-Command notepad).Source ## 実行ファイルの場所
+= where
+
+* Get-Member ## 結果にどんな項目（プロパティ）があるか調べる
+k プロパティ 項目 メソッド 中身 型
+$ Get-Process | Get-Member
+$ Get-Service | Select-Object -First 1 * ## 1件の全項目を値付きで表示
+
+* Get-ChildItem ## フォルダの中身を一覧表示する（別名: dir, ls）
+k 一覧 ファイル一覧 中身 ls dir 探す 再帰 サイズ 更新日
+$ Get-ChildItem {dir}
+$ Get-ChildItem {dir} -Recurse -Filter *.xlsx ## サブフォルダも含めて .xlsx を探す
+$ Get-ChildItem {dir} -Recurse -File | Sort-Object Length -Descending | Select-Object -First 20 FullName, Length ## 大きいファイル上位20
+$ Get-ChildItem {dir} -Recurse | Where-Object LastWriteTime -gt (Get-Date).AddDays(-7) ## 7日以内に更新されたもの
+- -Recurse ## サブフォルダも含める
+- -Filter / -Include ## 名前で絞り込み
+- -File / -Directory ## ファイルだけ / フォルダだけ
+- -Force ## 隠しファイルも表示
+= dir
+
+* Set-Location ## フォルダを移動する（別名: cd）
+k 移動 フォルダ cd
+$ Set-Location {dir}
+$ Set-Location HKLM:\SOFTWARE ## レジストリもフォルダのように移動できる
+= cd
+
+* Clear-Host ## 画面の表示を消す（別名: cls）
+k クリア 消す 画面
+$ Clear-Host
+= cls
+
+* Get-History ## このウィンドウで入力したコマンドの履歴
+k 履歴 ヒストリー さっきのコマンド
+$ Get-History
+$ Get-Content (Get-PSReadLineOption).HistorySavePath ## 過去のウィンドウも含めた全履歴
+? Ctrl+R で履歴をキーワード検索できます。
+= doskey /history
+
+* Set-ExecutionPolicy ## スクリプト（.ps1）を実行できるようにする
+k 実行ポリシー スクリプト 実行できない ps1 署名 無効
+$ Get-ExecutionPolicy -List ## 今の設定
+$ Set-ExecutionPolicy RemoteSigned -Scope CurrentUser ## 自分のユーザーだけ、自作スクリプトを実行可に
+$ powershell -ExecutionPolicy Bypass -File {file} ## そのとき1回だけ実行を許可
+! 組織のポリシーで禁止されている場合があります。設定を変える前に確認してください。
+f x
+
+* $PSVersionTable ## PowerShellのバージョンを表示する
+k バージョン PowerShell 5.1 7
+$ $PSVersionTable.PSVersion
+? Windows標準は 5.1（powershell.exe）、別途入れる新しい版は 7（pwsh.exe）です。
+
+@ps ファイル・フォルダ
+* Copy-Item ## ファイル・フォルダをコピーする（別名: copy, cp）
+k コピー 複製
+$ Copy-Item {file} {dst}
+$ Copy-Item {dir} {dst} -Recurse ## フォルダごとコピー
+= copy, robocopy
+
+* Move-Item ## ファイル・フォルダを移動する（別名: move, mv）
+k 移動 動かす
+$ Move-Item {file} {dst}
+= move
+
+* Rename-Item ## 名前を変える（別名: ren）
+k 名前変更 リネーム 一括 連番
+$ Rename-Item {file} 新しい名前.txt
+$ Get-ChildItem *.jpg | Rename-Item -NewName { "写真_" + $_.Name } ## 先頭に文字を付けて一括変更
+= ren
+
+* Remove-Item ## ファイル・フォルダを削除する（別名: del, rm）
+k 削除 消す
+$ Remove-Item {file}
+$ Remove-Item {dir} -Recurse -Force ## フォルダを中身ごと削除
+$ Remove-Item {dir}\* -Recurse -WhatIf ## 実際には消さず、何が消えるか表示
+- -WhatIf ## 試しに実行（何が起きるか表示するだけ）
+! ごみ箱に入りません。先に -WhatIf で確認すると安全です。
+f x
+= del, rmdir
+
+* New-Item ## ファイル・フォルダを作る
+k 作成 新規 フォルダ作成 空のファイル
+$ New-Item {dir} -ItemType Directory
+$ New-Item {file} -ItemType File
+= mkdir
+
+* Test-Path ## ファイル・フォルダがあるか確認する
+k 存在確認 あるか 確認
+$ Test-Path {file} ## あれば True
+= if exist
+
+* Get-Content ## ファイルの中身を表示する（別名: type, cat）
+k 中身 見る ログ 末尾 tail 監視 リアルタイム
+$ Get-Content {file}
+$ Get-Content {file} -Tail 50 ## 最後の50行
+$ Get-Content {file} -Tail 10 -Wait ## 追記されたら表示し続ける（ログ監視）
+$ Get-Content {file} -Encoding UTF8 ## 文字化けするとき（5.1）
+= type
+
+* Out-File / Set-Content ## 結果をファイルに保存する
+k 保存 書き出し 出力 ファイル 文字コード
+$ Get-Process | Out-File {file} ## 画面と同じ形で保存
+$ "テキスト" | Set-Content {file} -Encoding UTF8 ## 文字コードを指定して保存
+$ "追記" | Add-Content {file} ## 末尾に追記
+= > / >> （リダイレクト）
+
+* Select-String ## ファイルや結果から文字列を探す（grepのようなもの）
+k 検索 grep 文字列 含む 絞り込み ログ
+$ Select-String -Path *.log -Pattern "{text}" ## ログから探す（ファイル名と行番号付き）
+$ Get-ChildItem {dir} -Recurse -Filter *.txt | Select-String "{text}" ## サブフォルダも含めて探す
+$ ipconfig /all | Select-String "IPv4"
+- -SimpleMatch ## 正規表現ではなくそのままの文字で探す
+- -NotMatch ## 含まない行
+- -Context 2 ## 前後2行も表示
+= findstr
+
+* Compare-Object ## 2つのファイルや一覧の違いを表示する
+k 比較 差分 違い diff
+$ Compare-Object (Get-Content {file}) (Get-Content {file2})
+? <= は左だけにある行、=> は右だけにある行です。
+= fc
+
+* Get-FileHash ## ファイルのハッシュ値を出す
+k ハッシュ チェックサム SHA256 改ざん 同じファイルか
+$ Get-FileHash {file} ## SHA256
+$ Get-FileHash {file} -Algorithm MD5
+= certutil -hashfile
+
+* Compress-Archive / Expand-Archive ## ZIPに圧縮・展開する
+k ZIP 圧縮 解凍 展開 まとめる
+$ Compress-Archive -Path {dir} -DestinationPath {dst}.zip
+$ Expand-Archive -Path {file} -DestinationPath {dst}
+$ tar -a -cf {dst}.zip {dir} ## cmd からも可（Windows 10以降）
+
+* Get-Acl ## アクセス権を表示する
+k 権限 アクセス権 ACL NTFS
+$ (Get-Acl {dir}).Access | Format-Table IdentityReference, FileSystemRights, AccessControlType
+= icacls
+
+* フォルダのサイズ ## フォルダの合計サイズを調べる
+k 容量 サイズ 大きさ 使用量 GB 圧迫
+$ "{0:N1} GB" -f ((Get-ChildItem {dir} -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1GB)
+
+@ps ネットワーク
+* Get-NetIPConfiguration ## IPアドレス・ゲートウェイ・DNSをアダプターごとに表示する
+k IPアドレス 調べる ゲートウェイ DNS ネットワーク設定 ipconfig
+$ Get-NetIPConfiguration
+$ Get-NetIPConfiguration -Detailed
+= ipconfig, Get-NetIPAddress
+
+* Get-NetIPAddress ## IPアドレスの一覧を表示する
+k IPアドレス 一覧 IPv4
+$ Get-NetIPAddress -AddressFamily IPv4 | Format-Table InterfaceAlias, IPAddress, PrefixLength
+= ipconfig
+
+* Get-NetAdapter ## ネットワークアダプターの状態・速度・MACアドレスを表示する
+k アダプター LAN 有線 無線 リンク速度 MACアドレス 無効 有効
+$ Get-NetAdapter | Format-Table Name, Status, LinkSpeed, MacAddress
+$ Restart-NetAdapter -Name "イーサネット" ## アダプターを再起動（管理者）
+= getmac, ncpa.cpl
+
+* Get-DnsClientServerAddress ## 参照しているDNSサーバーを表示する
+k DNSサーバー 参照先 設定
+$ Get-DnsClientServerAddress -AddressFamily IPv4
+$ Clear-DnsClientCache ## DNSキャッシュを消す
+= ipconfig
+
+* Test-NetConnection ## 疎通確認と、特定のポートにつながるかの確認
+k ポート確認 疎通 つながるか 開いているか 443 3389 telnet 経路 ping
+$ Test-NetConnection {host} ## ping相当
+$ Test-NetConnection {host} -Port {port} ## ポートにつながるか（TcpTestSucceeded が True ならOK）
+$ Test-NetConnection {host} -TraceRoute ## 経路を表示
+$ tnc {host} -Port 443 ## 短縮形
+? 例: Webは 443、リモートデスクトップは 3389、ファイル共有は 445 です。
+= ping, tracert
+
+* Resolve-DnsName ## DNSで名前を引く
+k 名前解決 DNS nslookup 逆引き MX
+$ Resolve-DnsName {host}
+$ Resolve-DnsName {host} -Type MX
+$ Resolve-DnsName {host} -Server 8.8.8.8 ## 問い合わせ先を指定
+= nslookup
+
+* Get-NetTCPConnection ## 通信中の接続と待ち受けポートを、プロセス名付きで表示する
+k ポート 使用中 待ち受け LISTEN 接続 netstat 何が使っている
+$ Get-NetTCPConnection -State Listen | Sort-Object LocalPort ## 待ち受けポート一覧
+$ Get-NetTCPConnection -LocalPort {port} | Select-Object LocalPort, State, OwningProcess, @{n='Name';e={(Get-Process -Id $_.OwningProcess).Name}} ## ポートを使っているプロセス名
+= netstat
+
+* Get-SmbMapping ## ネットワークドライブの割り当てを表示する
+k ネットワークドライブ 共有 割り当て
+$ Get-SmbMapping
+$ New-PSDrive -Name Z -PSProvider FileSystem -Root \\{host}\共有名 -Persist ## Zドライブに割り当て
+= net use
+
+* Invoke-WebRequest ## URLにアクセスする・ファイルをダウンロードする
+k Web HTTP ダウンロード 接続確認 API
+$ Invoke-WebRequest https://{host} -UseBasicParsing | Select-Object StatusCode ## つながるか確認
+$ Invoke-WebRequest https://{host}/パス -OutFile {file} ## ダウンロード
+= curl
+
+@ps システム情報
+* Get-ComputerInfo ## OS・機種・メモリなどをまとめて表示する
+k システム情報 OS バージョン 機種 メモリ ドメイン
+$ Get-ComputerInfo | Select-Object CsName, WindowsProductName, OsDisplayVersion, OsBuildNumber, CsModel, CsTotalPhysicalMemory
+$ Get-ComputerInfo *bios*
+= systeminfo
+
+* Get-CimInstance ## BIOS・シリアル番号・OS・ディスクなどの情報を取る
+k シリアル番号 製造番号 BIOS 型番 機種 起動時刻 最後に再起動 wmic
+$ (Get-CimInstance Win32_BIOS).SerialNumber ## シリアル番号
+$ Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer, Model ## メーカー・機種
+$ (Get-CimInstance Win32_OperatingSystem).LastBootUpTime ## 最後に起動した時刻
+$ Get-CimInstance Win32_ComputerSystem -ComputerName {host} ## 別のPC（権限が必要）
+= wmic
+
+* Get-HotFix ## インストールされた更新プログラム（KB）を表示する
+k 更新プログラム Windows Update KB パッチ 適用
+$ Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 10
+$ Get-HotFix -Id KB5000000 ## 特定のKBが入っているか
+
+* Get-WinEvent ## イベントログを検索する
+k イベントログ エラー ログ 履歴 再起動 シャットダウン ログオン 異常終了 調査
+$ Get-WinEvent -LogName System -MaxEvents 50 ## システムログの新しい50件
+$ Get-WinEvent -FilterHashtable @{LogName='System'; Level=2; StartTime=(Get-Date).AddDays(-1)} ## 過去24時間のエラー
+$ Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074,6005,6006,6008} -MaxEvents 20 ## 再起動・シャットダウンの記録
+? Level: 1=重大 2=エラー 3=警告 4=情報。ログオン関係は Security ログ（管理者）。
+= eventvwr.msc
+
+* Get-Volume / Get-PhysicalDisk ## ドライブの空き容量やディスクの状態を表示する
+k 空き容量 ディスク 容量 健康状態 SSD HDD ドライブ
+$ Get-Volume | Format-Table DriveLetter, FileSystemLabel, @{n='空きGB';e={[math]::Round($_.SizeRemaining/1GB,1)}}, @{n='全体GB';e={[math]::Round($_.Size/1GB,1)}}
+$ Get-PhysicalDisk | Format-Table FriendlyName, MediaType, HealthStatus, Size
+= diskmgmt.msc
+
+* Restart-Computer ## PCを再起動する
+k 再起動 リブート シャットダウン
+$ Restart-Computer
+$ Restart-Computer -ComputerName {host} -Force ## 別のPCを再起動（権限が必要）
+$ Stop-Computer ## シャットダウン
+f x
+= shutdown
+
+* $env ## 環境変数を表示・使う
+k 環境変数 PATH ユーザーフォルダ
+$ $env:USERPROFILE
+$ $env:PATH -split ';' ## PATH を1行ずつ表示
+$ Get-ChildItem env: ## すべての環境変数
+= set
+
+@ps プロセス・サービス
+* Get-Process ## 動いているプログラム（プロセス）を表示する（別名: ps）
+k プロセス 一覧 メモリ CPU 重い 実行中 PID
+$ Get-Process | Sort-Object WorkingSet -Descending | Select-Object -First 10 Name, Id, @{n='MB';e={[int]($_.WorkingSet/1MB)}} ## メモリを多く使っている上位10
+$ Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 ## CPU時間の上位10
+$ Get-Process -Id {pid}
+$ Get-Process {proc} | Select-Object Name, Id, Path ## 実行ファイルの場所
+? {proc} には .exe を付けずに書きます（例: notepad）。
+= tasklist
+
+* Stop-Process ## プログラムを強制終了する（別名: kill）
+k 強制終了 止める 固まった 応答なし
+$ Stop-Process -Name {proc} ## .exe は付けない
+$ Stop-Process -Id {pid} -Force
+! 保存していないデータは失われます。
+f x
+= taskkill
+
+* Start-Process ## プログラムを起動する。管理者としても起動できる
+k 起動 開く 管理者として実行 昇格
+$ Start-Process notepad
+$ Start-Process powershell -Verb RunAs ## 管理者として起動
+$ Start-Process {file} -Wait ## 終わるまで待つ
+= start, runas
+
+* Get-Service ## サービスの一覧と状態を表示する
+k サービス 状態 停止中 起動 一覧
+$ Get-Service | Where-Object Status -eq Running ## 動いているサービス
+$ Get-Service *{svc}* ## 名前で探す
+$ Get-Service -ComputerName {host} {svc} ## 別のPC（5.1のみ）
+= sc
+
+* Restart-Service ## サービスを再起動・開始・停止する
+k サービス 再起動 開始 停止
+$ Restart-Service {svc}
+$ Start-Service {svc}
+$ Stop-Service {svc}
+$ Set-Service {svc} -StartupType Automatic ## 自動起動にする
+f ax
+= net start / net stop
+
+* Get-ScheduledTask ## タスクスケジューラーのタスクを表示・実行する
+k タスクスケジューラー 定期実行 予約 スケジュール
+$ Get-ScheduledTask | Where-Object State -ne Disabled
+$ Get-ScheduledTaskInfo -TaskName "{text}" ## 前回の実行時刻と結果
+$ Start-ScheduledTask -TaskName "{text}" ## 今すぐ実行
+= schtasks
+
+@ps ユーザー・権限
+* Get-LocalUser ## このPCのローカルユーザーを表示する
+k ユーザー アカウント 一覧 有効 無効 最終ログオン
+$ Get-LocalUser | Format-Table Name, Enabled, LastLogon
+$ Enable-LocalUser {user} ## 有効にする（管理者）
+= net user
+
+* Get-LocalGroupMember ## ローカルグループのメンバーを表示する
+k 管理者 Administrators メンバー グループ
+$ Get-LocalGroupMember Administrators
+$ Add-LocalGroupMember -Group Administrators -Member {user} ## 追加（管理者）
+= net localgroup
+
+* Get-ADUser ## Active Directory のユーザー情報を調べる（RSATが必要）
+k AD ActiveDirectory ドメイン ロック パスワード期限 所属グループ
+$ Get-ADUser {user} -Properties LockedOut, PasswordLastSet, LastLogonDate
+$ Search-ADAccount -LockedOut ## ロックされているアカウント
+$ Unlock-ADAccount {user} ## ロック解除（権限が必要）
+$ Get-ADPrincipalGroupMembership {user} | Select-Object Name ## 所属グループ
+? 「RSAT: Active Directory Domain Services」を入れたPCや、サーバー上で使えます。
+= net user
+
+@ps 便利な書き方
+* Where-Object ## 条件で絞り込む（別名: where, ?）
+k 絞り込み 条件 フィルター 抽出
+$ Get-Service | Where-Object Status -eq Stopped
+$ Get-Process | Where-Object { $_.WorkingSet -gt 500MB }
+? 比較: -eq 等しい / -ne 等しくない / -gt より大きい / -lt より小さい / -like ワイルドカード / -match 正規表現
+
+* Select-Object ## 表示する項目や件数を選ぶ（別名: select）
+k 項目 列 件数 上位 先頭
+$ Get-Process | Select-Object Name, Id, CPU
+$ Get-Process | Select-Object -First 5
+$ Get-ChildItem | Select-Object Name, @{n='KB';e={[int]($_.Length/1KB)}} ## 計算した項目を追加
+
+* Sort-Object ## 並べ替える（別名: sort）
+k 並べ替え ソート 順番 降順
+$ Get-ChildItem | Sort-Object LastWriteTime -Descending
+$ Get-Process | Sort-Object CPU -Descending -Unique
+
+* Format-Table / Format-List ## 表形式・リスト形式で表示する（別名: ft / fl）
+k 表示 表 一覧 見やすく 全部表示
+$ Get-Service | Format-Table -AutoSize
+$ Get-NetAdapter | Format-List * ## すべての項目を表示
+
+* Out-GridView ## 結果を別ウィンドウの表で表示する（絞り込み・並べ替え可）
+k 表 GUI 見やすく 絞り込み 選択
+$ Get-Process | Out-GridView
+$ Get-Service | Out-GridView -PassThru | Restart-Service ## 選んだサービスだけ再起動（管理者）
+
+* Export-Csv / Import-Csv ## 結果をCSV（Excel）に保存する・読み込む
+k CSV Excel 保存 書き出し 読み込み 一覧表
+$ Get-Process | Export-Csv {file} -NoTypeInformation -Encoding UTF8 ## Excelで開けるCSVに保存
+$ Import-Csv {file} | Format-Table
+? Excelで文字化けする場合、PowerShell 7 では -Encoding utf8BOM を使ってください。
+
+* Set-Clipboard ## 結果をクリップボードにコピーする（別名: scb）
+k コピー クリップボード 貼り付け
+$ Get-NetIPAddress -AddressFamily IPv4 | Out-String | Set-Clipboard
+$ Get-Clipboard ## クリップボードの中身を表示
+= clip
+
+* Measure-Object ## 件数・合計・平均を数える
+k 数える 件数 合計 平均 集計
+$ (Get-ChildItem {dir} -File).Count
+$ Get-ChildItem {dir} -Recurse -File | Measure-Object Length -Sum -Average
+
+* ForEach-Object ## 1件ずつ同じ処理をする（別名: %）
+k 繰り返し ループ 一括 まとめて
+$ 1..254 | ForEach-Object { "192.168.1.$_" } ## 連番のIPを作る
+$ Get-Content {file} | ForEach-Object { Test-Connection $_ -Count 1 -Quiet } ## リストの各PCに ping
+= for
+
+* Invoke-Command ## 別のPCでコマンドを実行する（リモート）
+k リモート 別のPC 遠隔 複数台 一括
+$ Invoke-Command -ComputerName {host} -ScriptBlock { Get-Service {svc} }
+$ Enter-PSSession {host} ## 対話で接続（exit で戻る）
+? 相手側でリモート管理（WinRM）が有効になっている必要があります。
+f a
+
+@run 情報を見る
+* winver ## Windowsのバージョン・ビルド番号を表示する
+k バージョン ビルド エディション 22H2 23H2 24H2
+$ winver
+
+* msinfo32 ## システム情報（機種・BIOS・メモリ・ドライバー）を詳しく表示する
+k システム情報 BIOS 機種 型番 メモリ
+$ msinfo32
+
+* dxdiag ## 画面・サウンドの情報（DirectX診断）を表示する
+k グラフィック GPU ディスプレイ 画面 サウンド
+$ dxdiag
+
+* taskmgr ## タスクマネージャーを開く（Ctrl+Shift+Esc でも可）
+k タスクマネージャー プロセス 重い CPU メモリ 強制終了 スタートアップ
+$ taskmgr
+
+* resmon ## リソースモニター（ディスク・ネットワークの詳しい使用状況）を開く
+k リソースモニター 重い ディスク ネットワーク どのプロセス ファイル使用中 ロック
+$ resmon
+? 「CPU」タブの「関連付けられたハンドル」で、使用中で消せないファイルを開いているプログラムを探せます。
+
+* perfmon ## パフォーマンスモニター。/rel で信頼性モニター
+k パフォーマンス 信頼性 クラッシュ 履歴 安定性
+$ perfmon /rel ## 信頼性モニター（いつ何が落ちたかを日付ごとに表示）
+$ perfmon /report ## 60秒間の診断レポート
+
+* eventvwr.msc ## イベントビューアーを開く
+k イベントログ エラー ログ 調査 履歴
+$ eventvwr.msc
+= Get-WinEvent
+
+@run 設定・コントロールパネル
+* control ## コントロールパネルを開く
+k コントロールパネル 設定
+$ control
+$ control printers ## デバイスとプリンター
+$ control userpasswords2 ## ユーザーアカウントの詳細設定（netplwiz と同じ）
+$ control keymgr.dll ## 資格情報マネージャー
+$ control /name Microsoft.Troubleshooting ## トラブルシューティング
+
+* ncpa.cpl ## ネットワーク接続（アダプターの一覧）を開く
+k ネットワーク アダプター IPアドレス設定 固定IP 有効 無効 LAN
+$ ncpa.cpl
+
+* appwiz.cpl ## プログラムと機能（アンインストール）を開く
+k アンインストール 削除 インストール済み アプリ一覧 プログラム
+$ appwiz.cpl
+
+* sysdm.cpl ## システムのプロパティ（PC名・ドメイン・リモート・環境変数）を開く
+k PC名変更 コンピューター名 ドメイン参加 リモートデスクトップ許可 環境変数 システムの詳細設定
+$ sysdm.cpl
+
+* inetcpl.cpl ## インターネットオプション（プロキシ・信頼済みサイト・証明書）を開く
+k インターネットオプション プロキシ 信頼済みサイト キャッシュ 証明書 IEモード
+$ inetcpl.cpl
+
+* firewall.cpl ## Windows Defender ファイアウォールを開く
+k ファイアウォール FW 許可 ブロック
+$ firewall.cpl
+$ wf.msc ## 詳細設定（受信・送信の規則）
+= netsh advfirewall
+
+* powercfg.cpl ## 電源オプションを開く
+k 電源 スリープ 省電力 プラン ノートPC
+$ powercfg.cpl
+
+* main.cpl ## マウスのプロパティを開く
+k マウス ポインター ダブルクリック速度 左利き
+$ main.cpl
+
+* mmsys.cpl ## サウンド（再生・録音デバイス）を開く
+k サウンド 音 スピーカー マイク 録音 再生 音が出ない
+$ mmsys.cpl
+
+* timedate.cpl ## 日付と時刻・タイムゾーンを開く
+k 日付 時刻 時計 タイムゾーン 時刻合わせ
+$ timedate.cpl
+
+* intl.cpl ## 地域（日付の表示形式など）を開く
+k 地域 日付形式 表示形式 言語 和暦
+$ intl.cpl
+
+* netplwiz ## ユーザーアカウント（自動ログオンなど）を開く
+k ユーザー アカウント 自動ログイン パスワード
+$ netplwiz
+
+* optionalfeatures ## Windowsの機能の有効化・無効化を開く
+k Windowsの機能 .NET Framework Hyper-V Telnet SMB1 追加機能
+$ optionalfeatures
+
+* ms-settings: ## 新しい「設定」アプリの各ページを直接開く
+k 設定 Windows Update ディスプレイ 既定のアプリ プライバシー Bluetooth
+$ ms-settings: ## 設定のトップ
+$ ms-settings:windowsupdate ## Windows Update
+$ ms-settings:network-status ## ネットワークの状態
+$ ms-settings:display ## ディスプレイ
+$ ms-settings:defaultapps ## 既定のアプリ
+$ ms-settings:appsfeatures ## インストールされているアプリ
+$ ms-settings:bluetooth ## Bluetooth
+
+@run 管理ツール
+* devmgmt.msc ## デバイスマネージャーを開く
+k デバイスマネージャー ドライバー 認識しない ！マーク USB
+$ devmgmt.msc
+
+* services.msc ## サービスの一覧を開く
+k サービス 起動 停止 自動起動
+$ services.msc
+= Get-Service
+
+* compmgmt.msc ## コンピューターの管理（ディスク・ユーザー・共有・イベント）を開く
+k コンピューターの管理 共有フォルダ ローカルユーザー ディスクの管理
+$ compmgmt.msc
+
+* diskmgmt.msc ## ディスクの管理（パーティション・ドライブ文字）を開く
+k ディスク パーティション ドライブ文字 初期化 フォーマット 認識しない
+$ diskmgmt.msc
+
+* taskschd.msc ## タスクスケジューラーを開く
+k タスクスケジューラー 定期実行 予約
+$ taskschd.msc
+= schtasks
+
+* lusrmgr.msc ## ローカルユーザーとグループを開く（Home版では使えない）
+k ローカルユーザー グループ 管理者 アカウント
+$ lusrmgr.msc
+
+* gpedit.msc ## ローカルグループポリシーエディターを開く（Home版では使えない）
+k グループポリシー ポリシー 制限 設定
+$ gpedit.msc
+$ rsop.msc ## 適用されているポリシーの結果を表示
+! 設定変更はPCの動作に大きく影響します。
+f ax
+
+* regedit ## レジストリエディターを開く
+k レジストリ 設定 regedit
+$ regedit
+! 誤った変更でWindowsが起動しなくなることがあります。変更前に「エクスポート」でバックアップしてください。
+f ax
+
+* certmgr.msc ## 証明書（ユーザー）を開く
+k 証明書 ルート証明書 クライアント証明書 期限
+$ certmgr.msc ## 現在のユーザーの証明書
+$ certlm.msc ## コンピューターの証明書（管理者）
+
+* fsmgmt.msc ## 共有フォルダ（共有・開いているファイル・接続中のユーザー）を開く
+k 共有フォルダ 開いているファイル 接続中 セッション ロック
+$ fsmgmt.msc
+
+* printmanagement.msc ## 印刷の管理（プリンター・ドライバー・印刷待ち）を開く（Pro以上）
+k プリンター 印刷 ドライバー キュー 印刷できない
+$ printmanagement.msc
+
+* msconfig ## システム構成（スタートアップ・ブート設定）を開く
+k システム構成 起動 セーフモード スタートアップ サービス クリーンブート
+$ msconfig
+? 「ブート」タブでセーフモード起動の予約ができます。作業後はチェックを外し忘れないように。
+f a
+
+* mmc ## 管理コンソール（必要な管理ツールを1画面に集めて保存できる）
+k 管理コンソール スナップイン カスタム
+$ mmc
+
+@run アプリ・ツール
+* cmd ## コマンドプロンプトを開く
+k コマンドプロンプト 黒い画面 管理者
+$ cmd
+? Win+R で入力後、Ctrl+Shift+Enter で「管理者として実行」になります（他の項目でも同じ）。
+
+* powershell ## PowerShellを開く
+k PowerShell 青い画面 pwsh
+$ powershell
+$ pwsh ## PowerShell 7 を入れている場合
+$ wt ## Windows ターミナル
+
+* mstsc ## リモートデスクトップ接続を開く
+k リモートデスクトップ RDP 遠隔 サーバー 接続
+$ mstsc
+$ mstsc /v:{host} ## 接続先を指定
+$ mstsc /v:{host} /admin ## 管理用セッションで接続
+
+* msra ## Windows リモートアシスタンス（画面を見てもらう・見せてもらう）
+k リモートアシスタンス 遠隔サポート 画面共有 ヘルプ
+$ msra
+$ quickassist ## クイックアシスト（Windows 10/11）
+
+* cleanmgr ## ディスクのクリーンアップを開く
+k 容量 空き容量 不要ファイル 掃除
+$ cleanmgr
+
+* rstrui ## システムの復元を開く
+k 復元 元に戻す 復元ポイント 戻す
+$ rstrui
+f x
+
+* mrt ## 悪意のあるソフトウェアの削除ツールを開く
+k ウイルス マルウェア 駆除 スキャン
+$ mrt
+
+* osk ## スクリーンキーボードを開く
+k キーボード 画面 キーが効かない 入力
+$ osk
+
+* charmap ## 文字コード表を開く（記号・特殊文字のコピー）
+k 文字コード表 記号 特殊文字 外字
+$ charmap
+$ eudcedit ## 外字エディター
+
+* calc / notepad / mspaint / snippingtool ## 電卓・メモ帳・ペイント・切り取り領域ツール
+k 電卓 メモ帳 ペイント スクリーンショット 画面キャプチャ
+$ calc
+$ notepad
+$ mspaint
+$ snippingtool ## Win+Shift+S でも可
+? 電卓は「プログラマー」モードで2進数・16進数の変換もできます。
+
+* magnify ## 拡大鏡を開く（Win+プラス でも可）
+k 拡大 ズーム 見えにくい 小さい
+$ magnify
+
+@run フォルダを開く
+* \\ホスト名 ## 共有フォルダを開く
+k 共有フォルダ サーバー ファイルサーバー UNC ネットワーク
+$ \\{host} ## 共有の一覧
+$ \\{host}\c$ ## Cドライブの管理共有（管理者）
+
+* %temp% ## 一時ファイルのフォルダを開く
+k 一時フォルダ テンポラリ 容量 掃除 temp
+$ %temp%
+$ C:\Windows\Temp ## Windows全体の一時フォルダ
+
+* %appdata% / %localappdata% ## アプリの設定・データが入っているフォルダを開く
+k AppData 設定ファイル プロファイル キャッシュ Roaming Local
+$ %appdata% ## AppData\Roaming
+$ %localappdata% ## AppData\Local
+$ %userprofile% ## ユーザーフォルダ
+$ %programdata% ## 全ユーザー共通のデータ
+
+* shell:startup ## スタートアップフォルダ（ログイン時に自動起動）を開く
+k スタートアップ 自動起動 ログイン時 起動時
+$ shell:startup ## 自分だけ
+$ shell:common startup ## 全ユーザー
+
+* shell:（その他） ## よく使う特殊フォルダを開く
+k 送る SendTo ダウンロード 最近使った フォント デスクトップ ドキュメント
+$ shell:sendto ## 右クリックの「送る」
+$ shell:downloads ## ダウンロード
+$ shell:recent ## 最近使ったファイル
+$ shell:fonts ## フォント
+$ shell:desktop ## デスクトップ
+$ shell:AppsFolder ## インストールされたアプリ一覧（ストアアプリも）
+
+* hostsファイル ## hosts ファイルのあるフォルダを開く
+k hosts 名前解決 書き換え
+$ C:\Windows\System32\drivers\etc
+? 編集はメモ帳を「管理者として実行」してから開きます。
+f x
+</script>
+
+<script>
+(() => {
+  "use strict";
+  const STORE = "win-command-book:";
+  const MODES = [
+    { id: "all", label: "すべて" },
+    { id: "cmd", label: "コマンドプロンプト" },
+    { id: "ps", label: "PowerShell" },
+    { id: "run", label: "Win+R（ファイル名を指定して実行）" },
+  ];
+  const MODE_SHORT = { cmd: "cmd", ps: "PowerShell", run: "Win+R" };
+  const TOKENS = [
+    ["host", "ホスト名・IP", "例: server01 / 192.168.1.10"],
+    ["file", "ファイル", "例: C:\\work\\a.txt"],
+    ["file2", "ファイル2（比較用）", "例: C:\\work\\b.txt"],
+    ["dir", "フォルダ", "例: C:\\work"],
+    ["dst", "コピー先・移動先", "例: D:\\backup"],
+    ["user", "ユーザー名", "例: yamada"],
+    ["proc", "プロセス名", "例: notepad.exe"],
+    ["pid", "PID", "例: 1234"],
+    ["port", "ポート番号", "例: 443"],
+    ["svc", "サービス名", "例: Spooler"],
+    ["ssid", "Wi-Fi名（SSID）", ""],
+    ["text", "検索する文字・タスク名", ""],
+    ["cmd", "コマンド", "例: ipconfig"],
+  ];
+  const TOKEN_LABEL = Object.fromEntries(TOKENS.map(t => [t[0], t[1]]));
+  const TOKEN_RE = new RegExp("\\{(" + TOKENS.map(t => t[0]).join("|") + ")\\}", "g");
+
+  // ---- データの読み込み ----
+  function parse(src) {
+    const items = [];
+    let mode = "cmd", cat = "", cur = null;
+    const split = s => { const i = s.indexOf(" ## "); return i < 0 ? [s.trim(), ""] : [s.slice(0, i).trim(), s.slice(i + 4).trim()]; };
+    for (const raw of src.split(/\r?\n/)) {
+      const line = raw.replace(/\s+$/, "");
+      if (!line) continue;
+      const tag = line[0], rest = line.slice(2);
+      if (tag === "@") { const sp = line.indexOf(" "); mode = line.slice(1, sp); cat = line.slice(sp + 1).trim(); continue; }
+      if (tag === "*") {
+        const [name, desc] = split(rest);
+        cur = { id: mode + ":" + name, mode, cat, name, desc, kw: "", ex: [], opts: [], warn: [], tips: [], admin: false, danger: false, rel: [] };
+        items.push(cur); continue;
+      }
+      if (!cur) continue;
+      if (tag === "k") cur.kw += " " + rest;
+      else if (tag === "$") cur.ex.push(split(rest));
+      else if (tag === "-") cur.opts.push(split(rest));
+      else if (tag === "!") cur.warn.push(rest);
+      else if (tag === "?") cur.tips.push(rest);
+      else if (tag === "f") { cur.admin = rest.includes("a"); cur.danger = rest.includes("x"); }
+      else if (tag === "=") cur.rel = rest.split(",").map(s => s.trim()).filter(Boolean);
+    }
+    for (const it of items) {
+      it.hay = norm([it.name, it.desc, it.kw, it.cat, MODE_SHORT[it.mode], ...it.ex.flat(), ...it.opts.flat(), ...it.tips].join(" "));
+      it.nameN = norm(it.name);
+      it.kwN = norm(it.kw).split(/\s+/).filter(Boolean);
+    }
+    return items;
+  }
+  const norm = s => s.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  const ITEMS = parse(document.getElementById("data").textContent);
+  const CATS = {};
+  for (const it of ITEMS) { (CATS[it.mode] ||= []).includes(it.cat) || CATS[it.mode].push(it.cat); }
+
+  // ---- 状態 ----
+  const load = (k, d) => { try { const v = localStorage.getItem(STORE + k); return v ? JSON.parse(v) : d; } catch { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(STORE + k, JSON.stringify(v)); } catch {} };
+  const state = { mode: load("mode", "all"), cat: "", q: "", favOnly: false, fav: new Set(load("fav", [])), vals: {} };
+  if (!MODES.some(m => m.id === state.mode)) state.mode = "all";
+
+  const $ = id => document.getElementById(id);
+  const esc = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+
+  // 例文: 差し込み値を反映して、表示用HTMLとコピー用テキストを作る
+  function fill(code) {
+    let html = "", text = "", last = 0;
+    code.replace(TOKEN_RE, (m, key, off) => {
+      html += esc(code.slice(last, off)); text += code.slice(last, off);
+      const v = (state.vals[key] || "").trim();
+      html += v ? `<span class="tok filled">${esc(v)}</span>` : `<span class="tok">${esc(TOKEN_LABEL[key])}</span>`;
+      text += v || TOKEN_LABEL[key];
+      last = off + m.length; return m;
+    });
+    html += esc(code.slice(last)); text += code.slice(last);
+    return { html, text };
+  }
+
+  // ---- 検索 ----
+  // 「IPを調べたい」のような文も、助詞や「〜たい」で区切って単語にする
+  const STOP = new Set(["したい", "たい", "する", "方法", "やり方", "コマンド", "こまんど", "どうやって", "どう", "なに", "何", "知りたい", "見たい", "わかる"]);
+  function terms(q) {
+    const words = [];
+    for (const w of norm(q).split(/\s+/).filter(Boolean)) {
+      if (/^[\x21-\x7e]+$/.test(w)) { words.push(w); continue; } // 英数字・記号だけの語はそのまま
+      for (let p of w.split(/したい|ください|てほしい|ている|てる|たい|[をがはにでへもや、。？！?!]|の(?=[^\x00-\x7f])|と(?=[^\x00-\x7f])/)) {
+        p = p.replace(/(する|したい|して|られる|れる|る|い)$/, "");
+        if (p && !STOP.has(p)) words.push(p);
+      }
+    }
+    return words.length ? words : norm(q).split(/\s+/).filter(Boolean);
+  }
+  function score(it, q, ts) {
+    if (!q) return 0;
+    if (it.nameN === q) return 0;
+    if (it.nameN.startsWith(q)) return 1;
+    if (it.nameN.includes(q)) return 2;
+    let s = 6;
+    for (const t of ts) {
+      if (it.nameN.includes(t)) s -= 1.5;
+      else if (it.kwN.some(k => k.startsWith(t))) s -= 1;
+    }
+    return s;
+  }
+
+  let looseMatch = false;
+  function filtered(modeOverride) {
+    const ts = terms(state.q.trim());
+    const mode = modeOverride ?? state.mode;
+    const base = ITEMS.filter(it =>
+      (mode === "all" || it.mode === mode) &&
+      (!state.cat || mode === "all" || it.cat === state.cat) &&
+      (!state.favOnly || state.fav.has(it.id)));
+    const strict = base.filter(it => ts.every(t => it.hay.includes(t)));
+    if (strict.length || ts.length < 2) { if (modeOverride == null) looseMatch = false; return strict; }
+    // すべての語を含むものが無ければ、どれかを含むものを「近い候補」として出す
+    if (modeOverride == null) looseMatch = true;
+    return base.filter(it => ts.some(t => t.length >= 2 && it.hay.includes(t)));
+  }
+
+  // ---- 描画 ----
+  function renderTabs() {
+    const box = $("tabs"); box.textContent = "";
+    for (const m of MODES) {
+      const b = el("button", "tab" + (state.mode === m.id ? " on" : ""));
+      const saveCat = state.cat; state.cat = "";
+      const n = filtered(m.id).length; state.cat = saveCat;
+      b.innerHTML = `${esc(m.label)}<span class="n">${n}</span>`;
+      b.onclick = () => { state.mode = m.id; state.cat = ""; save("mode", m.id); render(); };
+      box.append(b);
+    }
+    const cats = $("cats"); cats.textContent = "";
+    if (state.mode !== "all") {
+      for (const c of ["", ...CATS[state.mode]]) {
+        const b = el("button", "cat" + (state.cat === c ? " on" : ""), esc(c || "全カテゴリ"));
+        b.onclick = () => { state.cat = c; render(); };
+        cats.append(b);
+      }
+    }
+  }
+
+  function card(it) {
+    const c = el("article", "card");
+    const head = el("div", "head");
+    head.append(el("div", "name mono", esc(it.name)));
+    const star = el("button", "star" + (state.fav.has(it.id) ? " on" : ""), "★");
+    star.title = state.fav.has(it.id) ? "お気に入りから外す" : "お気に入りに追加（上に表示されます）";
+    star.onclick = () => {
+      state.fav.has(it.id) ? state.fav.delete(it.id) : state.fav.add(it.id);
+      save("fav", [...state.fav]); render();
+    };
+    head.append(star); c.append(head);
+
+    const badges = el("div", "badges");
+    if (state.mode === "all") badges.append(el("span", "badge b-" + it.mode, esc(MODE_SHORT[it.mode])));
+    badges.append(el("span", "badge b-cat", esc(it.cat)));
+    if (it.admin) badges.append(el("span", "badge b-admin", "管理者"));
+    if (it.danger) badges.append(el("span", "badge b-danger", "注意"));
+    c.append(badges);
+    c.append(el("p", "desc", esc(it.desc)));
+
+    for (const [code, note] of it.ex) {
+      const row = el("div", "ex"), body = el("div", "body");
+      const f = fill(code);
+      body.append(el("code", "", f.html));
+      if (note) body.append(el("div", "note", esc(note)));
+      const btn = el("button", "copy", "コピー");
+      btn.onclick = () => copyText(fill(code).text, btn);
+      row.append(body, btn); c.append(row);
+    }
+    if (it.opts.length) {
+      const t = el("table", "opts");
+      for (const [o, d] of it.opts) { const tr = el("tr"); tr.append(el("td", "", esc(o)), el("td", "", esc(d))); t.append(tr); }
+      c.append(t);
+    }
+    for (const w of it.warn) c.append(el("div", "warn", "⚠ " + esc(w)));
+    for (const tp of it.tips) c.append(el("p", "tip", "💡 " + esc(tp)));
+    if (it.rel.length) {
+      const r = el("div", "rel", "関連: ");
+      for (const name of it.rel) {
+        const b = el("button", "", esc(name));
+        b.onclick = () => { $("q").value = name; state.q = name; state.mode = "all"; state.cat = ""; state.favOnly = false; render(); window.scrollTo({ top: 0 }); };
+        r.append(b);
+      }
+      c.append(r);
+    }
+    return c;
+  }
+
+  function render() {
+    renderTabs();
+    $("favOnly").classList.toggle("on", state.favOnly);
+    const qn = norm(state.q.trim()), ts = terms(state.q.trim());
+    const list = filtered().map((it, i) => ({ it, i, s: score(it, qn, ts) - (looseMatch ? ts.filter(t => it.hay.includes(t)).length * 2 : 0) }))
+      .sort((a, b) => (state.fav.has(b.it.id) - state.fav.has(a.it.id)) || (a.s - b.s) || (a.i - b.i))
+      .map(x => x.it);
+    const grid = $("grid"); grid.textContent = "";
+    for (const it of list) grid.append(card(it));
+    if (!list.length) grid.append(el("div", "empty", state.favOnly ? "お気に入りがありません。各カードの ★ を押すと追加できます。" : "見つかりませんでした。別の言い方や、コマンド名の一部で探してみてください。"));
+    const favN = list.filter(it => state.fav.has(it.id)).length;
+    $("status").textContent = (looseMatch && list.length ? "完全に一致するものが無いため、近い候補を表示しています。" : "") + `${list.length} 件表示` + (favN ? `（★ ${favN} 件を先頭に表示）` : "");
+  }
+
+  async function copyText(text, btn) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {
+      const ta = el("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.append(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch {}
+      ta.remove();
+    }
+    btn.textContent = ok ? "コピー済" : "失敗";
+    btn.classList.toggle("done", ok);
+    setTimeout(() => { btn.textContent = "コピー"; btn.classList.remove("done"); }, 1200);
+  }
+
+  // ---- 差し込み値 ----
+  const vg = $("valgrid");
+  for (const [key, label, ph] of TOKENS) {
+    const lab = el("label", "", esc(label));
+    const inp = el("input"); inp.dataset.key = key; inp.placeholder = ph; inp.autocomplete = "off"; inp.spellcheck = false;
+    inp.oninput = () => { state.vals[key] = inp.value; renderSoon(); };
+    lab.append(inp); vg.append(lab);
+  }
+  $("clearVals").onclick = () => { state.vals = {}; vg.querySelectorAll("input").forEach(i => i.value = ""); render(); };
+
+  let timer = 0;
+  const renderSoon = () => { clearTimeout(timer); timer = setTimeout(render, 120); };
+  $("q").addEventListener("input", e => { state.q = e.target.value; renderSoon(); });
+  $("favOnly").onclick = () => { state.favOnly = !state.favOnly; render(); };
+  $("printBtn").onclick = () => window.print();
+  document.addEventListener("keydown", e => {
+    if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); $("q").focus(); $("q").select(); }
+    if (e.key === "Escape" && document.activeElement === $("q")) { $("q").value = ""; state.q = ""; render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
