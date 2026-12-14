@@ -77,6 +77,7 @@
   #tape { list-style: none; margin: .5rem 0; padding: 0; max-height: min(62vh, 640px); overflow: auto; border-top: 1px solid var(--line); }
   #tape li { display: grid; grid-template-columns: auto minmax(5rem, 9rem) 1fr auto auto; gap: .4rem; align-items: center; padding: .3rem .1rem; border-bottom: 1px dashed var(--line); }
   #tape li.off { opacity: .45; }
+  #tape li.cur { background: var(--accent-bg); border-radius: 6px; }
   #tape .memo { border: 1px solid transparent; background: transparent; border-radius: 5px; padding: .1rem .3rem; font-size: .85rem; min-width: 0; width: 100%; }
   #tape .memo:hover, #tape .memo:focus { border-color: var(--line); background: var(--bg); }
   #tape .ex { color: var(--sub); font-size: .85rem; text-align: right; cursor: pointer; overflow-wrap: anywhere; }
@@ -130,7 +131,7 @@
         <div class="line1 num" id="line1"></div>
         <div id="expr" class="num" tabindex="0" role="textbox" aria-label="計算式"></div>
         <div class="memo-row">
-          <input id="memoIn" type="text" autocomplete="off" placeholder="メモ（日本語OK・任意）" title="次の計算のメモ。テープに残ります。Enter で計算">
+          <input id="memoIn" type="text" autocomplete="off" placeholder="この計算のメモ（任意）" title="表示中の計算のメモ。計算の前でも後でも書けます（テープに残ります）">
           <div class="line3" id="line3"></div>
         </div>
       </div>
@@ -252,7 +253,7 @@
         <tr><td>パーセント</td><td><code>1000+10%</code> → 1,100　<code>3000-20%</code> → 2,400　<code>50%</code> → 0.5</td></tr>
         <tr><td>時間（時:分）</td><td><code>1:30+0:45</code> → 2:15　<code>0:45×5</code> → 3:45　<code>8:00-1:15</code> → 6:45（時間に普通の数字を足すと「分」扱い）</td></tr>
         <tr><td>万・億・千</td><td><code>3万×12</code> → 360,000　<code>1億2000万÷3</code></td></tr>
-        <tr><td>メモ付き</td><td>式の下の「メモ」欄に書くと、次の計算と一緒にテープに残ります（メモ欄で Enter を押しても計算します）。<code>交通費 980×2</code> のように先頭に文字が付いた式を貼り付けても、文字がメモになります</td></tr>
+        <tr><td>メモ付き</td><td>式の下のメモ欄は「いま表示している計算」のメモです。計算する前に書いても、答えが出てから書いても、その計算の行としてテープに残ります（テープで色が付いている行）。数字を打って次の計算を始めると、メモ欄は空になります。<code>交通費 980×2</code> のように先頭に文字が付いた式を貼り付けても、文字がメモになります</td></tr>
         <tr><td>貼り付け</td><td>Excelの列や表をそのまま貼ると、数値だけ拾って足し算の式にします（<code>1,234円</code> <code>△500</code> もOK）</td></tr>
         <tr><td>全角・記号</td><td>全角数字、<code>×</code> <code>÷</code> <code>x</code>、カンマ、<code>円</code> <code>¥</code> はそのまま使えます</td></tr>
       </table>
@@ -430,6 +431,14 @@ try { Object.assign(settings, JSON.parse(localStorage.getItem(LS_SET) || "{}"));
 let ans = null;          // { v, t } 直前の答え（正確な値）
 let shown = "";          // 入力欄に表示した答えの文字列
 let histPos = -1;
+let curEntry = null;     // 表示中の答えのテープ行（メモ欄はこの行のメモを直接書き換える）
+function exprLabel(e) { return (e.memo ? e.memo + "： " : "") + (e.ex ?? e.expr) + " ="; }
+function setCur(entry) {
+  curEntry = entry || null;
+  memoIn.value = curEntry ? (curEntry.memo || "") : "";
+  memoIn.placeholder = curEntry ? `この答え（${show(curEntry)}）にメモ` : "この計算のメモ（任意）";
+  for (const li of tapeEl.children) li.classList.toggle("cur", !!curEntry && li.dataset.id === String(curEntry.id));
+}
 if (tape.length) { const last = tape[tape.length - 1]; ans = { v: last.v, t: last.t }; }
 
 function saveTape() { localStorage.setItem(LS_TAPE, JSON.stringify(tape.slice(-500).map(e => ({ ...e, v: e.v.toString() })))); }
@@ -465,6 +474,7 @@ function resolveAns(raw) { // 表示上は丸めた答えでも、続きの計�
 function preview() {
   line1.classList.remove("err");
   const raw = exprEl.value;
+  if (curEntry && raw !== shown) setCur(null);   // 新しい計算を始めたらメモ欄も新しい計算用に
   if (!raw.trim()) { line1.textContent = ""; line3.innerHTML = ""; return; }
   if (raw === shown) return;
   const r = tryCalc(resolveAns(raw));
@@ -492,7 +502,7 @@ function backspace() {
   if (s === e) { if (s === 0) return; s--; }
   exprEl.setRangeText("", s, e, "end"); onInput();
 }
-function clearAll() { exprEl.value = ""; shown = ""; ans = null; line1.textContent = ""; line3.innerHTML = ""; updatePanels(); exprEl.focus(); }
+function clearAll() { setCur(null); exprEl.value = ""; shown = ""; ans = null; line1.textContent = ""; line3.innerHTML = ""; updatePanels(); exprEl.focus(); }
 function clearEntry() { if (exprEl.value) { exprEl.value = ""; preview(); updatePanels(); } else clearAll(); }
 
 function setAnswer(r, exprText) {
@@ -510,11 +520,13 @@ function compute() {
   try {
     const r = calc(resolveAns(raw));
     const pretty = r.label ? raw.replace(r.label, "").trim() : raw;
-    if (memoIn.value.trim()) { r.label = memoIn.value.trim(); memoIn.value = ""; }
-    tape.push({ id: Date.now() + Math.random(), expr: raw, ex: pretty, v: r.v, t: r.t, memo: r.label, on: true, at: new Date().toTimeString().slice(0, 5) });
+    if (memoIn.value.trim()) r.label = memoIn.value.trim();
+    const entry = { id: Date.now() + Math.random(), expr: raw, ex: pretty, v: r.v, t: r.t, memo: r.label, on: true, at: new Date().toTimeString().slice(0, 5) };
+    tape.push(entry);
     if (tape.length > 500) tape.splice(0, tape.length - 500);
     saveTape(); renderTape(true);
-    setAnswer(r, (r.label ? r.label + "： " : "") + pretty);
+    setAnswer(r, exprLabel(entry).replace(/ =$/, ""));
+    setCur(entry);
   } catch (e) {
     if (!(e instanceof CalcError)) throw e;
     line1.textContent = "⚠ " + e.message; line1.classList.add("err");
@@ -576,9 +588,16 @@ document.addEventListener("keydown", e => {
   handleKey(e, true);
 });
 // メモ欄: Enter で計算（式が空なら電卓に戻る）。テンキーの数字・記号は電卓へ
+memoIn.addEventListener("input", () => { // 表示中の答えのメモなら、テープの行もその場で書き換え
+  if (!curEntry) return;
+  curEntry.memo = memoIn.value; saveTape();
+  const li = [...tapeEl.children].find(x => x.dataset.id === String(curEntry.id));
+  if (li) li.querySelector(".memo").value = memoIn.value;
+  if (exprEl.value === shown) line1.textContent = exprLabel(curEntry);
+});
 memoIn.addEventListener("keydown", e => {
   if (e.isComposing || e.key === "Process" || e.keyCode === 229) return;
-  if (e.key === "Enter") { e.preventDefault(); if (exprEl.value.trim() && exprEl.value !== shown) compute(); else exprEl.focus(); return; }
+  if (e.key === "Enter") { e.preventDefault(); if (!curEntry && exprEl.value.trim() && exprEl.value !== shown) compute(); else { exprEl.focus(); if (curEntry) exprEl.select(); } return; }
   if (/^Numpad/.test(e.code) || e.key === "Escape") { exprEl.focus(); handleKey(e, false); }
 });
 function recall(dir) {
@@ -634,17 +653,17 @@ function renderTape(scroll) {
   tapeEl.replaceChildren();
   if (!tape.length) { const li = document.createElement("li"); li.className = "tape-empty"; li.style.display = "block"; li.textContent = "まだ計算はありません。Enter で計算するとここに残ります。"; tapeEl.append(li); }
   for (const e of tape) {
-    const li = document.createElement("li"); if (!e.on) li.className = "off";
+    const li = document.createElement("li"); li.dataset.id = e.id; if (!e.on) li.classList.add("off"); if (e === curEntry) li.classList.add("cur");
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = e.on; cb.title = "合計に含める";
     cb.onchange = () => { e.on = cb.checked; li.classList.toggle("off", !e.on); saveTape(); renderSum(); };
     const memo = document.createElement("input"); memo.className = "memo"; memo.value = e.memo || ""; memo.placeholder = "メモ"; memo.title = e.at ? e.at + " に計算" : "";
-    memo.oninput = () => { e.memo = memo.value; saveTape(); };
+    memo.oninput = () => { e.memo = memo.value; saveTape(); if (e === curEntry) { memoIn.value = memo.value; if (exprEl.value === shown) line1.textContent = exprLabel(e); } };
     const ex = document.createElement("span"); ex.className = "ex num"; ex.textContent = e.ex ?? e.expr; ex.title = "クリックで式を入力欄に戻して直す";
     ex.onclick = () => { exprEl.value = e.expr; shown = ""; exprEl.focus(); exprEl.setSelectionRange(e.expr.length, e.expr.length); preview(); updatePanels(); };
     const res = document.createElement("span"); res.className = "res num" + (e.t ? " time" : ""); res.textContent = show(e); res.title = "クリックで入力欄へ";
     res.onclick = () => useValue(e);
     const del = document.createElement("button"); del.className = "del"; del.textContent = "×"; del.title = "この行を消す";
-    del.onclick = () => { tape = tape.filter(x => x !== e); saveTape(); renderTape(); };
+    del.onclick = () => { tape = tape.filter(x => x !== e); if (e === curEntry) setCur(null); saveTape(); renderTape(); };
     li.append(cb, memo, ex, res, del); tapeEl.append(li);
   }
   if (scroll) tapeEl.scrollTop = tapeEl.scrollHeight;
@@ -662,7 +681,7 @@ function renderSum() {
   if (nums.length > 1) meta += `（平均 ${fmt(div(sN, D(nums.length)), settings.places === "auto" ? 2 : settings.places, settings.mode)}）`;
   $("sumVal").textContent = txt; $("sumMeta").textContent = meta;
 }
-function useValue(r) { setAnswer({ v: r.v, t: r.t }, ""); line1.textContent = "テープから"; }
+function useValue(r) { setAnswer({ v: r.v, t: r.t }, ""); line1.textContent = r.id ? exprLabel(r) : "テープの合計"; setCur(r.id ? r : null); }
 $("sumUse").onclick = () => { if (sumRes) useValue(sumRes); };
 $("sumCopy").onclick = () => { if (sumRes) copy(sumRes.t ? fmtTime(sumRes.v) : fmt(sumRes.v, settings.places, settings.mode, false)); };
 $("toggleAll").onclick = () => { const all = tape.every(e => e.on); tape.forEach(e => e.on = !all); saveTape(); renderTape(); };
@@ -838,7 +857,7 @@ $("d1").value = $("d2").value = toISO(new Date());
 // ================= 起動 =================
 renderTape(true);
 selectTab(["tax", "ratio", "split", "date", "kanji"].includes(settings.tab) ? settings.tab : "tax");
-if (ans) { shown = show(ans); exprEl.value = shown; line3.innerHTML = subInfo(ans); line1.textContent = "前回の答え"; }
+if (ans) { shown = show(ans); exprEl.value = shown; line3.innerHTML = subInfo(ans); line1.textContent = "前回: " + exprLabel(tape[tape.length - 1]); setCur(tape[tape.length - 1]); }
 if (!matchMedia("(pointer: coarse)").matches) { exprEl.focus(); exprEl.select(); }
 </script>
 </body>
