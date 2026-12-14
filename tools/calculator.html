@@ -297,7 +297,7 @@ const UNITS = { "千": 3, "万": 4, "億": 8, "兆": 12 };
 function normalize(raw) {
   let s = raw.normalize("NFKC");
   let label = "";
-  const m = /^[^\d.+\-*/×÷−ー△▲()%:]+/.exec(s);
+  const m = /^(?:[^\d.+\-*/×÷−ー△▲()%:]|(?<=[\u3040-\u30FF])ー)+/.exec(s); // 「タクシー」の ー は文字として扱う
   if (m) { label = m[0].trim(); s = s.slice(m[0].length); }
   s = s.replace(/[−ー‐―–—△▲]/g, "-").replace(/[×xX✕]/g, "*").replace(/÷/g, "/")
        .replace(/[,\s円¥\\]/g, "").replace(/=+$/, "");
