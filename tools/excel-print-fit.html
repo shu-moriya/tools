@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>Excel印刷ぴったり</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #eef0f3; --card: #fff; --fg: #1d232b; --sub: #5b6573; --line: #d9dee5;
+    --accent: #1f7a4d; --accent-bg: #e3f3ea; --warn: #b45309; --warn-bg: #fff4e0; --sel: #2563eb; --sel-bg: #e8effd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181d; --card: #1e232a; --fg: #e5e8ec; --sub: #9aa4b1; --line: #333b45;
+      --accent: #5fd09a; --accent-bg: #1f3a2d; --warn: #f0b264; --warn-bg: #3a2c16; --sel: #7aa7ff; --sel-bg: #23314a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5; display: flex; flex-direction: column; }
+  button, select, input { font: inherit; color: inherit; }
+  header.top { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; padding: .5rem 1rem .3rem; }
+  header.top h1 { font-size: 1.3rem; margin: 0; }
+  header.top .lead { color: var(--sub); font-size: .85rem; margin: 0; }
+  a.back { font-size: .85rem; color: var(--sel); }
+  #app { flex: 1; min-height: 0; display: grid; grid-template-columns: 410px 1fr; gap: 0; }
+  @media (max-width: 860px) { #app { grid-template-columns: 1fr; } #preview { min-height: 70vh; } }
+  aside#side { overflow-y: auto; overflow-x: hidden; min-width: 0; padding: .3rem .8rem 1.5rem 1rem; display: grid; gap: .7rem; align-content: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; }
+  .card h2 { font-size: .95rem; margin: 0 0 .4rem; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: .25rem .65rem; cursor: pointer; font-size: .85rem; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #0b1f15; } }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+  #drop { border: 2px dashed var(--line); border-radius: 9px; padding: .6rem; text-align: center; font-size: .85rem; color: var(--sub); outline: none; }
+  #drop:focus, #drop.over { border-color: var(--accent); background: var(--accent-bg); color: var(--fg); }
+  #drop b { color: var(--fg); }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; font-size: .8em; background: var(--bg); }
+  .status { font-size: .8rem; color: var(--sub); margin-top: .35rem; }
+  .msg { font-size: .8rem; margin-top: .3rem; color: var(--warn); }
+  table.cands { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  table.cands th { text-align: left; font-weight: 500; color: var(--sub); padding: .1rem .25rem; border-bottom: 1px solid var(--line); }
+  table.cands td { padding: .22rem .2rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.cands tr.c { cursor: pointer; }
+  table.cands tr.c:hover td { background: var(--bg); }
+  table.cands tr.sel td { background: var(--sel-bg); }
+  table.cands tr.bad td { color: var(--sub); }
+  .badge { display: inline-block; font-size: .68rem; background: var(--accent); color: #fff; border-radius: 4px; padding: 0 .3em; margin-left: .25em; vertical-align: 1px; }
+  @media (prefers-color-scheme: dark) { .badge { color: #0b1f15; } }
+  .bar { display: inline-block; width: 34px; height: 7px; background: var(--line); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .small { font-size: .78rem; color: var(--sub); }
+  .set { display: grid; grid-template-columns: 6.3em 1fr; gap: .35rem .5rem; align-items: center; font-size: .85rem; }
+  .set > label:first-child, .set .k { color: var(--sub); }
+  .set select, .set input[type=number], .set input[type=text] { border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: .1rem .3rem; min-width: 0; }
+  .set input[type=number] { width: 4.6em; }
+  .set input[type=text] { width: 100%; }
+  .chk { display: inline-flex; gap: .25rem; align-items: center; margin-right: .5rem; }
+  details summary { cursor: pointer; font-size: .85rem; color: var(--sub); }
+  .printhint { font-size: .78rem; color: var(--sub); margin-top: .4rem; }
+
+  /* プレビュー */
+  #preview { position: relative; overflow: auto; background: #8a9099; padding: 16px 20px 40px; }
+  @media (prefers-color-scheme: dark) { #preview { background: #0d0f12; } }
+  #summary { position: sticky; top: -16px; z-index: 5; margin: -16px -20px 12px; padding: .35rem 1rem; background: rgba(30,35,42,.88); color: #fff; font-size: .85rem; display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
+  #summary .w { color: #ffd38a; }
+  #pages { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+  .pageBox { position: relative; flex: none; box-shadow: 0 2px 10px rgba(0,0,0,.35); background: #fff; }
+  .pageLabel { position: absolute; left: 0; bottom: -18px; font-size: 11px; color: #f2f2f2; }
+  .page { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; color: #000; overflow: hidden; color-scheme: light; }
+  .marginGuide { position: absolute; border: 1px dashed rgba(37,99,235,.35); pointer-events: none; }
+  .area { position: absolute; overflow: hidden; }
+  .content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .imgLayer { position: absolute; left: 0; overflow: hidden; pointer-events: none; }
+  .imgInner { position: absolute; left: 0; }
+  .imgItem { position: absolute; pointer-events: auto; cursor: move; touch-action: none; }
+  .imgItem img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+  .imgItem:hover { outline: 2px solid rgba(37,99,235,.7); }
+  .imgCtl { display: none; position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #2563eb; color: #fff; font: bold 14px/22px sans-serif; text-align: center; }
+  .imgItem:hover .imgCtl { display: block; }
+  .imgDel { right: -8px; top: -8px; cursor: pointer; background: #dc2626; }
+  .imgSize { right: -8px; bottom: -8px; cursor: nwse-resize; }
+  .foot { position: absolute; display: flex; justify-content: space-between; align-items: flex-end; font: 8pt "Yu Gothic", "Meiryo", sans-serif; color: #333; }
+  .foot span { flex: 1; } .foot .c { text-align: center; } .foot .r { text-align: right; }
+  #empty { max-width: 560px; margin: 8vh auto 0; background: var(--card); border-radius: 12px; padding: 1.2rem 1.4rem; font-size: .92rem; }
+  #empty h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+  #empty ol { padding-left: 1.3rem; margin: .3rem 0 .8rem; }
+  #empty li { margin: .25rem 0; }
+  #measure { position: absolute; left: -100000px; top: 0; visibility: hidden; }
+
+  /* 貼り付けた表（Excelの書式を再現）。Excel側のCSSは #sheetCss に安全化して入れる */
+  table.xs { border-collapse: collapse; table-layout: fixed; font-family: "游ゴシック", "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif; font-size: 11pt; color: #000; background: transparent; }
+  :where(.xs) td, :where(.xs) th { padding: 1px 2px; overflow: hidden; vertical-align: bottom; font-weight: 400; text-align: left; }
+  .xs td.num { text-align: right; }
+  .xs.tsv td { padding: 1px 4px; white-space: nowrap; }
+  .vmid td, .vmid th { vertical-align: middle; }
+  .xs.grid td, .xs.grid th { box-shadow: inset -1px -1px 0 #c6c6c6; }
+  .xs.grid { box-shadow: inset 1px 1px 0 #c6c6c6; }
+
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); max-width: min(860px, 94vw); width: 100%; padding: 1rem 1.2rem; }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h2 { margin: 0 0 .4rem; font-size: 1.1rem; }
+  dialog ol { padding-left: 1.3rem; margin: .3rem 0; font-size: .88rem; }
+  dialog li { margin: .2rem 0; }
+  dialog textarea { width: 100%; height: 38vh; font: 12px/1.45 Consolas, "BIZ UDGothic", "MS Gothic", monospace; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); padding: .5rem; white-space: pre; }
+  dialog .note { font-size: .82rem; color: var(--sub); }
+  dialog .subs { font-size: .85rem; margin: .3rem 0 .5rem; }
+  dialog .subs code { font-weight: 600; }
+
+  @media print {
+    html, body { height: auto; display: block; background: #fff !important; margin: 0; }
+    header.top, aside#side, #summary, #empty, dialog, .pageLabel, .imgCtl, .marginGuide { display: none !important; }
+    #app { display: block; }
+    #preview { overflow: visible; padding: 0; background: none !important; }
+    #pages { display: block; }
+    .pageBox { width: auto !important; height: auto !important; box-shadow: none; margin: 0; break-after: page; page-break-after: always; }
+    .pageBox:last-child { break-after: auto; page-break-after: auto; }
+    .page { position: relative; transform: none !important; }
+    .imgItem:hover { outline: none; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+<style id="sheetCss"></style>
+<style id="pageCss"></style>
+</head>
+<body>
+<header class="top">
+  <a class="back" href="../index.html">← ツール一覧へ</a>
+  <h1>Excel印刷ぴったり</h1>
+  <p class="lead">Excelの表を貼るだけで、用紙・向き・倍率を選んで紙いっぱいに印刷。Excel用の設定マクロも作れます。データはこのブラウザの中だけで扱い、どこにも送信しません。</p>
+</header>
+<div id="app">
+  <aside id="side">
+    <section class="card">
+      <h2>1. 表や図を貼り付け</h2>
+      <div id="drop" tabindex="0">Excelで範囲を選んで <kbd>Ctrl</kbd>+<kbd>C</kbd>（コピー）→ここで <kbd>Ctrl</kbd>+<kbd>V</kbd>（貼り付け）<br><b>グラフ・図・画面の切り抜き</b>も同じように貼れます</div>
+      <div class="row" style="margin-top:.45rem">
+        <button class="btn" id="sampleBtn">サンプルで試す</button>
+        <button class="btn" id="imgBtn">画像を追加…</button>
+        <input type="file" id="imgFile" accept="image/*" multiple hidden>
+        <button class="btn" id="clearBtn">すべて消す</button>
+      </div>
+      <div class="status" id="status">まだ何も貼り付けていません。</div>
+      <div class="msg" id="msg" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>2. 用紙と向きの候補</h2>
+      <div id="candsBox" class="small">表を貼ると、収まり方を比べて一覧にします。</div>
+    </section>
+
+    <section class="card">
+      <h2>3. 印刷のしかた</h2>
+      <div class="set">
+        <label for="pPaper">用紙</label>
+        <select id="pPaper" data-pref="paper"><option value="auto">おまかせ（候補から選ぶ）</option><option>A4</option><option>A3</option><option>B4</option><option>B5</option></select>
+        <label for="pOrient">向き</label>
+        <select id="pOrient" data-pref="orient"><option value="auto">おまかせ</option><option value="P">縦</option><option value="L">横</option></select>
+        <label for="pMode">収め方</label>
+        <select id="pMode" data-pref="mode"><option value="auto">おまかせ（1ページ優先）</option><option value="fit1">必ず1ページに収める</option><option value="fitW">横幅を合わせ、縦は複数ページ</option><option value="zoom">倍率を指定</option></select>
+        <label for="pZoom" class="k" id="zoomLbl">倍率</label>
+        <span id="zoomRow"><input type="number" id="pZoom" data-pref="zoom" min="10" max="400" step="5"> %</span>
+        <label for="pMargin">余白</label>
+        <select id="pMargin" data-pref="margin"><option value="3">ほぼなし（3mm）</option><option value="5">最小（5mm）</option><option value="10">狭い（10mm）</option><option value="15">ふつう（15mm）</option><option value="20">広め（20mm）</option></select>
+        <span class="k">配置</span>
+        <span><label class="chk"><input type="checkbox" data-pref="centerH">左右中央</label><label class="chk"><input type="checkbox" data-pref="centerV">上下中央</label></span>
+        <span class="k">紙を埋める</span>
+        <span><label class="chk"><input type="checkbox" data-pref="stretch">余った方向へ行・列を広げる</label> 最大 <input type="number" data-pref="stretchMax" min="1" max="3" step="0.1" style="width:3.6em">倍</span>
+        <label for="pHead">見出し行</label>
+        <span>先頭 <input type="number" id="pHead" data-pref="headerRows" min="0" max="20" step="1" style="width:3.6em"> 行を各ページにくり返す</span>
+        <span class="k">フッター</span>
+        <span><label class="chk"><input type="checkbox" data-pref="pageNo">ページ番号</label><label class="chk"><input type="checkbox" data-pref="date">印刷日</label></span>
+        <label for="pTitle">タイトル</label>
+        <input type="text" id="pTitle" data-pref="title" placeholder="フッター左に出す文字（空欄でなし）">
+        <span class="k">枠線</span>
+        <span><label class="chk"><input type="checkbox" data-pref="grid">グリッド線を印刷</label></span>
+      </div>
+      <details style="margin-top:.5rem">
+        <summary>おまかせの基準</summary>
+        <div class="set" style="margin-top:.4rem">
+          <span class="k">候補の用紙</span>
+          <span id="paperChecks"></span>
+          <label for="pMinFont">最小の文字</label>
+          <span><input type="number" id="pMinFont" data-pref="minFont" min="4" max="14" step="0.5"> pt より小さくしない</span>
+          <label for="pMaxZoom">拡大の上限</label>
+          <span><input type="number" id="pMaxZoom" data-pref="maxZoom" min="100" max="400" step="10"> %（100で拡大しない）</span>
+        </div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>4. 印刷 / Excelに持ち帰る</h2>
+      <div class="row">
+        <button class="btn primary" id="printBtn" disabled>この内容で印刷</button>
+        <button class="btn" id="macroBtn">Excel用の設定マクロを作る</button>
+      </div>
+      <div class="printhint" id="printHint">印刷画面では［倍率］を「既定」（100%）のままにしてください。</div>
+    </section>
+  </aside>
+
+  <main id="preview">
+    <div id="summary" hidden></div>
+    <div id="pages"></div>
+    <div id="empty">
+      <h2>使い方</h2>
+      <ol>
+        <li>Excelで印刷したい範囲を選び、<kbd>Ctrl</kbd>+<kbd>C</kbd>（コピー）</li>
+        <li>このページで <kbd>Ctrl</kbd>+<kbd>V</kbd>（貼り付け）。罫線・色・太字・セル結合もほぼそのまま再現します</li>
+        <li>一番大きく収まる用紙と向きが自動で選ばれ、ここに印刷イメージが出ます。見えているとおりに印刷されます</li>
+        <li>グラフや図は、Excelで選んで <kbd>Ctrl</kbd>+<kbd>C</kbd> → ここで <kbd>Ctrl</kbd>+<kbd>V</kbd>。画像として入るので、ドラッグで位置、右下の丸で大きさを変えられます</li>
+      </ol>
+      <p class="small">見た目を一切崩したくないときや、ファイルごと人に渡すときは「Excel用の設定マクロを作る」から、同じ考え方で用紙・向き・倍率をExcelに設定するマクロを作れます。</p>
+      <button class="btn" id="sampleBtn2">サンプルで試す</button>
+    </div>
+  </main>
+</div>
+<div id="measure" aria-hidden="true"></div>
+
+<dialog id="macroDlg">
+  <h2>Excel用の設定マクロ</h2>
+  <p class="note" style="margin:.1rem 0 .4rem">いまの設定（用紙の候補・余白・文字の最小サイズなど）を入れたマクロです。Excelが表の大きさを測って、用紙・向き・倍率を自動で設定します。グラフや図も含め、見た目はExcelのままです。</p>
+  <div class="subs">
+    <div><code>PrintFitAuto</code> … いま開いているシートを、おまかせで設定</div>
+    <div><code>PrintFitFixed</code> … <span id="fixedName">A4 横</span>（このツールで選んだ用紙と向き）で設定</div>
+    <div><code>PrintFitAllSheets</code> … ブック内の全シートをおまかせで設定</div>
+    <div class="note">範囲を選んでから実行すると、その範囲だけを印刷範囲にします。選んでいなければ、文字や図が入っている範囲を自動で見つけます。</div>
+  </div>
+  <textarea id="macroText" readonly spellcheck="false"></textarea>
+  <div class="row" style="margin:.5rem 0">
+    <button class="btn primary" id="copyMacro">コードをコピー</button>
+    <span class="small" id="copyMsg"></span>
+    <span style="flex:1"></span>
+    <button class="btn" id="closeMacro">閉じる</button>
+  </div>
+  <ol>
+    <li>Excelで <kbd>Alt</kbd>+<kbd>F11</kbd> を押す（マクロを書く画面「VBE」が開きます）</li>
+    <li>VBEのメニューで［挿入］→［標準モジュール］（白いコード入力欄が開きます）</li>
+    <li>そこに <kbd>Ctrl</kbd>+<kbd>V</kbd> で貼り付け、VBEを閉じてExcelに戻る</li>
+    <li>印刷したいシートで <kbd>Alt</kbd>+<kbd>F8</kbd>（マクロの一覧が開きます）→ <code>PrintFitAuto</code> を選んで［実行］</li>
+  </ol>
+  <p class="note">設定はファイル自体に保存されるので、そのまま人に渡せます。.xlsx のまま保存するときに「VBプロジェクトは保存できません」と出たら［はい］を押してください（マクロだけ外れ、印刷設定は残ります）。<br>
+  くり返し使うなら、コードを入れたブックを「印刷マクロ.xlsm」（Excel マクロ有効ブック）として保存しておくと便利です。それを開いている間は、ほかのファイルでも <kbd>Alt</kbd>+<kbd>F8</kbd> の一覧に出ます。<br>
+  会社の設定でマクロが禁止されている場合は動きません。</p>
+</dialog>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const MM = 96 / 25.4;              // 1mm を CSSピクセルに
+const PAPERS = { B5: [182, 257], A4: [210, 297], B4: [257, 364], A3: [297, 420] };
+const PAPER_ORDER = ["B5", "A4", "B4", "A3"];
+const FOOT_MM = 6;                 // フッターを入れるときに下に足す余白
+const PREF_KEY = "excel-print-fit:prefs";
+const DEFAULTS = { papers: ["A4", "A3"], paper: "auto", orient: "auto", mode: "auto", zoom: 100, margin: 5,
+  centerH: true, centerV: false, stretch: true, stretchMax: 1.5, headerRows: 0, pageNo: false, date: false,
+  title: "", grid: false, minFont: 8, maxZoom: 150 };
+
+let prefs = loadPrefs();
+const state = { master: null, info: null, images: [], kind: "", cfg: null, pz: 1, nextId: 1 };
+
+function loadPrefs() {
+  try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); }
+  catch { return Object.assign({}, DEFAULTS); }
+}
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
+function div(cls) { const d = document.createElement("div"); if (cls) d.className = cls; return d; }
+function fmt(n, d = 0) { return n.toLocaleString("ja-JP", { maximumFractionDigits: d, minimumFractionDigits: d }); }
+function showMsg(t) { const m = $("#msg"); m.textContent = t || ""; m.hidden = !t; }
+
+/* ============================================================
+   貼り付けたHTML（Excel / Googleスプレッドシート）を安全な表に作り直す
+   ============================================================ */
+const KEEP = new Set(["TABLE", "COLGROUP", "COL", "THEAD", "TBODY", "TFOOT", "TR", "TD", "TH", "BR", "B", "I", "U", "S",
+  "STRIKE", "SUB", "SUP", "FONT", "SPAN", "P", "DIV", "STRONG", "EM", "RUBY", "RT", "RP"]);
+const DROP = new Set(["SCRIPT", "STYLE", "IMG", "SVG", "OBJECT", "EMBED", "IFRAME", "LINK", "META", "TITLE", "TEMPLATE",
+  "INPUT", "BUTTON", "SELECT", "TEXTAREA", "VIDEO", "AUDIO", "CANVAS", "MATH", "HEAD", "NOSCRIPT", "FORM"]);
+const PROP_OK = /^(font-(family|size|weight|style)|color|text-decoration(-line|-style|-color)?|text-align|text-indent|vertical-align|white-space(-collapse)?|text-wrap(-mode)?|background-color|border-(top|right|bottom|left)-(width|style|color)|padding-(top|right|bottom|left)|width|height|display|line-height|letter-spacing)$/;
+const TABLE_PARTS = new Set(["TABLE", "TBODY", "THEAD", "TFOOT", "TR", "COLGROUP"]);
+
+function cleanDecl(st) {
+  let text = "", align = false, hidden = false;
+  for (let i = 0; i < st.length; i++) {
+    const p = st[i];
+    if (!PROP_OK.test(p)) continue;
+    let v = st.getPropertyValue(p).trim();
+    if (!v || /url\(|expression|image|var\(/i.test(v)) continue;
+    if (p === "display") { if (v === "none") hidden = true; continue; }
+    if (p === "text-align") align = true;
+    if (p === "font-family") {   // Excelのフォントが無い環境でも近い見た目になるよう、代わりのフォントを足す
+      const serif = /明朝|mincho|serif/i.test(v) && !/sans-serif/i.test(v);
+      v = v.replace(/,\s*(monospace|serif|sans-serif)\s*$/i, "") + (serif ? ', "Yu Mincho", "Hiragino Mincho ProN", serif' : ', "Yu Gothic", "Hiragino Sans", Meiryo, sans-serif');
+    }
+    text += p + ":" + v + ";";
+  }
+  return { text, align, hidden };
+}
+const styleBox = document.createElement("div");
+function inlineDecl(s) { styleBox.style.cssText = s || ""; return cleanDecl(styleBox.style); }
+
+function rewriteCss(cssText, alignSet) {
+  if (!cssText.trim()) return "";
+  const sh = new CSSStyleSheet();
+  try { sh.replaceSync(cssText.replace(/<!--|-->/g, "")); } catch { return ""; }
+  let out = "";
+  for (const r of sh.cssRules) {
+    if (!(r instanceof CSSStyleRule)) continue;
+    const d = cleanDecl(r.style);
+    if (!d.text) continue;
+    const sels = [];
+    for (let s of r.selectorText.split(",")) {
+      s = s.trim();
+      const m = /^([a-z][a-z0-9]*)?((?:\.[\w-]+)*)$/i.exec(s);
+      if (!s || !m) continue;
+      const tag = (m[1] || "").toLowerCase();
+      const cls = m[2] ? m[2].split(".").filter(Boolean) : [];
+      if (tag && !KEEP.has(tag.toUpperCase())) continue;
+      if (cls.length) {
+        if (d.align) cls.forEach(c => alignSet.add("x-" + c));
+        sels.push(".xs " + tag + cls.map(c => ".x-" + c).join(""));
+      } else if (tag === "table") sels.push("table:where(.xs)");
+      else if (tag) sels.push(":where(.xs) " + tag);
+    }
+    if (sels.length) out += sels.join(",") + "{" + d.text + "}\n";
+  }
+  return out;
+}
+
+function cleanNode(src, out, alignSet) {
+  for (const n of src.childNodes) {
+    if (n.nodeType === 3) {
+      if (TABLE_PARTS.has(out.tagName) && !n.data.trim()) continue;
+      out.append(n.data);
+      continue;
+    }
+    if (n.nodeType !== 1) continue;
+    const tag = n.tagName.toUpperCase();
+    if (DROP.has(tag) || tag.includes(":")) continue;
+    if (!KEEP.has(tag)) { cleanNode(n, out, alignSet); continue; }
+    const d = inlineDecl(n.getAttribute("style"));
+    if (d.hidden) continue;                         // 非表示の行・列・セルは除く
+    const el = document.createElement(tag.toLowerCase());
+    let style = d.text;
+    for (const a of ["colspan", "rowspan", "span"]) {
+      const v = parseInt(n.getAttribute(a), 10);
+      if (v > 1 && v < 1000) el.setAttribute(a, v);
+    }
+    for (const a of ["width", "height"]) {
+      const v = parseFloat(n.getAttribute(a));
+      if (v > 0 && v < 100000 && /^(COL|TD|TH|TR|TABLE)$/.test(tag)) el.setAttribute(a, v);
+    }
+    const al = (n.getAttribute("align") || "").toLowerCase();
+    if (/^(left|right|center)$/.test(al) && /^(TD|TH|P|DIV)$/.test(tag)) { style = "text-align:" + al + ";" + style; d.align = true; }
+    const va = (n.getAttribute("valign") || "").toLowerCase();
+    if (/^(top|middle|bottom)$/.test(va)) style = "vertical-align:" + va + ";" + style;
+    const bg = n.getAttribute("bgcolor");
+    if (bg && /^#?[\w]+$/.test(bg)) style = "background-color:" + (/^[0-9a-f]{6}$/i.test(bg) ? "#" + bg : bg) + ";" + style;
+    if (tag === "FONT") {
+      const c = n.getAttribute("color"), f = n.getAttribute("face");
+      if (c && /^#?[\w]+$/.test(c)) style = "color:" + c + ";" + style;
+      if (f && !/[;{}<>()\\]/.test(f)) style = "font-family:" + JSON.stringify(f) + ";" + style;
+    }
+    const cls = (n.getAttribute("class") || "").split(/\s+/).filter(c => /^[\w-]+$/.test(c)).map(c => "x-" + c);
+    if ((tag === "TD" || tag === "TH") && n.hasAttribute("x:num") && !d.align && !cls.some(c => alignSet.has(c))) cls.push("num");
+    if (cls.length) el.className = cls.join(" ");
+    if (style) el.setAttribute("style", style);
+    cleanNode(n, el, alignSet);
+    out.append(el);
+  }
+}
+
+function tableFromHtml(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const src = doc.querySelector("table");
+  if (!src) return null;
+  const alignSet = new Set();
+  const css = rewriteCss([...doc.querySelectorAll("style")].map(s => s.textContent).join("\n"), alignSet);
+  const holder = document.createElement("div");
+  const wrap = doc.createElement("div");  // 貼り付け元の文書（画像読み込みやスクリプトが動かない）の中で扱う
+  wrap.append(src);                       // table要素ごと処理する
+  cleanNode(wrap, holder, alignSet);
+  const t = holder.querySelector("table");
+  if (!t || !t.rows.length) return null;
+  return { table: t, css };
+}
+
+/* タブ区切りテキスト（Excelのテキスト形式・CSVをコピーしたもの）*/
+function parseTsv(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  text = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+      continue;
+    }
+    if (c === '"' && cell === "") { q = true; continue; }
+    if (c === "\t") { row.push(cell); cell = ""; continue; }
+    if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; continue; }
+    cell += c;
+  }
+  row.push(cell); rows.push(row);
+  return rows;
+}
+function tableFromText(text) {
+  if (!text || !text.trim()) return null;
+  const rows = parseTsv(text);
+  const t = document.createElement("table"), tb = document.createElement("tbody");
+  t.className = "tsv";
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    for (const c of r) {
+      const td = document.createElement("td");
+      const lines = c.split("\n");
+      lines.forEach((l, i) => { if (i) td.append(document.createElement("br")); td.append(l); });
+      if (/^[-+]?[¥$￥]?[\d,]*\.?\d+%?$/.test(c.trim()) && c.trim()) td.className = "num";
+      tr.append(td);
+    }
+    tb.append(tr);
+  }
+  t.append(tb);
+  return { table: t, css: "" };
+}
+
+/* ============================================================
+   表の寸法を測り、列幅・行高を固定する
+   ============================================================ */
+function measureTable(t) {
+  const box = $("#measure");
+  box.replaceChildren(t);
+  const tr0 = t.getBoundingClientRect();
+  const rows = [...t.rows];
+  const rowTops = rows.map(r => r.getBoundingClientRect().top - tr0.top);
+  rowTops.push(tr0.height);
+  // 表のマス目（結合を考慮）から列の境目を求める
+  const occ = [], lefts = [], rights = [];
+  let nCols = 0;
+  rows.forEach((r, ri) => {
+    occ[ri] = occ[ri] || [];
+    let c = 0;
+    for (const cell of r.cells) {
+      while (occ[ri][c]) c++;
+      const cs = cell.colSpan || 1, rs = cell.rowSpan || 1;
+      for (let y = 0; y < rs; y++) { occ[ri + y] = occ[ri + y] || []; for (let x = 0; x < cs; x++) occ[ri + y][c + x] = 1; }
+      const rc = cell.getBoundingClientRect();
+      if (cs === 1) { lefts[c] = rc.left - tr0.left; rights[c] = rc.right - tr0.left; }
+      else { if (lefts[c] == null) lefts[c] = rc.left - tr0.left; if (rights[c + cs - 1] == null) rights[c + cs - 1] = rc.right - tr0.left; }
+      c += cs;
+      nCols = Math.max(nCols, c);
+    }
+  });
+  const edges = [0];
+  for (let c = 0; c < nCols; c++) edges[c + 1] = rights[c] != null ? rights[c] : null;
+  edges[nCols] = tr0.width;
+  // わからない境目は前後から均等割り
+  for (let c = 1; c < nCols; c++) {
+    if (edges[c] != null) continue;
+    let k = c; while (edges[k] == null) k++;
+    const a = edges[c - 1], b = edges[k];
+    for (let j = c; j < k; j++) edges[j] = a + (b - a) * (j - c + 1) / (k - c + 1);
+  }
+  for (let c = 1; c <= nCols; c++) if (edges[c] < edges[c - 1]) edges[c] = edges[c - 1];
+  // よく使われている文字サイズ
+  const sizes = {};
+  let k = 0;
+  for (const cell of t.querySelectorAll("td,th")) {
+    if (!cell.textContent.trim()) continue;
+    const s = Math.round(parseFloat(getComputedStyle(cell).fontSize) * 0.75 * 2) / 2;
+    sizes[s] = (sizes[s] || 0) + cell.textContent.length;
+    if (++k > 400) break;
+  }
+  const base = +Object.entries(sizes).sort((a, b) => b[1] - a[1])[0]?.[0] || 11;
+  return { W: tr0.width, H: tr0.height, rowTops, colEdges: edges, nCols, nRows: rows.length, baseFont: base };
+}
+
+function freezeTable(t, info) {
+  t.querySelectorAll("colgroup, col").forEach(c => c.remove());
+  const cg = document.createElement("colgroup");
+  for (let c = 0; c < info.nCols; c++) {
+    const col = document.createElement("col");
+    col.style.width = (info.colEdges[c + 1] - info.colEdges[c]) + "px";
+    cg.append(col);
+  }
+  t.prepend(cg);
+  t.style.width = info.W + "px";
+  t.removeAttribute("width");
+  [...t.rows].forEach((r, i) => { r.style.height = (info.rowTops[i + 1] - info.rowTops[i]) + "px"; r.removeAttribute("height"); });
+}
+
+function setTable(res, kind) {
+  $("#sheetCss").textContent = res.css;
+  const t = res.table;
+  t.classList.add("xs");
+  t.removeAttribute("style");
+  t.removeAttribute("border"); t.removeAttribute("cellpadding"); t.removeAttribute("cellspacing");
+  let info = measureTable(t);
+  if (info.W < 2 || info.H < 2) { $("#measure").replaceChildren(); showMsg("表の中身が見つかりませんでした。"); return; }
+  freezeTable(t, info);
+  info = Object.assign(measureTable(t), { nCols: info.nCols });
+  $("#measure").replaceChildren();
+  state.master = t; state.info = info; state.kind = kind;
+  if (kind === "tsv" && prefs.grid === false && !state.gridTouched) { prefs.grid = true; syncForm(); }
+  showMsg("");
+  relayout();
+}
+
+/* ============================================================
+   画像（グラフ・図・スクリーンショット）
+   ============================================================ */
+function readAsDataURL(blob) {
+  return new Promise((ok, ng) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = ng; fr.readAsDataURL(blob); });
+}
+async function addImage(blob, opt = {}) {
+  const src = typeof blob === "string" ? blob : await readAsDataURL(blob);
+  if (!/^data:image\//.test(src)) return;
+  const img = new Image(); img.src = src;
+  try { await img.decode(); } catch { showMsg("画像を読み込めませんでした。"); return; }
+  let w = img.naturalWidth / (opt.dpr || window.devicePixelRatio || 1), h = img.naturalHeight / (opt.dpr || window.devicePixelRatio || 1);
+  const cap = Math.max(state.info ? state.info.W : 0, 700);
+  if (w > cap) { h = h * cap / w; w = cap; }
+  const b = contentBounds();
+  const y = b ? b.H + 16 : 0;
+  state.images.push({ id: state.nextId++, src, x: 0, y, w, h });
+  showMsg("");
+  relayout();
+}
+
+/* ============================================================
+   用紙ごとの収まり方を計算して、おすすめを決める
+   ============================================================ */
+function contentBounds() {
+  const info = state.info;
+  let W = info ? info.W : 0, H = info ? info.H : 0;
+  for (const im of state.images) { W = Math.max(W, im.x + im.w); H = Math.max(H, im.y + im.h); }
+  if (W < 1 || H < 1) return null;
+  return { W, H };
+}
+function hasFooter() { return prefs.pageNo || prefs.date || !!prefs.title.trim(); }
+function avail(paper, orient) {
+  let [w, h] = PAPERS[paper];
+  if (orient === "L") [w, h] = [h, w];
+  const m = prefs.margin * MM, foot = hasFooter() ? FOOT_MM * MM : 0;
+  return { paper, orient, pwmm: w, phmm: h, pw: w * MM, ph: h * MM, m, foot, aw: w * MM - 2 * m, ah: h * MM - 2 * m - foot };
+}
+function minZoom() { return prefs.minFont / (state.info ? state.info.baseFont : 11); }
+
+// 境目(bounds)で切りながら [start,end] を slice ずつに分ける
+function segments(bounds, start, end, slice) {
+  const segs = [];
+  if (end - start < 0.5) return [[start, start]];
+  let pos = start, i = 0;
+  while (pos < end - 0.5 && segs.length < 3000) {
+    const lim = pos + slice;
+    let next = pos;
+    if (end <= lim + 0.5) next = end;
+    else {
+      while (i < bounds.length && bounds[i] <= pos + 0.5) i++;
+      let j = i;
+      while (j < bounds.length && bounds[j] <= lim + 0.5) { next = bounds[j]; j++; }
+      if (next <= pos + 0.5) next = Math.min(lim, end);
+    }
+    segs.push([pos, next]);
+    pos = next;
+  }
+  return segs;
+}
+
+function evaluate(paper, orient, b) {
+  const a = avail(paper, orient), info = state.info;
+  const minZ = minZoom(), maxZ = prefs.maxZoom / 100;
+  let hr = info ? Math.min(prefs.headerRows | 0, info.nRows) : 0;
+  let hh = hr ? info.rowTops[hr] : 0;
+  const yb = info ? info.rowTops.slice(hr + 1) : [];
+  const xb = info ? info.colEdges.slice(1) : [];
+  const ySegs = z => {
+    let h = hh;
+    if (a.ah / z - h < a.ah / z * 0.3) { h = 0; }           // 見出しが大きすぎるときはくり返さない
+    return { hh: h, hr: h ? hr : 0, segs: segments(h ? yb : (info ? info.rowTops.slice(1) : []), h, b.H, a.ah / z - h) };
+  };
+  let z, segX = [[0, b.W]], ys, one = false, mode = prefs.mode;
+  const fit1 = Math.min(a.aw / b.W, a.ah / b.H, maxZ);
+  if (mode === "fit1" || (mode === "auto" && fit1 >= minZ - 1e-6)) {
+    z = fit1; one = true; ys = { hh: hh, hr, segs: [[hh, b.H]] };
+  } else if (mode === "zoom") {
+    z = Math.max(0.1, Math.min(4, (prefs.zoom || 100) / 100));
+    segX = segments(xb, 0, b.W, a.aw / z);
+    ys = ySegs(z);
+  } else {
+    z = Math.min(a.aw / b.W, maxZ);
+    ys = ySegs(z);
+  }
+  if (!one && segX.length === 1 && ys.segs.length === 1 && z * b.H <= a.ah + 0.5) { one = true; }
+  const pages = segX.length * ys.segs.length;
+  const ok = z >= minZ - 1e-6;
+  const sheets = Math.round(pages * a.pwmm * a.phmm / (210 * 297) * 100) / 100;   // A4何枚分の紙か
+  const fill = Math.min(1, (b.W * z * b.H * z) / (a.aw * a.ah * pages));
+  return { paper, orient, a, z, segX, segY: ys.segs, hh: ys.hh, hr: ys.hr, pages, ok, one, sheets, fill,
+    rank: PAPER_ORDER.indexOf(paper), font: (info ? info.baseFont : 11) * z };
+}
+function better(x, y) {   // x の方が良ければ負
+  if (x.ok !== y.ok) return x.ok ? -1 : 1;
+  if (x.ok) return (x.sheets - y.sheets) || (x.rank - y.rank) || (y.z - x.z);
+  return (y.z - x.z) || (x.pages - y.pages) || (x.rank - y.rank);
+}
+
+function relayout() {
+  const b = contentBounds();
+  if (!b) { state.cfg = null; render(); renderCands([]); updateStatus(); return; }
+  const papers = PAPER_ORDER.filter(p => prefs.papers.includes(p) || p === prefs.paper);
+  if (!papers.length) papers.push("A4");
+  const all = [];
+  for (const p of papers) for (const o of ["P", "L"]) all.push(evaluate(p, o, b));
+  const autoPool = all.filter(c => prefs.papers.includes(c.paper));
+  const rec = [...(autoPool.length ? autoPool : all)].sort(better)[0];
+  const pool = all.filter(c => (prefs.paper === "auto" ? prefs.papers.includes(c.paper) : c.paper === prefs.paper)
+    && (prefs.orient === "auto" || c.orient === prefs.orient));
+  const sel = [...(pool.length ? pool : all)].sort(better)[0];
+  // 余った方向へ行・列を広げる（1ページのときだけ）
+  let fx = 1, fy = 1;
+  if (sel.one && prefs.stretch && state.master) {
+    const mx = Math.max(1, +prefs.stretchMax || 1);
+    fx = Math.min(mx, Math.max(1, sel.a.aw / (b.W * sel.z)));
+    fy = Math.min(mx, Math.max(1, sel.a.ah / (b.H * sel.z)));
+    if (fx < 1.02) fx = 1;
+    if (fy < 1.02) fy = 1;
+  }
+  const W = b.W * fx, H = b.H * fy;
+  const cfg = Object.assign({}, sel, { fx, fy, W, H, hh: sel.hh * fy });
+  if (sel.one) { cfg.segX = [[0, W]]; cfg.segY = [[cfg.hh, H]]; }
+  cfg.master = state.master ? stretchedMaster(fx, fy) : null;
+  if (cfg.master) {
+    const rt = state.info.rowTops.map(v => v * fy);
+    cfg.rowTops = rt;
+  }
+  state.cfg = cfg;
+  render();
+  renderCands(all, rec, sel);
+  updateStatus();
+}
+
+function stretchedMaster(fx, fy) {
+  const t = state.master.cloneNode(true), info = state.info;
+  if (fx !== 1) {
+    t.querySelectorAll("col").forEach((c, i) => c.style.width = (info.colEdges[i + 1] - info.colEdges[i]) * fx + "px");
+    t.style.width = info.W * fx + "px";
+  }
+  if (fy !== 1) {
+    [...t.rows].forEach((r, i) => r.style.height = (info.rowTops[i + 1] - info.rowTops[i]) * fy + "px");
+    t.classList.add("vmid");
+  }
+  t.classList.toggle("grid", !!prefs.grid);
+  return t;
+}
+
+/* ============================================================
+   印刷イメージ（ページ）を作る
+   ============================================================ */
+function render() {
+  const pagesEl = $("#pages");
+  pagesEl.replaceChildren();
+  const cfg = state.cfg;
+  $("#empty").hidden = !!cfg;
+  $("#summary").hidden = !cfg;
+  $("#printBtn").disabled = !cfg;
+  if (!cfg) { $("#pageCss").textContent = ""; return; }
+  const a = cfg.a, z = cfg.z;
+  $("#pageCss").textContent = `@page { size: ${a.pwmm}mm ${a.phmm}mm; margin: 0; }`;
+  const pane = $("#preview");
+  const pz = state.pz = Math.max(0.15, Math.min((pane.clientWidth - 48) / a.pw, (pane.clientHeight - 90) / a.ph, 1.4));
+  const total = cfg.segX.length * cfg.segY.length;
+  const footTxt = n => [prefs.title.trim(), prefs.pageNo ? `${n} / ${total}` : "", prefs.date ? new Date().toLocaleDateString("ja-JP") : ""];
+  let n = 0;
+  for (const [x0, x1] of cfg.segX) for (const [y0, y1] of cfg.segY) {
+    n++;
+    const box = div("pageBox");
+    box.style.width = a.pw * pz + "px"; box.style.height = a.ph * pz + "px";
+    const page = div("page");
+    page.style.width = a.pw + "px"; page.style.height = (a.ph - 2) + "px";
+    page.style.transform = `scale(${pz})`;
+    const guide = div("marginGuide");
+    Object.assign(guide.style, { left: a.m + "px", top: a.m + "px", width: a.aw + "px", height: a.ah + "px" });
+    page.append(guide);
+    const first = Math.abs(y0 - cfg.hh) < 0.5;
+    const cw = x1 - x0, ch = cfg.hh + (y1 - y0);
+    const offX = prefs.centerH ? Math.max(0, (a.aw - cw * z) / 2) : 0;
+    const offY = prefs.centerV ? Math.max(0, (a.ah - ch * z) / 2) : 0;
+    const area = div("area");
+    Object.assign(area.style, { left: a.m + offX + "px", top: a.m + offY + "px", width: cw * z + 0.5 + "px", height: ch * z + 0.5 + "px" });
+    const content = div("content");
+    content.style.width = cfg.W + "px"; content.style.height = ch + "px";
+    content.style.transform = `scale(${z}) translateX(${-x0}px)`;
+    if (cfg.master) {
+      const t = cfg.master.cloneNode(true);
+      const rows = [...t.rows], rt = cfg.rowTops;
+      for (let i = rows.length - 1; i >= cfg.hr; i--) {
+        if (rt[i] < y0 - 0.5 || rt[i] >= y1 - 0.5) rows[i].remove();
+      }
+      content.append(t);
+    }
+    if (state.images.length) {
+      const layer = div("imgLayer"), inner = div("imgInner");
+      const lt = first ? 0 : cfg.hh, ys = first ? 0 : y0;
+      Object.assign(layer.style, { top: lt + "px", height: (y1 - ys) + "px", width: cfg.W + "px" });
+      inner.style.top = -ys + "px";
+      for (const im of state.images) {
+        const it = div("imgItem");
+        it.dataset.id = im.id;
+        Object.assign(it.style, { left: im.x * cfg.fx + "px", top: im.y * cfg.fy + "px", width: im.w + "px", height: im.h + "px" });
+        const img = document.createElement("img");
+        img.src = im.src; img.alt = ""; img.draggable = false;
+        const del = div("imgCtl imgDel"); del.textContent = "×"; del.title = "この画像を消す";
+        const rs = div("imgCtl imgSize"); rs.textContent = "↘"; rs.title = "ドラッグで大きさを変える";
+        it.append(img, del, rs);
+        inner.append(it);
+      }
+      layer.append(inner);
+      content.append(layer);
+    }
+    area.append(content);
+    page.append(area);
+    if (hasFooter()) {
+      const f = div("foot");
+      Object.assign(f.style, { left: a.m + "px", width: a.aw + "px", top: a.ph - a.m - a.foot + "px", height: a.foot + "px" });
+      const [l, c, r] = footTxt(n);
+      for (const [cls, t] of [["l", l], ["c", c], ["r", r]]) { const s = document.createElement("span"); s.className = cls; s.textContent = t; f.append(s); }
+      page.append(f);
+    }
+    const lab = div("pageLabel"); lab.textContent = `${n} / ${total} ページ`;
+    box.append(page, lab);
+    pagesEl.append(box);
+  }
+  // 上部の説明
+  const s = $("#summary");
+  s.replaceChildren();
+  const add = (t, cls) => { const e = document.createElement("span"); e.textContent = t; if (cls) e.className = cls; s.append(e); };
+  add(`${cfg.paper} ${cfg.orient === "P" ? "縦" : "横"}・倍率 ${fmt(z * 100)}%・${total}ページ`);
+  if (cfg.fx > 1 || cfg.fy > 1) add(cfg.fy > 1 && cfg.fx > 1 ? `行の高さ×${fmt(cfg.fy, 2)}・列の幅×${fmt(cfg.fx, 2)}で紙を埋めています`
+    : cfg.fy > 1 ? `行の高さを${fmt(cfg.fy, 2)}倍にして紙を埋めています` : `列の幅を${fmt(cfg.fx, 2)}倍にして紙を埋めています`);
+  if (!cfg.ok) add(`文字が約${fmt(cfg.font, 1)}ptまで小さくなります`, "w");
+  if (cfg.segX.length > 1) add(`横に${cfg.segX.length}枚に分かれます`, "w");
+}
+
+function renderCands(all, rec, sel) {
+  const box = $("#candsBox");
+  if (!all.length) { box.className = "small"; box.textContent = "表を貼ると、収まり方を比べて一覧にします。"; return; }
+  box.className = "";
+  const t = document.createElement("table");
+  t.className = "cands";
+  t.innerHTML = "<thead><tr><th>用紙</th><th>倍率</th><th>ページ</th><th>文字</th><th>紙の使い方</th></tr></thead>";
+  const tb = document.createElement("tbody");
+  for (const c of [...all].sort((x, y) => (x.rank - y.rank) || (x.orient < y.orient ? -1 : 1))) {
+    const tr = document.createElement("tr");
+    tr.className = "c" + (c === sel ? " sel" : "") + (c.ok ? "" : " bad");
+    tr.title = "クリックでこの用紙と向きにする";
+    const cells = [
+      `${c.paper} ${c.orient === "P" ? "縦" : "横"}`,
+      `${fmt(c.z * 100)}%`,
+      `${c.pages}${c.segX.length > 1 ? "（横" + c.segX.length + "）" : ""}`,
+      `${fmt(c.font, 1)}pt`,
+    ];
+    cells.forEach((v, i) => {
+      const td = document.createElement("td"); td.textContent = v;
+      if (i === 0 && c === rec) { const bd = document.createElement("span"); bd.className = "badge"; bd.textContent = "おすすめ"; td.append(bd); }
+      tr.append(td);
+    });
+    const td = document.createElement("td"), bar = document.createElement("span"), i = document.createElement("i");
+    bar.className = "bar"; i.style.width = Math.round(c.fill * 100) + "%"; bar.append(i); td.append(bar, " " + Math.round(c.fill * 100) + "%");
+    tr.append(td);
+    tr.addEventListener("click", () => { prefs.paper = c.paper; prefs.orient = c.orient; savePrefs(); syncForm(); relayout(); });
+    tb.append(tr);
+  }
+  t.append(tb);
+  const note = document.createElement("div");
+  note.className = "small";
+  note.style.marginTop = ".3rem";
+  note.textContent = "文字＝いちばん多い文字の印刷時の大きさ。紙の使い方＝印刷できる範囲のうち表や図で埋まる割合（行・列を広げる前）。";
+  if (prefs.paper !== "auto" || prefs.orient !== "auto") {
+    const back = document.createElement("button");
+    back.className = "btn"; back.style.marginTop = ".35rem"; back.textContent = "おまかせに戻す";
+    back.addEventListener("click", () => { prefs.paper = "auto"; prefs.orient = "auto"; savePrefs(); syncForm(); relayout(); });
+    box.replaceChildren(t, back, note);
+  } else box.replaceChildren(t, note);
+}
+
+function updateStatus() {
+  const parts = [];
+  if (state.info) {
+    const i = state.info;
+    parts.push(`表 ${i.nCols}列×${i.nRows}行（実寸 幅${fmt(i.W / MM)}mm×高さ${fmt(i.H / MM)}mm、文字 ${fmt(i.baseFont, 1)}pt）`);
+  }
+  if (state.images.length) parts.push(`画像 ${state.images.length}枚`);
+  $("#status").textContent = parts.length ? parts.join("・") : "まだ何も貼り付けていません。";
+  const cfg = state.cfg;
+  $("#printHint").textContent = cfg
+    ? `印刷画面では［用紙サイズ］を ${cfg.paper}、［倍率］を「既定」（100%）のままにしてください。向き・余白はこのページの設定が使われます。`
+    : "印刷画面では［倍率］を「既定」（100%）のままにしてください。";
+}
+
+/* ============================================================
+   Excel用マクロ（VBA）
+   ============================================================ */
+function vbStr(s) { return '"' + String(s).replace(/[\r\n]+/g, " ").replace(/"/g, '""') + '"'; }
+function makeMacro() {
+  const cfg = state.cfg;
+  const fixedPaper = cfg ? cfg.paper : (prefs.paper === "auto" ? "A4" : prefs.paper);
+  const fixedOrient = cfg ? cfg.orient : (prefs.orient === "auto" ? "P" : prefs.orient);
+  $("#fixedName").textContent = `${fixedPaper} ${fixedOrient === "P" ? "縦" : "横"}`;
+  const papers = PAPER_ORDER.filter(p => prefs.papers.includes(p)).join(",") || "A4";
+  const today = new Date().toLocaleDateString("ja-JP");
+  const B = v => (v ? "True" : "False");
+  return `Option Explicit
+
+'==========================================================================
+' Excel印刷ぴったり 設定マクロ（${today} 作成）
+'   PrintFitAuto      … いまのシートの用紙・向き・倍率をおまかせで設定
+'   PrintFitFixed     … ${fixedPaper} ${fixedOrient === "P" ? "縦" : "横"} で設定（倍率は自動）
+'   PrintFitAllSheets … ブック内の表示中の全シートをおまかせで設定
+' 範囲を選んでから実行すると、その範囲だけを印刷範囲にします。
+' 印刷設定はファイルに保存されるので、そのまま人に渡せます。
+'==========================================================================
+
+' ----- 設定値（ツールで選んだ値。ここを書き換えて調整もできます）-----
+Private Const PAPERS As String = ${vbStr(papers)}       ' おまかせの候補（B5,A4,B4,A3 から）
+Private Const MARGIN_MM As Double = ${prefs.margin}            ' 上下左右の余白(mm)
+Private Const MIN_FONT_PT As Double = ${prefs.minFont}          ' 文字がこれより小さくなる設定は避ける(pt)
+Private Const MAX_ZOOM As Double = ${prefs.maxZoom}           ' 拡大の上限(%)。100 で拡大しない
+Private Const CENTER_H As Boolean = ${B(prefs.centerH)}        ' 左右中央に配置
+Private Const CENTER_V As Boolean = ${B(prefs.centerV)}        ' 上下中央に配置
+Private Const TITLE_ROWS As Long = ${prefs.headerRows | 0}               ' 各ページにくり返す先頭の行数（0=なし）
+Private Const FOOTER_TITLE As String = ${vbStr(prefs.title.trim())}       ' フッター左の文字
+Private Const FOOTER_PAGE As Boolean = ${B(prefs.pageNo)}     ' フッター中央にページ番号
+Private Const FOOTER_DATE As Boolean = ${B(prefs.date)}     ' フッター右に印刷日
+Private Const GRIDLINES As Boolean = ${B(prefs.grid)}       ' セルの区切り線を印刷
+Private Const USE_PRINT_AREA As Boolean = False ' True: 設定済みの印刷範囲があればそれを使う
+Private Const FIXED_PAPER As String = ${vbStr(fixedPaper)}
+Private Const FIXED_ORIENT As Long = ${fixedOrient === "P" ? 1 : 2}             ' 1=縦 2=横
+
+Public Sub PrintFitAuto()
+    RunOne "", 0
+End Sub
+
+Public Sub PrintFitFixed()
+    RunOne FIXED_PAPER, FIXED_ORIENT
+End Sub
+
+Public Sub PrintFitAllSheets()
+    Dim ws As Worksheet, msg As String, r As String
+    For Each ws In ActiveWorkbook.Worksheets
+        If ws.Visible = xlSheetVisible Then
+            r = FitSheet(ws, "", 0, False)
+            If Left$(r, 1) = "!" Then r = Mid$(r, 2)
+            msg = msg & "■ " & ws.Name & vbLf & r & vbLf & vbLf
+        End If
+    Next ws
+    MsgBox msg, vbInformation, "印刷設定"
+End Sub
+
+Private Sub RunOne(ByVal fixPaper As String, ByVal fixOrient As Long)
+    Dim msg As String
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "表のあるワークシートを表示してから実行してください。", vbExclamation, "印刷設定"
+        Exit Sub
+    End If
+    msg = FitSheet(ActiveSheet, fixPaper, fixOrient, True)
+    If Left$(msg, 1) = "!" Then
+        MsgBox Mid$(msg, 2), vbExclamation, "印刷設定"
+    ElseIf MsgBox(msg & vbLf & vbLf & "印刷プレビューを開きますか？", vbYesNo + vbQuestion, "印刷設定") = vbYes Then
+        ActiveSheet.PrintPreview
+    End If
+End Sub
+
+' 用紙・向き・倍率を決めて設定する。結果の説明文を返す（先頭が ! ならエラー）
+Private Function FitSheet(ByVal ws As Worksheet, ByVal fixPaper As String, ByVal fixOrient As Long, ByVal useSel As Boolean) As String
+    Dim rng As Range, w As Double, h As Double, m As Double, foot As Double, minZ As Double
+    Dim names() As String, nm As String, i As Long, o As Long
+    Dim pw As Double, ph As Double, t As Double, aw As Double, ah As Double
+    Dim z As Double, pages As Long, one As Boolean, sc As Double
+    Dim bestSc As Double, bP As String, bO As Long, bZ As Double, bPages As Long, bOne As Boolean
+    Dim paperErr As Boolean, msg As String, eMsg As String
+
+    Set rng = TargetRange(ws, useSel)
+    If rng Is Nothing Then FitSheet = "!印刷する内容が見つかりません。": Exit Function
+    w = rng.Width: h = rng.Height
+    If w <= 0 Or h <= 0 Then FitSheet = "!印刷範囲の幅か高さが 0 です（非表示の行・列だけになっていませんか）。": Exit Function
+
+    m = MARGIN_MM * 72 / 25.4
+    If FOOTER_PAGE Or FOOTER_DATE Or Len(FOOTER_TITLE) > 0 Then foot = ${FOOT_MM} * 72 / 25.4
+    minZ = MIN_FONT_PT / Application.StandardFontSize * 100
+    If Len(fixPaper) > 0 Then names = Split(fixPaper, ",") Else names = Split(PAPERS, ",")
+
+    bestSc = -1
+    For i = 0 To UBound(names)
+        nm = UCase$(Trim$(names(i)))
+        For o = 1 To 2
+            If fixOrient = 0 Or fixOrient = o Then
+                PaperMM nm, pw, ph
+                If o = 2 Then t = pw: pw = ph: ph = t
+                aw = pw * 72 / 25.4 - 2 * m
+                ah = ph * 72 / 25.4 - 2 * m - foot
+                z = aw / w
+                If ah / h < z Then z = ah / h
+                z = z * 100
+                If z > MAX_ZOOM Then z = MAX_ZOOM
+                one = True: pages = 1
+                If z < minZ Then
+                    ' 1ページでは文字が小さすぎる → 横幅だけ合わせて縦は複数ページ
+                    z = aw / w * 100
+                    If z > MAX_ZOOM Then z = MAX_ZOOM
+                    pages = -Int(-(h * z / 100) / ah)
+                    If pages > 1 Then one = False Else pages = 1
+                End If
+                If z >= minZ - 0.0001 Then
+                    sc = Round(pages * pw * ph / (210# * 297#), 2) * 1000000# + PaperRank(nm) * 10000# + (10000 - z * 10)
+                Else
+                    sc = 1E+15 + (10000 - z * 10) * 1000000# + pages * 100 + PaperRank(nm)
+                End If
+                If bestSc < 0 Or sc < bestSc Then
+                    bestSc = sc: bP = nm: bO = o: bZ = z: bPages = pages: bOne = one
+                End If
+            End If
+        Next o
+    Next i
+
+    On Error GoTo Fail
+    Application.ScreenUpdating = False
+    On Error Resume Next
+    Application.PrintCommunication = False      ' 設定を速くまとめて送る（古いExcelでは無視）
+    On Error GoTo Fail
+    With ws.PageSetup
+        .PrintArea = rng.Address
+        .Orientation = IIf(bO = 1, xlPortrait, xlLandscape)
+        .LeftMargin = m: .RightMargin = m
+        .TopMargin = m: .BottomMargin = m + foot
+        .HeaderMargin = m: .FooterMargin = m
+        .CenterHorizontally = CENTER_H
+        .CenterVertically = CENTER_V
+        .PrintGridlines = GRIDLINES
+        If TITLE_ROWS > 0 Then .PrintTitleRows = ws.Rows(rng.Row).Resize(TITLE_ROWS).Address
+        If foot > 0 Then
+            .LeftFooter = Replace(FOOTER_TITLE, "&", "&&")
+            .CenterFooter = IIf(FOOTER_PAGE, "&P / &N", "")
+            .RightFooter = IIf(FOOTER_DATE, "&D", "")
+        End If
+    End With
+    On Error Resume Next
+    Application.PrintCommunication = True
+    Err.Clear
+    ws.PageSetup.PaperSize = PaperCode(bP)
+    If Err.Number <> 0 Then paperErr = True
+    Err.Clear
+    On Error GoTo Fail
+    With ws.PageSetup
+        If bZ < 100 Then
+            ' 縮小は Excel 自身に計算させる（いちばん正確）
+            .Zoom = False
+            .FitToPagesWide = 1
+            If bOne Then .FitToPagesTall = 1 Else .FitToPagesTall = False
+        Else
+            ' 拡大は少しだけ控えめに（はみ出し防止）
+            t = Int(bZ * 0.97)
+            If t > 400 Then t = 400
+            If t < 10 Then t = 10
+            .Zoom = t
+        End If
+    End With
+    Application.ScreenUpdating = True
+
+    msg = bP & IIf(bO = 1, " 縦", " 横") & "・倍率 約" & Format(bZ, "0") & "%"
+    If bOne Then
+        msg = msg & "（1ページ）"
+    Else
+        msg = msg & "（横幅を1ページに合わせ、縦 約" & bPages & "ページ）"
+    End If
+    msg = msg & vbLf & "印刷範囲: " & rng.Address(False, False)
+    If bZ < minZ Then msg = msg & vbLf & "※文字が小さめです（約" & Format(Application.StandardFontSize * bZ / 100, "0.0") & "pt）。大きい用紙にするか、範囲を分けて印刷してください。"
+    If paperErr Then msg = msg & vbLf & "※いまのプリンターが " & bP & " に対応していないため、用紙サイズは変えられませんでした。"
+    FitSheet = msg
+    Exit Function
+Fail:
+    eMsg = Err.Description
+    On Error Resume Next
+    Application.PrintCommunication = True
+    Application.ScreenUpdating = True
+    FitSheet = "!設定中にエラーが起きました: " & eMsg
+End Function
+
+' 印刷する範囲: 選んだ範囲 → （設定により）既存の印刷範囲 → 文字や図が入っている範囲
+Private Function TargetRange(ByVal ws As Worksheet, ByVal useSel As Boolean) As Range
+    Dim c As Range, r As Range
+    Set c = ContentRange(ws)
+    If useSel And TypeName(Selection) = "Range" Then
+        If Selection.Worksheet Is ws And Selection.Areas.Count = 1 And Selection.Cells.CountLarge > 1 Then
+            Set r = Selection
+            If r.Rows.Count = ws.Rows.Count Or r.Columns.Count = ws.Columns.Count Then
+                If c Is Nothing Then Set r = Nothing Else Set r = Application.Intersect(r, c)
+            End If
+            If Not r Is Nothing Then Set TargetRange = r: Exit Function
+        End If
+    End If
+    If USE_PRINT_AREA And Len(ws.PageSetup.PrintArea) > 0 Then
+        On Error Resume Next
+        Set r = ws.Range(ws.PageSetup.PrintArea)
+        On Error GoTo 0
+        If Not r Is Nothing Then
+            If r.Areas.Count = 1 Then Set TargetRange = r: Exit Function
+        End If
+    End If
+    Set TargetRange = c
+End Function
+
+Private Function ContentRange(ByVal ws As Worksheet) As Range
+    Dim f As Range, shp As Shape
+    Dim r1 As Long, c1 As Long, r2 As Long, c2 As Long
+    Set f = ws.Cells.Find(What:="*", After:=ws.Cells(1, 1), LookIn:=xlFormulas, LookAt:=xlPart, SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If Not f Is Nothing Then
+        r2 = f.Row
+        c2 = ws.Cells.Find(What:="*", After:=ws.Cells(1, 1), LookIn:=xlFormulas, LookAt:=xlPart, SearchOrder:=xlByColumns, SearchDirection:=xlPrevious).Column
+        r1 = ws.Cells.Find(What:="*", After:=ws.Cells(ws.Rows.Count, ws.Columns.Count), LookIn:=xlFormulas, LookAt:=xlPart, SearchOrder:=xlByRows, SearchDirection:=xlNext).Row
+        c1 = ws.Cells.Find(What:="*", After:=ws.Cells(ws.Rows.Count, ws.Columns.Count), LookIn:=xlFormulas, LookAt:=xlPart, SearchOrder:=xlByColumns, SearchDirection:=xlNext).Column
+    End If
+    For Each shp In ws.Shapes
+        If shp.Visible And shp.Type <> 4 Then          ' 4 = コメント
+            If r2 = 0 Then
+                r1 = shp.TopLeftCell.Row: c1 = shp.TopLeftCell.Column
+                r2 = shp.BottomRightCell.Row: c2 = shp.BottomRightCell.Column
+            Else
+                If shp.TopLeftCell.Row < r1 Then r1 = shp.TopLeftCell.Row
+                If shp.TopLeftCell.Column < c1 Then c1 = shp.TopLeftCell.Column
+                If shp.BottomRightCell.Row > r2 Then r2 = shp.BottomRightCell.Row
+                If shp.BottomRightCell.Column > c2 Then c2 = shp.BottomRightCell.Column
+            End If
+        End If
+    Next shp
+    If r2 > 0 Then Set ContentRange = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2))
+End Function
+
+Private Sub PaperMM(ByVal p As String, ByRef w As Double, ByRef h As Double)
+    Select Case p
+        Case "A3": w = 297: h = 420
+        Case "B4": w = 257: h = 364
+        Case "B5": w = 182: h = 257
+        Case Else: w = 210: h = 297
+    End Select
+End Sub
+
+Private Function PaperCode(ByVal p As String) As Long
+    Select Case p
+        Case "A3": PaperCode = xlPaperA3
+        Case "B4": PaperCode = xlPaperB4
+        Case "B5": PaperCode = xlPaperB5
+        Case Else: PaperCode = xlPaperA4
+    End Select
+End Function
+
+Private Function PaperRank(ByVal p As String) As Long
+    PaperRank = InStr("B5,A4,B4,A3", p)
+End Function
+`.replace(/\n/g, "\r\n");
+}
+
+/* ============================================================
+   サンプル（Excelからコピーしたときと同じ形のHTMLを作る）
+   ============================================================ */
+function sampleHtml() {
+  const months = ["4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月", "1月", "2月", "3月"];
+  const shops = ["札幌", "仙台", "大宮", "千葉", "新宿", "渋谷", "横浜", "静岡", "名古屋", "京都", "大阪", "神戸", "広島", "高松", "福岡", "那覇"];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const css = `<style><!--table {mso-displayed-decimal-separator:"\\.";}
+tr {mso-height-source:auto;}
+col {mso-width-source:auto;}
+br {mso-data-placement:same-cell;}
+td {padding-top:1px;padding-right:1px;padding-left:1px;mso-ignore:padding;color:black;font-size:11.0pt;font-weight:400;font-style:normal;text-decoration:none;font-family:游ゴシック, monospace;mso-font-charset:128;mso-number-format:General;text-align:general;vertical-align:bottom;border:none;mso-background-source:auto;mso-pattern:auto;mso-protection:locked visible;white-space:nowrap;mso-rotate:0;}
+.xl65 {font-size:14.0pt;font-weight:700;}
+.xl66 {font-weight:700;text-align:center;vertical-align:middle;border:.5pt solid windowtext;background:#DDEBF7;mso-pattern:black none;}
+.xl67 {border:.5pt solid windowtext;}
+.xl68 {mso-number-format:"\\#\\,\\#\\#0";border:.5pt solid windowtext;}
+.xl69 {font-weight:700;mso-number-format:"\\#\\,\\#\\#0";border-top:1.5pt double windowtext;border-right:.5pt solid windowtext;border-bottom:.5pt solid windowtext;border-left:.5pt solid windowtext;background:#FFF2CC;mso-pattern:black none;}
+.xl70 {color:#C00000;mso-number-format:"\\#\\,\\#\\#0";border:.5pt solid windowtext;}
+.xl71 {font-size:9.0pt;color:#595959;}
+--></style>`;
+  let h = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">${css}</head><body link="#0563C1" vlink="#954F72">
+<table border=0 cellpadding=0 cellspacing=0 width=1048 style='border-collapse:collapse;table-layout:fixed;width:786pt'>
+<col width=88 style='mso-width-source:userset;mso-width-alt:2816;width:66pt'>
+<col width=72 span=12 style='mso-width-source:userset;mso-width-alt:2304;width:54pt'>
+<col width=96 style='mso-width-source:userset;width:72pt'>
+<!--StartFragment-->
+<tr height=30 style='height:22.5pt'><td height=30 class=xl65 colspan=6 width=448 style='height:22.5pt;mso-ignore:colspan;width:336pt'>2026年度 支店別 月次売上（千円）</td>${"<td></td>".repeat(8)}</tr>
+<tr height=22 style='height:16.5pt'><td class=xl66>支店</td>${months.map(m => `<td class=xl66>${m}</td>`).join("")}<td class=xl66>合計</td></tr>`;
+  const tot = Array(13).fill(0);
+  for (const s of shops) {
+    const base = 800 + rnd() * 2400;
+    let sum = 0;
+    const cells = months.map((m, i) => { const v = Math.round(base * (0.85 + rnd() * 0.35)); sum += v; tot[i] += v; const cls = v < base * 0.9 ? "xl70" : "xl68"; return `<td class=${cls} align=right x:num="${v}">${v.toLocaleString("en-US")}</td>`; }).join("");
+    tot[12] += sum;
+    h += `\n<tr height=22 style='height:16.5pt'><td class=xl67>${s}</td>${cells}<td class=xl68 align=right x:num="${sum}">${sum.toLocaleString("en-US")}</td></tr>`;
+  }
+  h += `\n<tr height=0 style='display:none'><td class=xl67>（非表示の行）</td>${"<td class=xl68>0</td>".repeat(13)}</tr>`;
+  h += `\n<tr height=22 style='height:16.5pt'><td class=xl69 style='text-align:center'>合計</td>${tot.map(v => `<td class=xl69 align=right x:num="${v}">${v.toLocaleString("en-US")}</td>`).join("")}</tr>`;
+  h += `\n<tr height=18 style='height:13.5pt'><td class=xl71 colspan=8 style='mso-ignore:colspan'>※赤字は各支店の平均の9割を下回った月。サンプルの数字です。</td>${"<td></td>".repeat(6)}</tr>`;
+  h += `\n<!--EndFragment--></table></body></html>`;
+  return { html: h, tot };
+}
+function sampleChart(tot) {
+  const cv = document.createElement("canvas");
+  const W = 1040, H = 300; cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#d9d9d9"; g.lineWidth = 1; g.strokeRect(0.5, 0.5, W - 1, H - 1);
+  g.fillStyle = "#404040"; g.font = "bold 18px sans-serif"; g.textAlign = "center";
+  g.fillText("月別売上合計（千円）", W / 2, 30);
+  const vals = tot.slice(0, 12), mx = Math.max(...vals) * 1.1;
+  const x0 = 70, y0 = H - 40, cw = (W - x0 - 30) / 12;
+  g.font = "13px sans-serif"; g.textAlign = "right"; g.fillStyle = "#595959";
+  for (let k = 0; k <= 4; k++) {
+    const v = mx * k / 4, y = y0 - (y0 - 50) * k / 4;
+    g.strokeStyle = "#e5e5e5"; g.beginPath(); g.moveTo(x0, y); g.lineTo(W - 30, y); g.stroke();
+    g.fillText(Math.round(v).toLocaleString("en-US"), x0 - 8, y + 4);
+  }
+  const months = ["4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月", "1月", "2月", "3月"];
+  vals.forEach((v, i) => {
+    const bh = (y0 - 50) * v / mx, x = x0 + i * cw + cw * 0.2;
+    g.fillStyle = "#4472C4"; g.fillRect(x, y0 - bh, cw * 0.6, bh);
+    g.fillStyle = "#595959"; g.textAlign = "center"; g.fillText(months[i], x + cw * 0.3, y0 + 20);
+  });
+  return cv.toDataURL("image/png");
+}
+async function loadSample() {
+  const s = sampleHtml();
+  state.images = [];
+  const res = tableFromHtml(s.html);
+  setTable(res, "html");
+  await addImage(sampleChart(s.tot), { dpr: 1 });
+}
+
+/* ============================================================
+   画面の操作
+   ============================================================ */
+function syncForm() {
+  for (const el of document.querySelectorAll("[data-pref]")) {
+    const k = el.dataset.pref;
+    if (el.type === "checkbox") el.checked = !!prefs[k]; else el.value = prefs[k];
+  }
+  for (const el of document.querySelectorAll("[data-paper]")) el.checked = prefs.papers.includes(el.dataset.paper);
+  const z = prefs.mode === "zoom";
+  $("#zoomRow").style.display = z ? "" : "none";
+  $("#zoomLbl").style.display = z ? "" : "none";
+}
+function buildPaperChecks() {
+  const box = $("#paperChecks");
+  for (const p of PAPER_ORDER) {
+    const l = document.createElement("label"); l.className = "chk";
+    const c = document.createElement("input"); c.type = "checkbox"; c.dataset.paper = p;
+    c.addEventListener("change", () => {
+      const set = new Set(prefs.papers); c.checked ? set.add(p) : set.delete(p);
+      if (!set.size) { set.add(p); c.checked = true; }
+      prefs.papers = PAPER_ORDER.filter(x => set.has(x)); savePrefs(); relayout();
+    });
+    l.append(c, p); box.append(l);
+  }
+}
+for (const el of document.querySelectorAll("[data-pref]")) {
+  el.addEventListener(el.type === "text" ? "input" : "change", () => {
+    const k = el.dataset.pref;
+    let v;
+    if (el.type === "checkbox") v = el.checked;
+    else if (el.type === "number" || k === "margin") { v = parseFloat(el.value); if (!isFinite(v)) return; }
+    else v = el.value;
+    if (k === "grid") state.gridTouched = true;
+    prefs[k] = v; savePrefs(); syncForm(); relayout();
+  });
+}
+
+function handleData(dt) {
+  if (!dt) return false;
+  const html = dt.getData && dt.getData("text/html");
+  if (html && /<table[\s>]/i.test(html)) {
+    const res = tableFromHtml(html);
+    if (res) { setTable(res, "html"); return true; }
+  }
+  const files = [...(dt.files || [])].filter(f => /^image\//.test(f.type));
+  if (files.length) { files.forEach(f => addImage(f)); return true; }
+  const any = [...(dt.files || [])];
+  if (any.some(f => /\.(xlsx|xlsm|xls|csv)$/i.test(f.name))) {
+    showMsg("ファイルは直接読み込めません。Excelで範囲を選んでコピーし、ここに貼り付けてください。");
+    return true;
+  }
+  const text = dt.getData && dt.getData("text/plain");
+  if (text && text.trim()) {
+    const res = tableFromText(text);
+    if (res) { setTable(res, "tsv"); return true; }
+  }
+  showMsg("貼り付けられる表や画像が見つかりませんでした。");
+  return true;
+}
+document.addEventListener("paste", e => {
+  const t = e.target;
+  if (t && t.matches && t.matches("input[type=text], input[type=number], textarea")) return;
+  e.preventDefault();
+  handleData(e.clipboardData);
+});
+const drop = $("#drop");
+for (const el of [drop, $("#preview")]) {
+  el.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  el.addEventListener("dragleave", () => drop.classList.remove("over"));
+  el.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); handleData(e.dataTransfer); });
+}
+drop.addEventListener("click", () => drop.focus());
+$("#sampleBtn").addEventListener("click", loadSample);
+$("#sampleBtn2").addEventListener("click", loadSample);
+$("#imgBtn").addEventListener("click", () => $("#imgFile").click());
+$("#imgFile").addEventListener("change", e => { [...e.target.files].forEach(f => addImage(f)); e.target.value = ""; });
+$("#clearBtn").addEventListener("click", () => {
+  state.master = null; state.info = null; state.images = []; state.kind = "";
+  $("#sheetCss").textContent = ""; showMsg(""); relayout();
+});
+$("#printBtn").addEventListener("click", () => window.print());
+$("#macroBtn").addEventListener("click", () => {
+  $("#macroText").value = makeMacro();
+  $("#copyMsg").textContent = "";
+  $("#macroDlg").showModal();
+  $("#macroText").scrollTop = 0;
+});
+$("#closeMacro").addEventListener("click", () => $("#macroDlg").close());
+$("#copyMacro").addEventListener("click", async () => {
+  const ta = $("#macroText");
+  try { await navigator.clipboard.writeText(ta.value); }
+  catch { ta.select(); document.execCommand("copy"); }
+  $("#copyMsg").textContent = "コピーしました。Excelの VBE に貼り付けてください。";
+});
+
+// 画像のドラッグ（移動・大きさ変更・削除）
+$("#pages").addEventListener("pointerdown", e => {
+  const item = e.target.closest(".imgItem");
+  if (!item || !state.cfg) return;
+  const im = state.images.find(i => i.id == item.dataset.id);
+  if (!im) return;
+  e.preventDefault();
+  if (e.target.closest(".imgDel")) { state.images = state.images.filter(i => i !== im); relayout(); return; }
+  const resize = !!e.target.closest(".imgSize");
+  const k = state.cfg.z * state.pz, fx = state.cfg.fx, fy = state.cfg.fy;
+  const sx = e.clientX, sy = e.clientY, ox = im.x, oy = im.y, ow = im.w, oh = im.h;
+  item.setPointerCapture(e.pointerId);
+  const move = ev => {
+    const dx = (ev.clientX - sx) / k, dy = (ev.clientY - sy) / k;
+    if (resize) { im.w = Math.max(24, ow + dx); im.h = im.w * oh / ow; }
+    else { im.x = Math.max(0, ox + dx / fx); im.y = Math.max(0, oy + dy / fy); }
+    for (const el of document.querySelectorAll(`.imgItem[data-id="${im.id}"]`)) {
+      Object.assign(el.style, { left: im.x * fx + "px", top: im.y * fy + "px", width: im.w + "px", height: im.h + "px" });
+    }
+  };
+  const end = () => {
+    item.removeEventListener("pointermove", move);
+    item.removeEventListener("pointerup", end);
+    item.removeEventListener("pointercancel", end);
+    relayout();
+  };
+  item.addEventListener("pointermove", move);
+  item.addEventListener("pointerup", end);
+  item.addEventListener("pointercancel", end);
+});
+
+let resizeTimer = 0;
+window.addEventListener("resize", () => { cancelAnimationFrame(resizeTimer); resizeTimer = requestAnimationFrame(() => state.cfg && render()); });
+
+buildPaperChecks();
+syncForm();
+relayout();
+</script>
+</body>
+</html>
