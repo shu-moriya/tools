@@ -44,7 +44,7 @@ KEEP_DAYS = 30          # これより古い記事は消す
 MAX_PER_SOURCE = 80     # 1つの情報源から残す最大件数
 MAX_SUMMARY = 220       # 要約の最大文字数
 TIMEOUT = 25
-REFRESH_HOURS = 0.9   # 変化がなくても、この時間ごとに「最終更新」を進める（≒毎回。動いていることが分かるように）
+REFRESH_HOURS = 24    # 新着がなければ書き込まない（コミットを増やさない）。ただし1日1回は「最終更新」を進める
 UA = "Mozilla/5.0 (compatible; tools-security-news/1.0; GitHub Actions)"
 JST = dt.timezone(dt.timedelta(hours=9))
 
