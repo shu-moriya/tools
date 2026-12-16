@@ -8,49 +8,349 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ツール一覧</title>
 <style>
-  :root { color-scheme: light dark; --line: #8884; --muted: #888; }
+  :root {
+    color-scheme: light dark; --line: #8884; --muted: #888;
+    /* ゲームボーイ風の4階調（0=いちばん明るい … 3=いちばん暗い） */
+    --gb0: #e0f0b8; --gb1: #a8c060; --gb2: #4f7a3a; --gb3: #1c3a24;
+  }
+  :root[data-palette="gray"]   { --gb0: #e8e8e0; --gb1: #b0b0a8; --gb2: #606058; --gb3: #202020; }
+  :root[data-palette="orange"] { --gb0: #fff0c8; --gb1: #f4b838; --gb2: #b86818; --gb3: #4a2408; }
   body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
-  h1 { margin-bottom: .2rem; }
+  h1 { margin-bottom: .2rem; display: flex; align-items: center; gap: .5rem; }
+  h1 svg { width: 40px; height: 40px; }
   .lead { color: var(--muted); margin-top: 0; }
-  input[type=search] { width: 100%; padding: .6rem .8rem; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; box-sizing: border-box; margin: 1rem 0; }
-  ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .8rem; }
-  li a { display: block; padding: 1rem; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: inherit; height: 100%; box-sizing: border-box; }
-  li a:hover { border-color: #4a7fd4; }
+  .bar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
+  input[type=search] { flex: 1 1 240px; padding: .6rem .8rem; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; box-sizing: border-box; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { font: inherit; font-size: .85rem; padding: .45rem .7rem; border: 0; background: none; color: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--gb3); color: var(--gb0); }
+  .pal { width: 1.1rem; height: 1.1rem; border-radius: 3px; display: inline-block; vertical-align: -3px; border: 1px solid #0006; }
+  svg.px { display: block; shape-rendering: crispEdges; image-rendering: pixelated; }
+  .s0 { fill: var(--gb0); } .s1 { fill: var(--gb1); } .s2 { fill: var(--gb2); } .s3 { fill: var(--gb3); }
+  ul { list-style: none; padding: 0; }
+  li a { text-decoration: none; color: inherit; box-sizing: border-box; }
   .name { font-weight: 600; }
   .desc { font-size: .9rem; color: var(--muted); }
   .tags { font-size: .75rem; color: var(--muted); margin-top: .4rem; }
   .empty { color: var(--muted); }
   footer { margin-top: 2rem; font-size: .8rem; color: var(--muted); }
+
+  /* サムネイル表示：ゲームボーイの画面のようなタイル */
+  ul.thumb { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .7rem; }
+  ul.thumb li a { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 8px 6px 6px; background: var(--gb1); border: 3px solid var(--gb3); border-radius: 6px; box-shadow: inset 0 0 0 2px var(--gb0); transition: transform .08s; }
+  ul.thumb li a:hover, ul.thumb li a:focus-visible { transform: translateY(-2px); background: var(--gb0); outline: none; }
+  ul.thumb svg.px { width: 96px; height: 96px; }
+  ul.thumb .name { margin-top: 6px; width: 100%; text-align: center; font-size: .82rem; line-height: 1.3; color: var(--gb0); background: var(--gb3); padding: 4px 2px; border-radius: 2px; letter-spacing: .02em; }
+  ul.thumb .desc, ul.thumb .tags { display: none; }
+
+  /* リスト表示：アイコン＋説明 */
+  ul.list { display: grid; gap: .6rem; }
+  ul.list li a { display: grid; grid-template-columns: 56px 1fr; gap: .2rem .9rem; align-items: start; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 10px; height: 100%; }
+  ul.list li a:hover { border-color: var(--gb2); }
+  ul.list .ic { grid-row: span 3; background: var(--gb1); border: 2px solid var(--gb3); border-radius: 4px; padding: 4px; }
+  ul.list svg.px { width: 44px; height: 44px; }
 </style>
 </head>
 <body>
-<h1>ツール一覧</h1>
+<h1><svg class="px" id="logo" aria-hidden="true"></svg>ツール一覧</h1>
 <p class="lead">すべてブラウザ内だけで動作し、入力内容はどこにも送信されません。</p>
-<input type="search" id="q" placeholder="ツールを検索" autocomplete="off">
-<ul id="list"></ul>
+<div class="bar">
+  <input type="search" id="q" placeholder="ツールを検索" autocomplete="off">
+  <span class="seg" role="group" aria-label="表示切り替え">
+    <button type="button" data-view="thumb">▦ サムネイル</button><button type="button" data-view="list">☰ リスト</button>
+  </span>
+  <span class="seg" role="group" aria-label="色の切り替え">
+    <button type="button" data-pal="green" title="グリーン"><span class="pal" style="background:#8bac0f"></span></button><button type="button" data-pal="gray" title="グレー"><span class="pal" style="background:#b0b0a8"></span></button><button type="button" data-pal="orange" title="オレンジ"><span class="pal" style="background:#f4b838"></span></button>
+  </span>
+</div>
+<ul id="list" class="thumb"></ul>
 <p class="empty" id="empty" hidden>該当するツールがありません。</p>
 <footer>各ツールは外部通信を禁止する設定（CSP）付きで公開しています。</footer>
 
 <script>
   // ===== ツールを追加したら、ここに1行足してください =====
-  // file: tools/ フォルダ内のファイル名 / name: 表示名 / desc: 説明 / tags: 検索用キーワード
+  // file: tools/ フォルダ内のファイル名 / icon: 下の ICONS の名前（省略すると「？」）/ name: 表示名 / desc: 説明 / tags: 検索用キーワード
   const TOOLS = [
-    { file: "table-cleaner.html", name: "表データ整形ツール", desc: "Excelなどからコピーした名簿・一覧表を貼るだけで、全角/半角・余計な空白・見えない文字を整え、電話番号・郵便番号・日付（和暦も）の書き方を統一。重複や表記ゆれの行、欠損や「ぽつん」と入った値に印を付け、変更箇所を色付きで確認してからExcelに貼り戻せます。", tags: ["Excel", "エクセル", "名簿", "データ整形", "整頓", "クレンジング", "欠損", "和暦変換", "曜日", "日数", "全角", "半角", "重複", "表記ゆれ", "日付", "和暦", "電話番号", "郵便番号", "CSV"] },
-    { file: "excel-print-fit.html", name: "Excel印刷ぴったり", desc: "Excelの表をコピーして貼るだけで、A4/A3・縦/横・倍率から一番大きく収まる組み合わせを提案し、余白を詰めて紙いっぱいに印刷します。見たまま印刷できるプレビュー付き。グラフや図は画像で貼ってドラッグで配置。Excelに同じ設定を入れるマクロも作れます。", tags: ["Excel", "エクセル", "印刷", "用紙", "A4", "A3", "余白", "拡大縮小", "1ページに収める", "印刷プレビュー", "マクロ", "VBA"] },
-    { file: "calculator.html", name: "テープ付き電卓", desc: "テンキーでそのまま打てる電卓。計算は履歴テープに残り、メモ付け・チェックした行の合計・Excel用コピーができます。税込/税抜・割引・割合・割り勘・日付計算・時間計算（1:30+0:45）・漢数字/大字にも対応。Excelの列を貼ると合計式にします。", tags: ["電卓", "計算", "テンキー", "消費税", "税込", "割り勘", "日付", "時間", "漢数字", "大字", "合計"] },
-    { file: "security-news.html", name: "セキュリティ情報まとめ", desc: "JVN・JPCERT/CC・IPAなどの脆弱性情報とセキュリティニュースを1日4回自動で集めて一覧表示。注目キーワード（使っている製品名など）に一致した記事を目立たせます。", tags: ["セキュリティ", "脆弱性", "ニュース", "JVN", "JPCERT", "IPA", "注意喚起"] },
-    { file: "url-checker.html", name: "URL危険サインチェッカー", desc: "URLやメール本文を貼ると、偽装ドメイン・そっくり文字・短縮URL・表示と行き先のズレなど、フィッシングの危険サインを理由付きで表示します。", tags: ["URL", "フィッシング", "詐欺", "メール", "セキュリティ", "リンク"] },
-    { file: "image-mask-tool.html", name: "画像ぼかしツール", desc: "画像の一部を矩形・楕円・ブラシで選んで、モザイク・ぼかし・塗りつぶしをかけて保存します。スクリーンショットの個人情報隠しに。貼り付け・ドラッグ&ドロップ対応。", tags: ["画像", "モザイク", "ぼかし", "塗りつぶし", "個人情報", "スクリーンショット", "マスキング"] },
-    { file: "pdf-document-tool.html", name: "PDFで資料づくりツール", desc: "PDFや画像を開いて、黒塗り・白塗り・付箋・吹き出し・四角形の書き込み、ページの削除や挿入をして新しいPDFとして保存します。", tags: ["PDF", "黒塗り", "マスキング", "個人情報", "付箋", "結合"] },
-    { file: "win-command-book.html", name: "Windowsコマンド豆本", desc: "コマンドプロンプト・PowerShell・Win+R（ファイル名を指定して実行）でよく使うコマンドの早見表。「IPを調べたい」のようにやりたいことでも検索でき、例文をワンクリックでコピーできます。", tags: ["コマンド", "コマンドプロンプト", "cmd", "PowerShell", "Win+R", "ipconfig", "リファレンス", "早見表"] },
-    { file: "search-query-builder.html", name: "検索式ビルダー", desc: "条件を入れると、Google・X・Yahoo!オークション・Yahoo!フリマ・メルカリ・ラクマ・Amazon・楽天市場・Yahoo!ショッピングそれぞれの書き方で検索式と検索ページのURLを作ります。除外・OR・期間・価格・新品/中古・売り切れ（相場）などに対応。", tags: ["検索", "Google", "検索演算子", "X", "Twitter", "ヤフオク", "Yahoo!フリマ", "メルカリ", "ラクマ", "Amazon", "楽天", "Yahoo!ショッピング", "相場"] },
-    { file: "sample.html", name: "サンプル: 文字数カウンター", desc: "入力した文章の文字数・行数を数えます。", tags: ["文字数", "テキスト"] },
+    { file: "table-cleaner.html", icon: "clean", name: "表データ整形ツール", desc: "Excelなどからコピーした名簿・一覧表を貼るだけで、全角/半角・余計な空白・見えない文字を整え、電話番号・郵便番号・日付（和暦も）の書き方を統一。重複や表記ゆれの行、欠損や「ぽつん」と入った値に印を付け、変更箇所を色付きで確認してからExcelに貼り戻せます。", tags: ["Excel", "エクセル", "名簿", "データ整形", "整頓", "クレンジング", "欠損", "和暦変換", "曜日", "日数", "全角", "半角", "重複", "表記ゆれ", "日付", "和暦", "電話番号", "郵便番号", "CSV"] },
+    { file: "excel-print-fit.html", icon: "print", name: "Excel印刷ぴったり", desc: "Excelの表をコピーして貼るだけで、A4/A3・縦/横・倍率から一番大きく収まる組み合わせを提案し、余白を詰めて紙いっぱいに印刷します。見たまま印刷できるプレビュー付き。グラフや図は画像で貼ってドラッグで配置。Excelに同じ設定を入れるマクロも作れます。", tags: ["Excel", "エクセル", "印刷", "用紙", "A4", "A3", "余白", "拡大縮小", "1ページに収める", "印刷プレビュー", "マクロ", "VBA"] },
+    { file: "calculator.html", icon: "calc", name: "テープ付き電卓", desc: "テンキーでそのまま打てる電卓。計算は履歴テープに残り、メモ付け・チェックした行の合計・Excel用コピーができます。税込/税抜・割引・割合・割り勘・日付計算・時間計算（1:30+0:45）・漢数字/大字にも対応。Excelの列を貼ると合計式にします。", tags: ["電卓", "計算", "テンキー", "消費税", "税込", "割り勘", "日付", "時間", "漢数字", "大字", "合計"] },
+    { file: "security-news.html", icon: "shield", name: "セキュリティ情報まとめ", desc: "JVN・JPCERT/CC・IPAなどの脆弱性情報とセキュリティニュースを1日4回自動で集めて一覧表示。注目キーワード（使っている製品名など）に一致した記事を目立たせます。", tags: ["セキュリティ", "脆弱性", "ニュース", "JVN", "JPCERT", "IPA", "注意喚起"] },
+    { file: "url-checker.html", icon: "hook", name: "URL危険サインチェッカー", desc: "URLやメール本文を貼ると、偽装ドメイン・そっくり文字・短縮URL・表示と行き先のズレなど、フィッシングの危険サインを理由付きで表示します。", tags: ["URL", "フィッシング", "詐欺", "メール", "セキュリティ", "リンク"] },
+    { file: "image-mask-tool.html", icon: "mosaic", name: "画像ぼかしツール", desc: "画像の一部を矩形・楕円・ブラシで選んで、モザイク・ぼかし・塗りつぶしをかけて保存します。スクリーンショットの個人情報隠しに。貼り付け・ドラッグ&ドロップ対応。", tags: ["画像", "モザイク", "ぼかし", "塗りつぶし", "個人情報", "スクリーンショット", "マスキング"] },
+    { file: "pdf-document-tool.html", icon: "doc", name: "PDFで資料づくりツール", desc: "PDFや画像を開いて、黒塗り・白塗り・付箋・吹き出し・四角形の書き込み、ページの削除や挿入をして新しいPDFとして保存します。", tags: ["PDF", "黒塗り", "マスキング", "個人情報", "付箋", "結合"] },
+    { file: "win-command-book.html", icon: "book", name: "Windowsコマンド豆本", desc: "コマンドプロンプト・PowerShell・Win+R（ファイル名を指定して実行）でよく使うコマンドの早見表。「IPを調べたい」のようにやりたいことでも検索でき、例文をワンクリックでコピーできます。", tags: ["コマンド", "コマンドプロンプト", "cmd", "PowerShell", "Win+R", "ipconfig", "リファレンス", "早見表"] },
+    { file: "search-query-builder.html", icon: "search", name: "検索式ビルダー", desc: "条件を入れると、Google・X・Yahoo!オークション・Yahoo!フリマ・メルカリ・ラクマ・Amazon・楽天市場・Yahoo!ショッピングそれぞれの書き方で検索式と検索ページのURLを作ります。除外・OR・期間・価格・新品/中古・売り切れ（相場）などに対応。", tags: ["検索", "Google", "検索演算子", "X", "Twitter", "ヤフオク", "Yahoo!フリマ", "メルカリ", "ラクマ", "Amazon", "楽天", "Yahoo!ショッピング", "相場"] },
+    { file: "sample.html", icon: "count", name: "サンプル: 文字数カウンター", desc: "入力した文章の文字数・行数を数えます。", tags: ["文字数", "テキスト"] },
   ];
   // ==========================================================
+
+  // ===== ドット絵アイコン（16×16、ゲームボーイ風4階調）=====
+  // 文字の意味: 空白=透明 / 0=いちばん明るい / 1=明るい / 2=暗い / 3=いちばん暗い
+  // 新しいアイコンは16文字×16行で書いて、TOOLS の icon に名前を入れてください。
+  const ICONS = {
+    calc: [
+      "  333333333333  ",
+      "  311111111113  ",
+      "  313333333313  ",
+      "  313000020313  ",
+      "  313002020313  ",
+      "  313333333313  ",
+      "  311111111113  ",
+      "  310310310313  ",
+      "  311111111113  ",
+      "  310310310313  ",
+      "  311111111113  ",
+      "  310310310313  ",
+      "  311111111113  ",
+      "  310310312213  ",
+      "  311111111113  ",
+      "  333333333333  ",
+    ],
+    print: [
+      "                ",
+      "   3333333333   ",
+      "   3000000003   ",
+      "   3022222203   ",
+      "   3000000003   ",
+      " 33333333333333 ",
+      "3222222222222223",
+      "3222222222202023",
+      "3222222222222223",
+      "3233333333333323",
+      "3333000000003333",
+      "   3022222203   ",
+      "   3000000003   ",
+      "   3022220003   ",
+      "   3000000003   ",
+      "   3333333333   ",
+    ],
+    clean: [
+      "            3   ",
+      "           303  ",
+      "          30003 ",
+      "           303  ",
+      "33333333333 3   ",
+      "32222322223     ",
+      "33333333333  3  ",
+      "30000300003 303 ",
+      "33333333333  3  ",
+      "30000300003     ",
+      "33333333333     ",
+      "30000300003     ",
+      "33333333333     ",
+      "30000300003     ",
+      "33333333333     ",
+      "                ",
+    ],
+    shield: [
+      "                ",
+      " 33333333333333 ",
+      " 30000001111113 ",
+      " 30000033111113 ",
+      " 30000033111113 ",
+      " 30000033111113 ",
+      " 30000033111113 ",
+      " 30000033111113 ",
+      " 30000001111113 ",
+      " 30000033111113 ",
+      "  300003311113  ",
+      "  300000111113  ",
+      "   3000011113   ",
+      "    30001113    ",
+      "     300113     ",
+      "      3333      ",
+    ],
+    hook: [
+      "        33      ",
+      "       3003     ",
+      "       3003     ",
+      "        33      ",
+      "        32      ",
+      "        32      ",
+      "        32      ",
+      "  3     32      ",
+      " 323    32      ",
+      " 3223   32      ",
+      " 32 3   32      ",
+      " 32     32      ",
+      " 323   323      ",
+      "  32333223      ",
+      "   322223       ",
+      "    3333        ",
+    ],
+    mosaic: [
+      "                ",
+      "                ",
+      "3333333333333333",
+      "3000000001122113",
+      "3003300001122113",
+      "3003300002211223",
+      "3000000002211223",
+      "3000020001122113",
+      "3000222001122113",
+      "3002222202211223",
+      "3022222222211223",
+      "3222222221122113",
+      "3222222221122113",
+      "3333333333333333",
+      "                ",
+      "                ",
+    ],
+    doc: [
+      "             33 ",
+      " 333333333  3223",
+      " 300000003 3113 ",
+      " 3000000033113  ",
+      " 302222203113   ",
+      " 30000003113    ",
+      " 3022223113     ",
+      " 300003003      ",
+      " 302230303      ",
+      " 300030003      ",
+      " 302222203      ",
+      " 300000003      ",
+      " 302222203      ",
+      " 300000003      ",
+      " 300000003      ",
+      " 333333333      ",
+    ],
+    book: [
+      "                ",
+      "  333333333333  ",
+      " 3222222222223  ",
+      " 3233333333323  ",
+      " 3230000000323  ",
+      " 3230300000323  ",
+      " 3230030000323  ",
+      " 3230300000323  ",
+      " 3230000333323  ",
+      " 3233333333323  ",
+      " 3222222222223  ",
+      " 3222222222223  ",
+      " 3333333333333  ",
+      " 3000000000003  ",
+      "  33333333333   ",
+      "                ",
+    ],
+    search: [
+      "                ",
+      "     3333       ",
+      "   33000033     ",
+      "  3000000113    ",
+      "  3000000013    ",
+      " 300000000013   ",
+      " 300000000013   ",
+      " 300000000013   ",
+      " 301000000013   ",
+      "  3100000013    ",
+      "  3110000113    ",
+      "   3311113333   ",
+      "     33333223   ",
+      "          3223  ",
+      "           3223 ",
+      "            333 ",
+    ],
+    count: [
+      "                ",
+      " 333333333333333",
+      " 300000000000003",
+      " 302220222220003",
+      " 300000000000003",
+      " 302222022202203",
+      " 300000000000003",
+      " 302202220000003",
+      " 333333333333333",
+      "                ",
+      " 333333333333333",
+      " 313131313131313",
+      " 313111311131113",
+      " 311111111111113",
+      " 333333333333333",
+      "                ",
+    ],
+    unknown: [
+      "                ",
+      " 33333333333333 ",
+      " 31111111111113 ",
+      " 31233333333213 ",
+      " 31111300031113 ",
+      " 31111111031113 ",
+      " 31111111031113 ",
+      " 31111113031113 ",
+      " 31111130311113 ",
+      " 31111130111113 ",
+      " 31111111111113 ",
+      " 31111130111113 ",
+      " 31211111111213 ",
+      " 31111111111113 ",
+      " 33333333333333 ",
+      "                ",
+    ],
+    logo: [
+      "  333333333333  ",
+      "  300000000003  ",
+      "  303333333303  ",
+      "  303111111303  ",
+      "  303131131303  ",
+      "  303111111303  ",
+      "  303133331303  ",
+      "  303111111303  ",
+      "  303333333303  ",
+      "  300000000003  ",
+      "  303000000003  ",
+      "  333300032303  ",
+      "  303000220003  ",
+      "  300000000003  ",
+      "  300000002203  ",
+      "  333333333333  ",
+    ],
+  };
+
+  const SVG = "http://www.w3.org/2000/svg";
+  function drawIcon(svg, name) {
+    const rows = ICONS[name] || ICONS.unknown;
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("class", "px");
+    svg.setAttribute("aria-hidden", "true");
+    svg.replaceChildren();
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; ) {
+        const c = row[x];
+        let w = 1;
+        while (row[x + w] === c) w++;
+        if (c !== " ") {
+          const r = document.createElementNS(SVG, "rect");
+          r.setAttribute("x", x); r.setAttribute("y", y);
+          r.setAttribute("width", w); r.setAttribute("height", 1);
+          r.setAttribute("class", "s" + c);
+          svg.append(r);
+        }
+        x += w;
+      }
+    });
+    return svg;
+  }
+  const newIcon = name => drawIcon(document.createElementNS(SVG, "svg"), name);
 
   const list = document.getElementById("list");
   const empty = document.getElementById("empty");
   const q = document.getElementById("q");
+
+  const PREF = "index:view";
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(PREF)) || {}; } catch { return {}; } })();
+  let view = saved.view === "list" ? "list" : "thumb";
+  let pal = ["green", "gray", "orange"].includes(saved.pal) ? saved.pal : "green";
+
+  function applyPrefs() {
+    list.className = view;
+    document.documentElement.dataset.palette = pal;
+    document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
+    document.querySelectorAll("[data-pal]").forEach(b => b.setAttribute("aria-pressed", b.dataset.pal === pal));
+    try { localStorage.setItem(PREF, JSON.stringify({ view, pal })); } catch {}
+  }
+  document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; applyPrefs(); }));
+  document.querySelectorAll("[data-pal]").forEach(b => b.addEventListener("click", () => { pal = b.dataset.pal; applyPrefs(); }));
 
   function render() {
     const word = q.value.trim().toLowerCase();
@@ -60,14 +360,18 @@
       const li = document.createElement("li");
       const a = document.createElement("a");
       a.href = "tools/" + encodeURIComponent(t.file);
+      a.title = t.desc || "";
+      const ic = document.createElement("div"); ic.className = "ic"; ic.append(newIcon(t.icon));
       const n = document.createElement("div"); n.className = "name"; n.textContent = t.name;
       const d = document.createElement("div"); d.className = "desc"; d.textContent = t.desc || "";
       const g = document.createElement("div"); g.className = "tags"; g.textContent = (t.tags || []).map(x => "#" + x).join(" ");
-      a.append(n, d, g); li.append(a); list.append(li);
+      a.append(ic, n, d, g); li.append(a); list.append(li);
     }
     empty.hidden = hits.length > 0;
   }
   q.addEventListener("input", render);
+  drawIcon(document.getElementById("logo"), "logo");
+  applyPrefs();
   render();
 </script>
 </body>
