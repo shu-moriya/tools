@@ -11,7 +11,7 @@ GitHub Pages で公開しています（URLを知っている人だけがアク�
 | `tools/` | 各ツールのHTML（1ツール1ファイル） |
 | `templates/tool-template.html` | 新しいツールを作るときのひな形（安全設定入り） |
 | `scripts/check_tools.py` | 公開前の安全チェック（GitHub上で自動実行） |
-| `scripts/update_security_news.py` | セキュリティ情報まとめの記事収集（GitHub Actions「セキュリティ情報の自動更新」が約1時間ごとに実行（実行の最後に次回を自分で起動する連鎖方式。cron は途切れたときの予備）。情報源は先頭の `FEEDS` で増減） |
+| `scripts/update_security_news.py` | セキュリティ情報まとめの記事収集（GitHub Actions「セキュリティ情報の自動更新」が1日4回実行。新着があるときだけコミット。情報源は先頭の `FEEDS` で増減） |
 | `scripts/test_url_checker.mjs` / `tests/url-checker-cases.json` | URL危険サインチェッカーの判定テスト（GitHub上で自動実行。例を足すときはJSONに1件追加） |
 
 ## 安全ルール
