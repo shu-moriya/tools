@@ -11,7 +11,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- ===== ここまで安全設定 ===== -->
-<title>表データおそうじツール</title>
+<title>表データ整形ツール</title>
 <style>
   :root { color-scheme: light dark; --line: #8885; --muted: #888; --chg: #fff3b0; --chg-fg: #222; --dup: #ffd9d6; --yure: #ffe7c2; --accent: #2f6fd1; }
   @media (prefers-color-scheme: dark) { :root { --chg: #5a4d00; --chg-fg: #fff; --dup: #5c2420; --yure: #5a3a10; } }
@@ -44,13 +44,19 @@
   tr.dup td.flag { background: var(--dup); }
   tr.yure td.flag { background: var(--yure); }
   td.flag { font-size: 12px; white-space: nowrap; }
+  :root { --calc: #dbe9ff; } @media (prefers-color-scheme: dark) { :root { --calc: #1d3354; } }
+  td.calc, th.calc { background: var(--calc); }
+  td.miss { outline: 2px dashed #d33; outline-offset: -2px; }
+  td.miss:empty::after { content: "（空）"; color: #d33; font-size: 11px; }
+  td.lone { outline: 2px solid #3a7bd5; outline-offset: -2px; }
+  th .fill { font-size: 11px; color: var(--muted); font-weight: 400; }
   .legend span { display: inline-block; padding: 0 .5rem; border-radius: 4px; margin-right: .5rem; font-size: .8rem; }
   details { font-size: .9rem; margin-top: 1rem; }
 </style>
 </head>
 <body>
 <a class="back" href="../index.html">← ツール一覧へ</a>
-<h1>表データおそうじツール</h1>
+<h1>表データ整形ツール</h1>
 <p class="lead">Excelなどからコピーした表を貼ると、全角/半角・空白・電話番号・郵便番号・日付の書き方をそろえ、重複や表記ゆれに印を付けます。このツールはブラウザ内だけで動作し、入力内容はどこにも送信・保存されません。</p>
 
 <textarea id="src" placeholder="ここにExcelの範囲をコピーして貼り付け（Ctrl+V）。CSVの文字列も貼れます。" spellcheck="false"></textarea>
@@ -72,11 +78,37 @@
   <div class="opts" style="margin-top:.4rem">
     <label>日付の形：
       <select id="optDateFmt">
-        <option value="ymd-">2026-01-05</option>
-        <option value="ymd/">2026/01/05</option>
-        <option value="ymdj">2026年1月5日</option>
+        <option value="ymd-">2026-12-16</option>
+        <option value="ymd/">2026/12/16</option>
+        <option value="ymd8">20261216</option>
+        <option value="ymdj">2026年12月16日</option>
+        <option value="wareki">令和8年12月16日</option>
+        <option value="warekiS">R8.12.16</option>
+        <option value="enUS">Dec 16, 2026</option>
+        <option value="enGB">16 Dec 2026</option>
+        <option value="keep">変えない（読めるかの確認だけ）</option>
       </select>
     </label>
+    <label><input type="checkbox" id="optWeekday"> 曜日を付ける（(水) / Wed）</label>
+  </div>
+  <div class="opts" style="margin-top:.4rem">
+    <label>基準日からの日数：
+      <select id="optDaysMode">
+        <option value="none">使わない</option>
+        <option value="add">日付の右に列を追加</option>
+        <option value="replace">日付を日数に置き換え</option>
+      </select>
+    </label>
+    <label>基準日 <input type="date" id="optBaseDate"></label>
+    <label>書き方
+      <select id="optDaysStyle">
+        <option value="num">数値（-3 / 10）</option>
+        <option value="text">文字（3日前 / 10日後 / 当日）</option>
+        <option value="elapsed">経過日数（基準日から数えて）</option>
+      </select>
+    </label>
+  </div>
+  <div class="opts" style="margin-top:.4rem">
     <label>電話番号：
       <select id="optTel">
         <option value="hyphen">ハイフンあり（090-1234-5678）</option>
@@ -84,11 +116,23 @@
       </select>
     </label>
   </div>
+  <div class="opts" style="margin-top:.4rem">
+    <label>欠損・ぽつんセルの検出：
+      <select id="optMissTh">
+        <option value="0">しない</option>
+        <option value="0.8">ゆるめ（80%）</option>
+        <option value="0.9" selected>標準（90%）</option>
+        <option value="0.97">厳しめ（97%）</option>
+      </select>
+    </label>
+    <label>欠損セルに入れる文字 <input type="text" id="optMissFill" size="10" placeholder="空のまま"></label>
+  </div>
+  <p class="lead" style="margin:.4rem 0 0">欠損：ほとんど埋まっている列（例: 90%以上）の中の空白セル。ぽつん：ほとんど空の列（例: 10%以下しか値がない）の中の、値が入っているセル。5行以上あるときに判定します。</p>
   <p class="lead" style="margin:.4rem 0 0">列ごとの種類（電話・郵便・日付）は見出しと中身から自動で判定します。結果の表の見出しで変えられます。</p>
 </fieldset>
 
 <div class="row">
-  <button type="button" class="primary" id="runBtn">おそうじする</button>
+  <button type="button" class="primary" id="runBtn">整形する</button>
   <span class="stats" id="stats"></span>
 </div>
 
@@ -103,6 +147,9 @@
     <span style="background:var(--chg);color:var(--chg-fg)">変更したセル</span>
     <span style="background:var(--dup)">完全に同じ行</span>
     <span style="background:var(--yure)">表記ゆれで同じらしい行</span>
+    <span class="miss" style="outline:2px dashed #d33;outline-offset:-2px">欠損の疑い</span>
+    <span style="outline:2px solid #3a7bd5;outline-offset:-2px">ぽつんと入った値</span>
+    <span style="background:var(--calc)">計算で追加した列</span>
     <label style="font-size:.85rem">重複判定に使う列：見出しのチェックで選択</label>
   </div>
   <p class="msg" id="msg"></p>
@@ -112,8 +159,11 @@
 <details>
   <summary>使い方と注意点</summary>
   <ul>
-    <li>Excelで範囲を選んでコピー → 上の欄に貼り付け → 「おそうじする」。結果をコピーしてExcelに貼り戻せます。</li>
-    <li>日付は「2026/1/5」「2026年1月5日」「R6.1.5」「令和6年1月5日」「H31/4/30」「20260105」などを読み取ります。Excelから数値（例: 46027）として来た日付も変換します。</li>
+    <li>Excelで範囲を選んでコピー → 上の欄に貼り付け → 「整形する」。結果をコピーしてExcelに貼り戻せます。</li>
+    <li>日付は「2026/1/5」「2026年1月5日」「R8.12.16」「令和8年12月16日」「H31/4/30」「20260105」「Dec 16, 2026」「16 December 2026」「16-Dec-26」などを読み取ります。「(水)」「Wed,」のような曜日が付いていても読めます。Excelから数値（例: 46372）として来た日付も変換します。</li>
+    <li>和暦は改元日で切り替えます（平成→令和は2019年5月1日）。元年は長い形では「元年」と書きます。</li>
+    <li>基準日からの日数は「日付 − 基準日」です。経過日数は基準日を1日目として数えます（入院日数などの数え方）。</li>
+    <li>欠損・ぽつんの判定は列ごとの埋まり具合で決めます。もともと空白が普通の列は判定されません。</li>
     <li>電話番号のハイフンは、元のハイフン位置を活かします。ハイフンが無い場合は携帯・050・0120・03/06 だけ自動で区切り、それ以外の固定電話は市外局番が判断できないため数字のまま残します。</li>
     <li>「表記ゆれ」は、空白・全角半角・ひらがな/カタカナ・大文字小文字・長音やハイフンの違いを無視すると同じになる行です。本当に同じ人・物かは目で確認してください。</li>
     <li>「0123」のような先頭0の番号はExcelに貼ると0が消えることがあります。その列は貼り付け先を「文字列」書式にしてください。</li>
@@ -125,7 +175,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const PREF_KEY = 'table-cleaner.html:prefs';
-  const OPT_IDS = ['hasHeader','optHalfAlnum','optFullKana','optSpace','optZenSpace','optInvisible','optDateFmt','optTel','showBefore'];
+  const OPT_IDS = ['hasHeader','optHalfAlnum','optFullKana','optSpace','optZenSpace','optInvisible','optDateFmt','optWeekday','optDaysMode','optDaysStyle','optTel','optMissTh','optMissFill','showBefore'];
 
   // ---- 設定の保存（データ本体は保存しない） ----
   try {
@@ -197,16 +247,39 @@
   const ERA = { '明治':1867, 'M':1867, '大正':1911, 'T':1911, '昭和':1925, 'S':1925, '平成':1988, 'H':1988, '令和':2018, 'R':2018 };
   function z2(n) { return String(n).padStart(2, '0'); }
   function validDate(y, m, d) { const dt = new Date(y, m - 1, d); return dt.getFullYear() === +y && dt.getMonth() === m - 1 && dt.getDate() === +d; }
+  const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const MONTH_FULL = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+  function monthNo(w) {
+    w = w.toLowerCase().replace(/\.$/, '');
+    const i = MONTHS.indexOf(w.slice(0, 3));
+    if (i < 0) return 0;
+    if (w.length > 3 && !(MONTH_FULL[i].startsWith(w) || (i === 8 && w === 'sept'))) return 0;
+    return i + 1;
+  }
+  function ok(y, m, d) { return validDate(y, m, d) ? [+y, +m, +d] : null; }
   function parseDate(raw) {
-    let s = toHalfAlnum(raw).trim().replace(/\s+/g, '');
+    let s = toHalfAlnum(raw).trim();
     if (!s) return null;
+    // 曜日の除去: (水) （水曜日） 水曜日 (Wed) Wed,
+    s = s.replace(/[（(]\s*(?:[月火水木金土日](?:曜日?)?|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?)\s*[)）]/gi, ' ')
+         .replace(/\s[月火水木金土日]曜日?$/, '')
+         .replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i, '')
+         .replace(/,?\s+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?$/i, '').trim();
     let m;
+    // 英語表記
+    if ((m = s.match(/^([a-z]{3,9}\.?)\s*(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i))) { const mo = monthNo(m[1]); return mo ? ok(m[3], mo, m[2]) : null; }
+    if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s-]+([a-z]{3,9}\.?),?[\s-]+(\d{4}|\d{2})$/i))) {
+      const mo = monthNo(m[2]); let y = +m[3]; if (m[3].length === 2) y += y < 70 ? 2000 : 1900;
+      return mo ? ok(y, mo, m[1]) : null;
+    }
+    if ((m = s.match(/^(\d{4})[\s\/-]([a-z]{3,9}\.?)[\s\/-](\d{1,2})$/i))) { const mo = monthNo(m[2]); return mo ? ok(m[1], mo, m[3]) : null; }
+    s = s.replace(/\s+/g, '');
     if ((m = s.match(/^(明治|大正|昭和|平成|令和|[MTSHR])(元|\d{1,2})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/i))) {
       const y = ERA[m[1].toUpperCase()] ?? ERA[m[1]]; const n = m[2] === '元' ? 1 : +m[2];
-      return validDate(y + n, +m[3], +m[4]) ? [y + n, +m[3], +m[4]] : null;
+      return ok(y + n, m[3], m[4]);
     }
-    if ((m = s.match(/^(\d{4})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/))) return validDate(+m[1], +m[2], +m[3]) ? [+m[1], +m[2], +m[3]] : null;
-    if ((m = s.match(/^(\d{4})(\d{2})(\d{2})$/))) return validDate(+m[1], +m[2], +m[3]) ? [+m[1], +m[2], +m[3]] : null;
+    if ((m = s.match(/^(\d{4})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/))) return ok(m[1], m[2], m[3]);
+    if ((m = s.match(/^(\d{4})(\d{2})(\d{2})$/))) return ok(m[1], m[2], m[3]);
     if ((m = s.match(/^(\d{5})(\.0+)?$/))) { // Excelのシリアル値（1954〜2173年の範囲だけ）
       const n = +m[1]; if (n < 20000 || n > 99999) return null;
       const dt = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
@@ -214,10 +287,38 @@
     }
     return null;
   }
-  function fmtDate(a, f) {
-    if (f === 'ymd/') return `${a[0]}/${z2(a[1])}/${z2(a[2])}`;
-    if (f === 'ymdj') return `${a[0]}年${a[1]}月${a[2]}日`;
-    return `${a[0]}-${z2(a[1])}-${z2(a[2])}`;
+  const ERAS = [ // [開始日, 名前, 略号]
+    [[2019, 5, 1], '令和', 'R'], [[1989, 1, 8], '平成', 'H'], [[1926, 12, 25], '昭和', 'S'], [[1912, 7, 30], '大正', 'T'], [[1868, 10, 23], '明治', 'M'],
+  ];
+  const key = a => a[0] * 10000 + a[1] * 100 + a[2];
+  function toWareki(a) {
+    for (const [st, name, ab] of ERAS) if (key(a) >= key(st)) return { name, ab, n: a[0] - st[0] + 1 };
+    return null;
+  }
+  const WD_JA = '日月火水木金土', WD_EN = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const MON_EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function weekday(a) { return new Date(a[0], a[1] - 1, a[2]).getDay(); }
+  function fmtDate(a, f, wd, original) {
+    const w = weekday(a);
+    let t;
+    switch (f) {
+      case 'ymd/': t = `${a[0]}/${z2(a[1])}/${z2(a[2])}`; break;
+      case 'ymd8': t = `${a[0]}${z2(a[1])}${z2(a[2])}`; break;
+      case 'ymdj': t = `${a[0]}年${a[1]}月${a[2]}日`; break;
+      case 'wareki': { const e = toWareki(a); t = e ? `${e.name}${e.n === 1 ? '元' : e.n}年${a[1]}月${a[2]}日` : `${a[0]}年${a[1]}月${a[2]}日`; break; }
+      case 'warekiS': { const e = toWareki(a); t = e ? `${e.ab}${e.n}.${a[1]}.${a[2]}` : `${a[0]}.${a[1]}.${a[2]}`; break; }
+      case 'enUS': return (wd ? WD_EN[w] + ', ' : '') + `${MON_EN[a[1] - 1]} ${a[2]}, ${a[0]}`;
+      case 'enGB': return (wd ? WD_EN[w] + ' ' : '') + `${a[2]} ${MON_EN[a[1] - 1]} ${a[0]}`;
+      case 'keep': return original;
+      default: t = `${a[0]}-${z2(a[1])}-${z2(a[2])}`;
+    }
+    return wd ? `${t}(${WD_JA[w]})` : t;
+  }
+  function dayDiff(a, base) { return Math.round((Date.UTC(a[0], a[1] - 1, a[2]) - Date.UTC(base[0], base[1] - 1, base[2])) / 86400000); }
+  function fmtDays(n, style) {
+    if (style === 'text') return n === 0 ? '当日' : n < 0 ? `${-n}日前` : `${n}日後`;
+    if (style === 'elapsed') return String(n >= 0 ? n + 1 : n);
+    return String(n);
   }
   function fixTel(raw, mode) {
     let s = toHalfAlnum(raw).trim().replace(/[ー－]/g, '-');
@@ -247,7 +348,7 @@
     if (/日付|年月日|生年|日$|date|期限|開始|終了/.test(h)) return 'date';
     const vs = values.filter(v => v.trim()); if (!vs.length) return 'none';
     const ratio = f => vs.filter(f).length / vs.length;
-    if (ratio(v => /[\/年.-]/.test(v) && parseDate(v)) >= 0.8) return 'date';
+    if (ratio(v => /[\/年.-]|[a-z]{3}/i.test(v) && parseDate(v)) >= 0.8) return 'date';
     if (ratio(v => /^〒?\s*[0-9０-９]{3}[-－ー]?[0-9０-９]{4}$/.test(v.trim())) >= 0.8) return 'zip';
     if (ratio(v => fixTel(v, 'hyphen') && /^[(（]?0/.test(toHalfAlnum(v).trim())) >= 0.8) return 'tel';
     return 'none';
@@ -274,17 +375,38 @@
     const ncol = header.length;
     let kinds = keepKinds && state && state.kinds.length === ncol ? state.kinds : header.map((h, c) => guessKind(h, body.map(r => r[c])));
     let keyCols = keepKinds && state && state.keyCols.length === ncol ? state.keyCols : header.map(() => true);
-    const fmt = $('optDateFmt').value, telMode = $('optTel').value;
-    const rows = body.map(r => ({ orig: r, clean: r.map((v, c) => {
+    const fmt = $('optDateFmt').value, telMode = $('optTel').value, wd = $('optWeekday').checked;
+    const daysMode = $('optDaysMode').value, daysStyle = $('optDaysStyle').value;
+    const bv = $('optBaseDate').value.split('-').map(Number);
+    const base = bv.length === 3 && bv[0] ? bv : (() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()]; })();
+    const rows = body.map(r => { const this_days = []; return { orig: r, days: this_days, clean: r.map((v, c) => {
       let t = cleanText(v, o);
       if (!t) return t;
-      if (kinds[c] === 'date') { const d = parseDate(t); if (d) t = fmtDate(d, fmt); }
+      if (kinds[c] === 'date') {
+        const d = parseDate(t);
+        if (d) {
+          const dd = fmtDays(dayDiff(d, base), daysStyle);
+          t = daysMode === 'replace' ? dd : fmtDate(d, fmt, wd, t);
+          this_days[c] = dd;
+        }
+      }
       else if (kinds[c] === 'tel') { const x = fixTel(t, telMode); if (x) t = x; }
       else if (kinds[c] === 'zip') { const x = fixZip(t); if (x) t = x; }
       return t;
-    }) }));
+    }) }; });
+    // 欠損・ぽつん判定
+    const th = +$('optMissTh').value, fill = $('optMissFill').value;
+    const fillRate = header.map((_, c) => rows.length ? rows.filter(r => r.clean[c] !== '').length / rows.length : 0);
+    for (const r of rows) r.mark = r.clean.map((v, c) => {
+      if (!th || rows.length < 5) return '';
+      if (v === '' && fillRate[c] >= th && fillRate[c] < 1) return 'miss';
+      if (v !== '' && fillRate[c] <= 1 - th) return 'lone';
+      return '';
+    });
+    if (fill) for (const r of rows) r.mark.forEach((m, c) => { if (m === 'miss') r.clean[c] = fill; });
+    const addDays = daysMode === 'add';
     const headerClean = hasHeader ? header.map(h => cleanText(h, o)) : header;
-    state = { hasHeader, header, headerClean, rows, kinds, keyCols };
+    state = { hasHeader, header, headerClean, rows, kinds, keyCols, fillRate, addDays, daysStyle, base };
     markDuplicates();
     render();
     savePrefs();
@@ -317,6 +439,13 @@
     state.groups = g;
   }
 
+  function daysHeader(h) { return `${h}（${state.base.join('/')}から${state.daysStyle === 'elapsed' ? 'の経過日数' : ''}）`; }
+  function expand(arr, days, isHeader) {
+    if (!state.addDays) return arr;
+    const out = [];
+    arr.forEach((v, c) => { out.push(v); if (state.kinds[c] === 'date') out.push(isHeader ? daysHeader(v) : (days[c] || '')); });
+    return out;
+  }
   function cellNode(tag, text, cls) { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; }
 
   function render() {
@@ -334,13 +463,14 @@
       for (const [k, v] of Object.entries(KINDS)) { const op = document.createElement('option'); op.value = k; op.textContent = v; sel.append(op); }
       sel.value = kinds[c];
       sel.addEventListener('change', () => { state.kinds[c] = sel.value; run(true); });
-      th.append(lab, document.createElement('br'), sel);
+      th.append(lab, document.createElement('br'), sel, ' ', cellNode('span', `埋まり ${Math.round(state.fillRate[c] * 100)}%`, 'fill'));
       if (hasHeader && headerClean[c] !== header[c]) th.title = '変更前: ' + header[c];
       hr.append(th);
+      if (state.addDays && kinds[c] === 'date') hr.append(cellNode('th', daysHeader(headerClean[c]), 'calc'));
     });
     thead.append(hr); t.append(thead);
     const tb = document.createElement('tbody');
-    let changed = 0, dupRows = 0;
+    let changed = 0, dupRows = 0, miss = 0, lone = 0;
     rows.forEach((r, i) => {
       const tr = document.createElement('tr');
       if (r.flag) { tr.className = r.flag.includes('dup') && !r.flag.includes('yure') ? 'dup' : (r.flag.includes('dup') ? 'dup' : 'yure'); dupRows++; }
@@ -349,18 +479,23 @@
       r.clean.forEach((v, c) => {
         const td = document.createElement('td');
         td.textContent = v;
+        const mk = r.mark[c];
+        if (mk === 'miss') { miss++; td.title = 'この列はほとんど埋まっているのに空（欠損の疑い）'; }
+        if (mk === 'lone') { lone++; td.title = 'この列はほとんど空なのに値がある（ぽつんセル）'; }
         if (v !== r.orig[c]) {
           changed++; td.className = 'chg';
           const b = cellNode('span', r.orig[c] === '' ? '（空）' : r.orig[c], 'before'); td.append(b);
-          td.title = '変更前: ' + r.orig[c];
+          td.title = (td.title ? td.title + '／' : '') + '変更前: ' + r.orig[c];
         }
+        if (mk) td.classList.add(mk);
         tr.append(td);
+        if (state.addDays && kinds[c] === 'date') tr.append(cellNode('td', r.days[c] || '', 'calc'));
       });
       tb.append(tr);
     });
     t.append(tb);
     $('stats').innerHTML = '';
-    $('stats').append(`${rows.length} 行 × ${header.length} 列 ／ 変更したセル `, cellNode('b', String(changed)), ` ／ 重複・ゆれ `, cellNode('b', `${state.groups}`), ` グループ（${dupRows} 行）`);
+    $('stats').append(`${rows.length} 行 × ${header.length} 列 ／ 変更したセル `, cellNode('b', String(changed)), ` ／ 重複・ゆれ `, cellNode('b', `${state.groups}`), ` グループ（${dupRows} 行）／ 欠損の疑い `, cellNode('b', String(miss)), ` ／ ぽつん `, cellNode('b', String(lone)));
     $('resultArea').hidden = false;
     $('msg').textContent = '';
   }
@@ -372,14 +507,14 @@
   }
   function outRows(uniq) {
     const out = [];
-    if (state.hasHeader) out.push(state.headerClean);
+    if (state.hasHeader) out.push(expand(state.headerClean, [], true));
     const seen = new Set();
     for (const r of state.rows) {
       if (uniq && r.flag && r.flag.includes('dup')) {
         const k = r.clean.filter((_, c) => state.keyCols[c]).join('\u0001');
         if (seen.has(k)) continue; seen.add(k);
       }
-      out.push(r.clean);
+      out.push(expand(r.clean, r.days, false));
     }
     return out;
   }
@@ -408,18 +543,24 @@
 
   // ---- その他 ----
   $('runBtn').addEventListener('click', () => run(false));
-  for (const id of ['optHalfAlnum','optFullKana','optSpace','optZenSpace','optInvisible','optDateFmt','optTel','hasHeader'])
+  for (const id of ['optHalfAlnum','optFullKana','optSpace','optZenSpace','optInvisible','optDateFmt','optWeekday','optDaysMode','optDaysStyle','optBaseDate','optTel','optMissTh','optMissFill','hasHeader'])
     $(id).addEventListener('change', () => { savePrefs(); if (state) run(id !== 'hasHeader'); });
   $('showBefore').addEventListener('change', () => { document.body.classList.toggle('show-before', $('showBefore').checked); savePrefs(); });
   $('clearBtn').addEventListener('click', () => { $('src').value = ''; state = null; $('resultArea').hidden = true; $('stats').textContent = ''; });
   $('sampleBtn').addEventListener('click', () => {
     $('src').value = [
-      ['氏名', 'フリガナ', '電話番号', '郵便番号', '生年月日', '所属'],
-      ['山田　太郎 ', 'ﾔﾏﾀﾞ ﾀﾛｳ', '０９０１２３４５６７８', '８１１１２３４', 'S55.4.1', 'ＩＴ推進室'],
-      ['佐藤 花子', 'サトウ　ハナコ', '(03)1234-5678', '〒100-0001', '1985年12月3日', '総務課'],
-      ['山田 太郎', 'ヤマダ タロウ', '090-1234-5678', '811-1234', '1980/04/01', 'IT推進室'],
-      ['鈴木\u200B一郎', 'スズキ  イチロウ', '0120123456', '1500002', '令和元年5月1日', '医事課 '],
-      ['佐藤 花子', 'サトウ ハナコ', '03-1234-5678', '100-0001', '1985/12/3', '総務課'],
+      ['氏名', 'フリガナ', '電話番号', '郵便番号', '受付日', '所属', '備考'],
+      ['山田　太郎 ', 'ﾔﾏﾀﾞ ﾀﾛｳ', '０９０１２３４５６７８', '８１１１２３４', 'R8.12.1', 'ＩＴ推進室', ''],
+      ['佐藤 花子', 'サトウ　ハナコ', '(03)1234-5678', '〒100-0001', '2026年12月3日(木)', '総務課', ''],
+      ['山田 太郎', 'ヤマダ タロウ', '090-1234-5678', '811-1234', '20261201', 'IT推進室', ''],
+      ['鈴木\u200B一郎', 'スズキ  イチロウ', '0120123456', '1500002', 'Dec 10, 2026', '医事課 ', '要折返し'],
+      ['佐藤 花子', 'サトウ ハナコ', '03-1234-5678', '100-0001', '2026/12/3', '総務課', ''],
+      ['高橋 次郎', 'タカハシ ジロウ', '092-123-4567', '812-0011', '', '総務課', ''],
+      ['田中 三郎', 'タナカ サブロウ', '080-1111-2222', '813-0001', '16 December 2026', '医事課', ''],
+      ['伊藤 四郎', 'イトウ シロウ', '070-3333-4444', '814-0002', '令和8年12月15日', 'IT推進室', ''],
+      ['渡辺 五郎', 'ワタナベ ゴロウ', '090-5555-6666', '815-0003', '2026-12-14', '総務課', ''],
+      ['中村 六郎', 'ナカムラ ロクロウ', '090-7777-8888', '816-0004', 'R08/12/11', '医事課', ''],
+      ['小林 七郎', 'コバヤシ シチロウ', '090-9999-0000', '817-0005', '2026.12.9', '総務課', '']
     ].map(r => r.join('\t')).join('\n');
     run(false);
   });
