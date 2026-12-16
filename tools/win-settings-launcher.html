@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>Windows設定ランチャー</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --card: #fff; --fg: #1d232b; --sub: #5b6573; --line: #dde1e7;
+    --accent: #2563eb; --accent-bg: #e8effd; --code-bg: #f1f3f6;
+    --admin: #b45309; --admin-bg: #fdf1e1; --danger: #b91c1c; --danger-bg: #fdeaea;
+    --ok: #15803d; --ok-bg: #e3f5e8; --info: #6d28d9; --info-bg: #f0e9fd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181d; --card: #1e232a; --fg: #e5e8ec; --sub: #9aa4b1; --line: #333b45;
+      --accent: #7aa7ff; --accent-bg: #23314a; --code-bg: #262c35;
+      --admin: #f0b264; --admin-bg: #3b2c18; --danger: #f28b8b; --danger-bg: #3d2020;
+      --ok: #6fd08c; --ok-bg: #1b3524; --info: #c6a6f0; --info-bg: #2e2340;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; margin: 0; background: var(--bg); color: var(--fg); line-height: 1.6; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 1rem; }
+  a.back { font-size: .9rem; color: var(--accent); }
+  h1 { font-size: 1.5rem; margin: .4rem 0 .1rem; }
+  .lead { color: var(--sub); margin: 0 0 .6rem; font-size: .92rem; }
+  code, .mono, textarea.out { font-family: "Cascadia Mono", Consolas, "BIZ UDGothic", "MS Gothic", monospace; }
+  button { font: inherit; cursor: pointer; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: .4rem .75rem; font-size: .9rem; text-decoration: none; display: inline-block; line-height: 1.4; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #10151c; } }
+  .btn.small { font-size: .8rem; padding: .2rem .55rem; }
+  .btn.done { color: var(--ok); border-color: var(--ok); }
+
+  .maintabs { display: flex; gap: .4rem; margin: .4rem 0 0; border-bottom: 2px solid var(--line); flex-wrap: wrap; }
+  .maintab { border: 1px solid var(--line); border-bottom: none; background: var(--card); color: var(--sub); padding: .5rem 1.1rem; border-radius: 10px 10px 0 0; font-size: 1rem; margin-bottom: -2px; }
+  .maintab.on { color: var(--accent); font-weight: 700; border-color: var(--accent); border-bottom: 2px solid var(--bg); background: var(--bg); }
+  .maintab .n { font-size: .78rem; opacity: .7; margin-left: .3rem; }
+
+  .controls { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: .6rem 0 .5rem; border-bottom: 1px solid var(--line); }
+  .searchrow { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  input[type=search] { flex: 1 1 300px; font-size: 1.02rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
+  input[type=search]:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .cats { display: flex; gap: .3rem; margin-top: .45rem; flex-wrap: wrap; }
+  .cat { border: 1px solid transparent; background: none; color: var(--sub); border-radius: 6px; padding: .12rem .55rem; font-size: .85rem; }
+  .cat:hover { color: var(--fg); }
+  .cat.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .cat .n { font-size: .75rem; opacity: .7; margin-left: .2rem; }
+  .status { color: var(--sub); font-size: .85rem; margin: .6rem 0 .3rem; }
+  .empty { text-align: center; color: var(--sub); padding: 3rem 1rem; }
+
+  /* ランチャー */
+  h2.group { font-size: 1.05rem; margin: 1.1rem 0 .4rem; padding-left: .5rem; border-left: 4px solid var(--accent); }
+  .lgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: .55rem; }
+  .lcard { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .7rem; display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+  .lhead { display: flex; align-items: flex-start; gap: .4rem; }
+  .lname { font-weight: 700; flex: 1; }
+  .kind { font-size: .7rem; border-radius: 4px; padding: .02rem .4rem; border: 1px solid var(--line); color: var(--sub); white-space: nowrap; }
+  .kind.k-set { color: var(--accent); border-color: var(--accent); }
+  .kind.k-msc { color: var(--admin); border-color: var(--admin); }
+  .kind.k-cpl { color: var(--info); border-color: var(--info); }
+  .ldesc { font-size: .84rem; color: var(--sub); }
+  .lcmd { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+  .lcmd code { flex: 1 1 160px; background: var(--code-bg); border-radius: 6px; padding: .15rem .45rem; font-size: .86rem; word-break: break-all; }
+  .star { background: none; border: none; font-size: 1.2rem; line-height: 1; color: var(--line); padding: 0 .1rem; }
+  .star.on { color: #e3a008; }
+  .hint { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .8rem; font-size: .86rem; color: var(--sub); margin: .6rem 0 0; }
+  .hint b { color: var(--fg); }
+  kbd { font-family: inherit; font-size: .8rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; background: var(--card); color: var(--fg); }
+
+  /* コマンド作成 */
+  .builder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; margin-top: .6rem; }
+  @media (max-width: 960px) { .builder { grid-template-columns: 1fr; } .outpane { position: static !important; } }
+  .tlist h2.group:first-child { margin-top: .2rem; }
+  .trow { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .45rem .7rem; margin-bottom: .4rem; }
+  .trow.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .trow > label.tl { display: flex; gap: .55rem; align-items: flex-start; cursor: pointer; }
+  .trow input[type=checkbox] { margin-top: .3rem; width: 1.05rem; height: 1.05rem; flex: none; accent-color: var(--accent); }
+  .tname { font-weight: 650; }
+  .badges { display: inline-flex; gap: .25rem; flex-wrap: wrap; margin-left: .3rem; vertical-align: 1px; }
+  .badge { font-size: .68rem; border-radius: 4px; padding: .02rem .35rem; white-space: nowrap; font-weight: 600; }
+  .b-admin { color: var(--admin); background: var(--admin-bg); }
+  .b-danger { color: var(--danger); background: var(--danger-bg); }
+  .b-re { color: var(--info); background: var(--info-bg); }
+  .b-ver { color: var(--sub); border: 1px solid var(--line); font-weight: 500; }
+  .tdesc { font-size: .84rem; color: var(--sub); margin: .05rem 0 0; }
+  .twarn { font-size: .8rem; color: var(--danger); margin: .2rem 0 0; }
+  .opts { display: flex; gap: .35rem .8rem; flex-wrap: wrap; margin: .35rem 0 .1rem 1.6rem; font-size: .85rem; }
+  .opts label { display: inline-flex; align-items: center; gap: .3rem; color: var(--sub); }
+  .opts select, .opts input { font: inherit; font-size: .85rem; padding: .15rem .35rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
+  .opts input[type=number] { width: 5.2rem; }
+  .opts input[type=text] { width: 13rem; }
+  .optnote { flex-basis: 100%; font-size: .78rem; color: var(--sub); margin-top: -.15rem; }
+  .optnote.err { color: var(--danger); font-weight: 600; }
+  .chk { margin: .3rem 0 0 1.6rem; font-size: .8rem; border-radius: 6px; padding: .15rem .5rem; display: inline-block; }
+  .chk.ok { color: var(--ok); background: var(--ok-bg); }
+  .chk.ng { color: var(--admin); background: var(--admin-bg); }
+  .chk.na { color: var(--sub); background: var(--code-bg); }
+
+  .outpane { position: sticky; top: .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; max-height: calc(100vh - 1.2rem); overflow: auto; }
+  .outpane h3 { margin: 0 0 .4rem; font-size: 1rem; }
+  .row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: .35rem 0; }
+  .row .lbl { font-size: .82rem; color: var(--sub); min-width: 4.2em; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--card); color: var(--fg); padding: .3rem .7rem; font-size: .86rem; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .seg button.on { color: #10151c; } }
+  .seg button:disabled { opacity: .4; cursor: not-allowed; }
+  textarea.out { width: 100%; min-height: 300px; height: 42vh; font-size: .8rem; line-height: 1.45; border: 1px solid var(--line); border-radius: 8px; padding: .5rem; background: var(--code-bg); color: var(--fg); resize: vertical; white-space: pre; }
+  textarea.paste { width: 100%; min-height: 90px; font-size: .8rem; border: 1px solid var(--line); border-radius: 8px; padding: .4rem; background: var(--card); color: var(--fg); }
+  .notes { font-size: .83rem; margin: .4rem 0 0; padding-left: 1.2rem; }
+  .notes li { margin: .1rem 0; }
+  .notes li.warn { color: var(--danger); }
+  .howto { font-size: .83rem; background: var(--code-bg); border-radius: 8px; padding: .5rem .7rem; margin-top: .5rem; }
+  .howto ol { margin: .2rem 0 0; padding-left: 1.3rem; }
+  .howto code { background: var(--card); border-radius: 4px; padding: 0 .3rem; }
+  .howto .ex { color: var(--sub); font-size: .78rem; display: block; }
+  .selbar { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin-top: .45rem; font-size: .85rem; color: var(--sub); }
+  footer { color: var(--sub); font-size: .8rem; margin: 1.5rem 0 1rem; }
+  .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: .45rem 1rem; border-radius: 8px; font-size: .9rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: .95; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>Windows設定ランチャー</h1>
+<p class="lead">Windowsの設定画面へすぐ飛べるリンク集と、設定を変えるコマンド（PowerShell・.reg・.bat）を組み立てる道具です。ブラウザからWindowsの設定を直接変えることはできないので、作ったコマンドはご自身で実行します。変更前の値を自動で保存して<b>元に戻すファイル</b>も作ります。このツールはブラウザ内だけで動作し、入力内容はどこにも送信されません。</p>
+
+<div class="maintabs" role="tablist">
+  <button class="maintab" data-tab="launch" role="tab">設定画面を開く<span class="n" id="nLaunch"></span></button>
+  <button class="maintab" data-tab="build" role="tab">コマンドを作る<span class="n" id="nBuild"></span></button>
+</div>
+
+<!-- ============ 設定画面を開く ============ -->
+<section id="paneLaunch">
+  <div class="controls">
+    <div class="searchrow">
+      <input id="lq" type="search" placeholder="検索（例: 解像度 / プリンター / Wi-Fi / スタートアップ / 環境変数）　/ キーで移動" autocomplete="off">
+      <button class="btn" id="favOnly" title="★を付けたものだけ表示">★ お気に入りだけ</button>
+    </div>
+    <div class="cats" id="lcats"></div>
+  </div>
+  <div class="hint">
+    <b>「開く」</b>は設定アプリの画面を直接開きます（ブラウザが「設定を開きますか？」と確認したら「開く」を押してください）。
+    コントロールパネルや管理ツールはブラウザからは開けないので、<b>「コピー」</b>してから <kbd>Win</kbd>+<kbd>R</kbd>（ファイル名を指定して実行）に貼り付けて <kbd>Enter</kbd> を押します。設定アプリの画面もこの方法で開けます。
+  </div>
+  <div class="status" id="lstatus"></div>
+  <div id="lgroups"></div>
+</section>
+
+<!-- ============ コマンドを作る ============ -->
+<section id="paneBuild" hidden>
+  <div class="controls">
+    <div class="searchrow">
+      <input id="tq" type="search" placeholder="変えたい設定を検索（例: 拡張子 / 右クリック / スリープ / DNS / 広告）" autocomplete="off">
+      <button class="btn" id="selOnly" title="チェックしたものだけ表示">✓ 選んだものだけ</button>
+      <button class="btn" id="clearSel">選択をすべて外す</button>
+    </div>
+    <div class="cats" id="tcats"></div>
+  </div>
+  <div class="builder">
+    <div class="tlist" id="tlist"></div>
+    <aside class="outpane" id="outpane">
+      <h3>できあがったコマンド</h3>
+      <div class="row"><span class="lbl">用途</span>
+        <span class="seg" id="modeSeg">
+          <button data-mode="apply">変更する</button><button data-mode="reset">既定値に戻す</button><button data-mode="check">今の設定を確認</button>
+        </span>
+      </div>
+      <div class="row"><span class="lbl">形式</span>
+        <span class="seg" id="fmtSeg">
+          <button data-fmt="ps">PowerShell (.ps1)</button><button data-fmt="reg">.reg</button><button data-fmt="bat">.bat</button>
+        </span>
+      </div>
+      <div class="row" id="explorerRow"><label><input type="checkbox" id="restartExplorer" checked> 最後にエクスプローラーを再起動して反映する（開いているフォルダーは閉じます）</label></div>
+      <div class="row">
+        <button class="btn primary" id="copyOut">コピー</button>
+        <button class="btn" id="dlOut">ダウンロード</button>
+        <span class="mono" id="fname" style="font-size:.78rem;color:var(--sub)"></span>
+      </div>
+      <ul class="notes" id="notes"></ul>
+      <textarea class="out" id="out" readonly spellcheck="false"></textarea>
+      <div id="checkArea" hidden>
+        <p style="font-size:.84rem;margin:.5rem 0 .2rem">確認用コマンドを実行すると結果が自動でクリップボードに入ります。ここに貼り付けると、各項目に「変更済み／未変更」が表示されます。</p>
+        <textarea class="paste" id="checkPaste" placeholder="ここに確認結果を貼り付け（Ctrl+V）"></textarea>
+      </div>
+      <div class="howto" id="howto"></div>
+    </aside>
+  </div>
+</section>
+
+<footer>
+  <p>「管理者」の印がある項目は、管理者として開いたPowerShell（スタートボタンを右クリック →「ターミナル（管理者）」または「Windows PowerShell（管理者）」）で実行します。会社のPCでは、グループポリシーやセキュリティソフトで変更が禁止・上書きされることがあります。<br>
+  HKCU（ユーザーごとの設定）は「実行したユーザー」に対して変更されます。管理者として別のアカウントのパスワードを入れて実行した場合は、そのアカウントの設定が変わる点に注意してください。<br>
+  「既定値に戻す」は一般的な初期値に戻すもので、PCによっては元の値と違う場合があります。PowerShell形式で「変更する」を実行したときに保存される「元に戻す_日時.ps1」を使うと、変更前の値に正確に戻せます。Windowsのバージョンや更新で効かなくなる項目もあります。</p>
+</footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<!--
+  ===== 設定画面の一覧 =====
+  書式: 「#」で始まる行 = 見出し、それ以外 = 実行する文字列 | 名前 | 説明 | 検索用キーワード
+  ms-settings: / windowsdefender: などは「開く」ボタンでブラウザから直接開けます。それ以外は Win+R 用です。
+-->
+<script type="text/plain" id="launchData">
+#よく使う
+ms-settings: | 設定（ホーム） | 設定アプリを開きます | 設定 トップ
+ms-settings:display | ディスプレイ | 解像度・拡大縮小（文字の大きさ）・複数モニターの配置 | 解像度 画面 拡大 縮小 拡大率 スケール モニター 複数 マルチ 向き 縦
+ms-settings:sound | サウンド | 出力・入力デバイスの選択、音量 | 音 スピーカー マイク ヘッドホン イヤホン 音量
+ms-settings:network-status | ネットワークとインターネット | 接続状態、ネットワークのリセット | ネット 回線 インターネット 接続 リセット
+ms-settings:printers | プリンターとスキャナー | プリンターの追加・削除、既定のプリンター | プリンタ 印刷 スキャナ 追加 既定
+ms-settings:windowsupdate | Windows Update | 更新プログラムの確認・一時停止 | アップデート 更新 パッチ
+ms-settings:appsfeatures | インストールされているアプリ | アプリのアンインストール・修復 | アンインストール 削除 アプリ プログラム
+ms-settings:defaultapps | 既定のアプリ | ブラウザー・PDF・メールなどを開くアプリ | 既定 関連付け 拡張子 ブラウザ PDF メール 開く
+ms-settings:startupapps | スタートアップアプリ | サインイン時に自動で起動するアプリのオン・オフ | 自動起動 起動 スタートアップ 常駐 重い
+ms-settings:about | バージョン情報 | PC名・CPU・メモリ・Windowsのエディション/バージョン、PC名の変更 | PC名 コンピューター名 スペック メモリ CPU バージョン エディション
+taskmgr | タスク マネージャー | 応答しないアプリの終了、CPU・メモリの使用状況（Ctrl+Shift+Esc でも開けます） | タスク 強制終了 重い CPU メモリ プロセス
+control | コントロール パネル | 従来のコントロールパネル | コンパネ 設定
+#システム
+ms-settings:nightlight | 夜間モード | ブルーライトを抑える時間帯の設定 | ブルーライト 夜 目 暖色
+ms-settings:display-advanced | ディスプレイの詳細設定 | リフレッシュレート（Hz）・ディスプレイ情報 | リフレッシュレート Hz 144 60
+ms-settings:display-advancedgraphics | グラフィックの設定 | アプリごとにGPU（高パフォーマンス/省電力）を選ぶ | GPU グラボ グラフィック
+ms-settings:sound-devices | サウンドデバイスの管理 | 音声デバイスの有効・無効 | デバイス 無効 音
+ms-settings:apps-volume | 音量ミキサー | アプリごとの音量と出力先 | 音量 アプリ別 ミキサー
+ms-settings:notifications | 通知 | アプリごとの通知のオン・オフ | 通知 ポップアップ トースト バナー
+ms-settings:quiethours | 集中モード / 応答不可 | 通知を一時的に止める | 集中 応答不可 おやすみ 通知停止
+ms-settings:powersleep | 電源とスリープ（電源とバッテリー） | 画面を消す時間・スリープまでの時間・電源モード | 電源 スリープ 画面オフ 省電力 時間 バッテリー
+ms-settings:batterysaver | バッテリー節約機能 | バッテリーの使用状況、節約機能 | バッテリー 電池 節約
+ms-settings:storagesense | ストレージ | ディスクの使用量、一時ファイルの削除 | ストレージ 容量 ディスク 空き 一時ファイル 掃除
+ms-settings:storagepolicies | ストレージ センサー | 一時ファイルやごみ箱を自動で掃除 | 自動削除 ストレージセンサー
+ms-settings:disksandvolumes | ディスクとボリューム | ドライブ名の変更、パーティション | ドライブ パーティション ボリューム
+ms-settings:savelocations | 新しいコンテンツの保存先 | アプリ・ドキュメントの既定の保存ドライブ | 保存先 ドライブ
+ms-settings:multitasking | マルチタスク | スナップ（ウィンドウを端に寄せる）、Alt+Tab の表示 | スナップ ウィンドウ 分割 AltTab シェイク
+ms-settings:project | このPCへのプロジェクション | 他の機器からこのPCへ画面を映す | 画面 投影 ミラキャスト
+ms-settings:clipboard | クリップボード | クリップボード履歴（Win+V）・同期 | コピー 履歴 WinV
+ms-settings:remotedesktop | リモート デスクトップ | このPCへのリモート接続の許可（Pro以上） | リモート RDP 遠隔
+ms-settings:troubleshoot | トラブルシューティング | トラブルシューティング ツール | 修復 トラブル 不具合
+ms-settings:recovery | 回復 | PCのリセット（初期化）・回復オプション・以前のバージョンに戻す | 初期化 リセット 回復 再インストール 戻す
+ms-settings:activation | ライセンス認証 | Windowsのライセンス状態・プロダクトキーの変更 | ライセンス 認証 プロダクトキー
+ms-settings:deviceencryption | デバイスの暗号化 | BitLocker / デバイス暗号化の状態 | 暗号化 BitLocker
+ms-settings:energyrecommendations | エネルギーの推奨事項 | 省エネのための設定の提案（Windows 11） | 省エネ 電力
+#Bluetoothとデバイス
+ms-settings:bluetooth | Bluetoothとデバイス | Bluetooth機器の追加・削除 | ブルートゥース BT ペアリング イヤホン マウス キーボード
+ms-settings:connecteddevices | デバイス | 接続されたデバイスの一覧 | デバイス 機器 周辺機器
+ms-settings:mousetouchpad | マウス | ポインター速度・ボタンの左右・スクロール量 | マウス ポインタ 速度 スクロール 左利き ホイール
+ms-settings:devices-touchpad | タッチパッド | タッチパッドのジェスチャー・感度 | タッチパッド トラックパッド ジェスチャ
+ms-settings:typing | 入力 | タッチキーボード・入力候補・自動修正 | 入力 タイピング 予測 候補
+ms-settings:pen | ペンと Windows Ink | ペンのボタン・手書き | ペン スタイラス 手書き
+ms-settings:autoplay | 自動再生 | USBメモリやDVDを入れたときの動作 | 自動再生 USB DVD オートプレイ
+ms-settings:usb | USB | USB接続の通知・省電力 | USB
+ms-settings:mobile-devices | スマートフォン連携 | スマートフォンとの連携 | スマホ iPhone Android 連携
+ms-settings:camera | カメラ | 接続されたカメラの設定 | カメラ Webカメラ
+#ネットワーク
+ms-settings:network-wifi | Wi-Fi | Wi-Fiのオン・オフ、ランダムなハードウェアアドレス | 無線 WiFi ワイファイ
+ms-settings:network-wifisettings | 既知のネットワークの管理 | 保存したWi-Fiの削除（「削除」で接続情報を忘れる） | WiFi 削除 忘れる 保存
+ms-settings:network-ethernet | イーサネット | 有線LANの設定（IP・DNSの手動設定、従量制） | 有線 LAN IP DNS 固定
+ms-settings:network-vpn | VPN | VPN接続の追加・接続 | VPN 社外 リモート
+ms-settings:network-proxy | プロキシ | プロキシサーバーの設定 | プロキシ proxy PAC
+ms-settings:network-mobilehotspot | モバイル ホットスポット | このPCのネット接続を共有 | テザリング ホットスポット 共有
+ms-settings:network-airplanemode | 機内モード | 機内モードのオン・オフ | 飛行機 機内
+ms-settings:network-advancedsettings | ネットワークの詳細設定 | アダプターの有効/無効・ネットワークのリセット | アダプター リセット 詳細
+ms-settings:network-dialup | ダイヤルアップ | ダイヤルアップ接続 | ダイヤルアップ PPPoE
+ms-settings:datausage | データ使用状況 | アプリごとの通信量 | 通信量 データ量 ギガ
+ms-availablenetworks: | 利用できるWi-Fiの一覧 | タスクバーのWi-Fi一覧を開きます | WiFi 一覧 接続
+ncpa.cpl | ネットワーク接続（アダプター一覧） | アダプターのプロパティ・IPアドレスの手動設定（従来の画面） | アダプター IP 固定 プロパティ 有線 無線 ncpa
+control /name Microsoft.NetworkAndSharingCenter | ネットワークと共有センター | 従来のネットワーク画面 | 共有 ネットワーク
+#個人用設定
+ms-settings:personalization | 個人用設定 | 背景・色・テーマなど | 個人 カスタマイズ
+ms-settings:personalization-background | 背景 | 壁紙の変更・スライドショー | 壁紙 背景 画像
+ms-settings:colors | 色 | ダークモード・アクセントカラー・透明効果 | ダーク ライト 黒 色 テーマ 透明
+ms-settings:themes | テーマ | テーマ・デスクトップアイコンの設定 | テーマ デスクトップアイコン ごみ箱
+ms-settings:lockscreen | ロック画面 | ロック画面の画像・表示する情報 | ロック 画面 スポットライト
+ms-settings:fonts | フォント | フォントの一覧・追加 | フォント 書体
+ms-settings:personalization-start | スタート | スタートメニューの表示内容 | スタート メニュー おすすめ
+ms-settings:personalization-start-places | スタートに表示するフォルダー | 電源ボタン横に表示するフォルダー | スタート フォルダー
+ms-settings:taskbar | タスクバー | タスクバーの項目・配置・自動的に隠す | タスクバー 左寄せ 隠す 通知領域 アイコン
+ms-settings:personalization-textinput | テキスト入力 | タッチキーボードのテーマ・入力インジケーター | タッチキーボード
+#アプリ
+ms-settings:optionalfeatures | オプション機能 | 追加機能のインストール（RSAT など） | オプション 機能 追加
+ms-settings:appsforwebsites | Webサイト用のアプリ | リンクをアプリで開く設定 | リンク アプリ
+ms-settings:videoplayback | ビデオの再生 | 動画再生の設定 | ビデオ 動画 HDR
+appwiz.cpl | プログラムと機能 | アンインストール（従来の画面）・Windowsの機能へのリンク | アンインストール 削除 プログラム 機能
+optionalfeatures | Windowsの機能の有効化または無効化 | .NET Framework 3.5・Hyper-V・Telnet など | .NET 3.5 Hyper-V Telnet 機能 有効化 SMB
+#アカウント
+ms-settings:yourinfo | ユーザーの情報 | アカウントの画像・Microsoftアカウント | アカウント 写真
+ms-settings:emailandaccounts | メールとアカウント | 他のアプリで使うアカウント | メール アカウント
+ms-settings:signinoptions | サインイン オプション | PIN・パスワード・顔認証・指紋・動的ロック | PIN パスワード 顔 指紋 Hello サインイン ログイン
+ms-settings:signinoptions-dynamiclock | 動的ロック | スマホが離れたら自動でロック | 動的ロック 自動ロック
+ms-settings:otherusers | 他のユーザー | ユーザーの追加・削除 | ユーザー 追加 削除 アカウント作成
+ms-settings:workplace | 職場または学校にアクセスする | 会社・学校のアカウントの接続 | 職場 学校 Entra Azure AD
+ms-settings:backup | Windows バックアップ | OneDriveへのバックアップ・同期 | バックアップ 同期 OneDrive
+ms-settings:sync | 設定の同期 | 設定の同期（Windows 10） | 同期
+netplwiz | ユーザー アカウント（詳細） | ユーザー管理の従来画面。自動サインインの設定などに使います | 自動ログイン 自動サインイン ユーザー パスワード
+control /name Microsoft.CredentialManager | 資格情報マネージャー | 保存されたパスワード（共有フォルダー・Webなど）の確認・削除 | パスワード 資格情報 保存 削除 共有
+#時刻と言語
+ms-settings:dateandtime | 日付と時刻 | 時刻の自動設定・タイムゾーン・今すぐ同期 | 時刻 時計 タイムゾーン 同期 ずれ
+ms-settings:regionformatting | 地域 | 日付や数値の表示形式 | 地域 表示形式 日付 形式
+ms-settings:regionlanguage | 言語と地域 | 表示言語・キーボード（入力方式）の追加 | 言語 キーボード 英語 追加
+ms-settings:regionlanguage-jpnime | Microsoft IME（日本語） | 日本語入力の設定（予測入力・キー設定・ユーザー辞書） | IME 日本語 変換 辞書 予測 かな
+ms-settings:keyboard | 入力（キーボード） | 入力方式の切り替え | キーボード 入力方式
+ms-settings:keyboard-advanced | キーボードの詳細設定 | 既定の入力方式・言語バー | 言語バー 入力方式 既定
+ms-settings:speech | 音声認識 | 音声認識の言語 | 音声 認識
+timedate.cpl | 日付と時刻（従来の画面） | インターネット時刻サーバーの変更・追加の時計 | 時刻 時計 NTP 時刻サーバー
+intl.cpl | 地域（従来の画面） | 日付・通貨の形式、Unicode非対応プログラムの言語（文字化け対策） | 地域 文字化け Unicode 和暦 形式 管理
+#ゲーム
+ms-settings:gaming-gamebar | Xbox Game Bar | Win+G のゲームバー | ゲームバー Xbox WinG
+ms-settings:gaming-gamedvr | キャプチャ | 画面録画の保存先・品質 | 録画 キャプチャ
+ms-settings:gaming-gamemode | ゲーム モード | ゲーム モードのオン・オフ | ゲームモード
+#アクセシビリティ
+ms-settings:easeofaccess-display | テキストのサイズ | 文字だけを大きくする | 文字 大きく テキスト サイズ 見やすく
+ms-settings:easeofaccess-visualeffects | 視覚効果 | アニメーション・透明効果・スクロールバー常時表示 | アニメーション 透明 スクロールバー
+ms-settings:easeofaccess-mousepointer | マウス ポインターとタッチ | ポインターの大きさ・色 | ポインター カーソル 大きく 色
+ms-settings:easeofaccess-cursor | テキスト カーソル | 文字カーソルの太さ・インジケーター | カーソル 太さ
+ms-settings:easeofaccess-magnifier | 拡大鏡 | 画面の一部を拡大（Win+プラス） | 拡大鏡 ルーペ
+ms-settings:easeofaccess-colorfilter | カラー フィルター | 色覚サポート・白黒表示 | 色覚 フィルター グレースケール
+ms-settings:easeofaccess-highcontrast | コントラスト テーマ | ハイコントラスト | コントラスト 見やすく
+ms-settings:easeofaccess-narrator | ナレーター | 画面の読み上げ | 読み上げ ナレーター
+ms-settings:easeofaccess-audio | オーディオ | モノラルオーディオ・通知の点滅 | モノラル 音声
+ms-settings:easeofaccess-closedcaptioning | 字幕 | 字幕の表示スタイル | 字幕
+ms-settings:easeofaccess-speechrecognition | 音声入力・音声アクセス | 声でPCを操作 | 音声 操作
+ms-settings:easeofaccess-keyboard | キーボード（アクセシビリティ） | 固定キー・フィルターキー・スクリーンキーボード・PrintScreenキーの動作 | 固定キー フィルターキー スクリーンキーボード PrintScreen プリントスクリーン
+ms-settings:easeofaccess-mouse | マウス キー | テンキーでマウスを操作 | マウスキー テンキー
+osk | スクリーン キーボード | 画面上のキーボード | キーボード 画面
+#プライバシーとセキュリティ
+windowsdefender: | Windows セキュリティ | ウイルス対策・ファイアウォール・アプリ制御（Windows Security アプリ） | ウイルス セキュリティ Defender ファイアウォール スキャン
+ms-settings:windowsdefender | Windows セキュリティ（設定内） | Windows セキュリティの概要 | セキュリティ Defender
+ms-settings:findmydevice | デバイスの検索 | 紛失したPCの場所を探す | 紛失 位置
+ms-settings:developers | 開発者向け | 開発者モード・ファイル拡張子の表示など | 開発者 開発者モード sudo
+ms-settings:privacy | プライバシー（全般） | プライバシー設定の一覧 | プライバシー
+ms-settings:privacy-general | 全般（広告IDなど） | 広告ID・おすすめの表示 | 広告 ID おすすめ
+ms-settings:privacy-speech | 音声認識（プライバシー） | オンライン音声認識 | 音声
+ms-settings:privacy-speechtyping | 手書き入力と入力の個人用設定 | 入力履歴の利用 | 手書き 入力 辞書
+ms-settings:privacy-feedback | 診断とフィードバック | 診断データの送信・フィードバックの頻度 | 診断 テレメトリ フィードバック
+ms-settings:privacy-activityhistory | アクティビティの履歴 | 操作履歴の保存 | 履歴 アクティビティ タイムライン
+ms-settings:search-permissions | 検索のアクセス許可 | セーフサーチ・クラウド検索・検索履歴 | 検索 履歴 Bing
+ms-settings:search | Windows の検索 | 検索インデックスの対象 | インデックス 検索 遅い
+ms-settings:privacy-location | 位置情報 | 位置情報のオン・オフ、アプリごとの許可 | 位置 GPS 場所
+ms-settings:privacy-webcam | カメラ（プライバシー） | カメラを使えるアプリ | カメラ 許可 Webカメラ
+ms-settings:privacy-microphone | マイク（プライバシー） | マイクを使えるアプリ | マイク 許可 音が入らない
+ms-settings:privacy-notifications | 通知（プライバシー） | 通知にアクセスできるアプリ | 通知
+ms-settings:privacy-documents | ドキュメント（プライバシー） | ドキュメントにアクセスできるアプリ | ドキュメント 許可
+ms-settings:privacy-pictures | ピクチャ（プライバシー） | 画像にアクセスできるアプリ | 画像 写真 許可
+ms-settings:privacy-broadfilesystemaccess | ファイル システム | ファイル全体にアクセスできるアプリ | ファイル 許可
+ms-settings:privacy-backgroundapps | バックグラウンド アプリ | バックグラウンドで動くアプリ（Windows 10） | バックグラウンド 常駐
+ms-settings:privacy-appdiagnostics | アプリの診断 | 他のアプリの診断情報へのアクセス | 診断
+ms-settings:privacy-automaticfiledownloads | ファイルの自動ダウンロード | OneDriveなどの自動ダウンロード許可 | ダウンロード OneDrive
+firewall.cpl | Windows Defender ファイアウォール | ファイアウォールの有効/無効・アプリの許可（従来の画面） | ファイアウォール 許可 ブロック
+wf.msc | セキュリティが強化されたファイアウォール | 受信/送信の規則を細かく設定 | ファイアウォール 規則 ポート
+#Windows Update
+ms-settings:windowsupdate-action | 更新プログラムを今すぐ確認 | 更新の確認を開始 | 更新 確認 アップデート
+ms-settings:windowsupdate-history | 更新の履歴 | インストール済みの更新・更新のアンインストール | 履歴 KB アンインストール
+ms-settings:windowsupdate-options | 詳細オプション | 他のMicrosoft製品の更新・従量制課金・アクティブ時間 | 詳細 Office 更新
+ms-settings:windowsupdate-activehours | アクティブ時間 | 自動再起動しない時間帯 | アクティブ 時間 再起動
+ms-settings:windowsupdate-restartoptions | 再起動のオプション | 更新後の再起動のスケジュール | 再起動 スケジュール
+ms-settings:windowsupdate-optionalupdates | オプションの更新プログラム | ドライバーなどの任意の更新 | ドライバー オプション
+ms-settings:delivery-optimization | 配信の最適化 | 他のPCとの更新データの共有・帯域制限 | 配信 最適化 P2P 帯域
+ms-settings:windowsinsider | Windows Insider Program | プレビュー版の参加 | インサイダー
+#コントロールパネル（従来の画面）
+sysdm.cpl | システムのプロパティ | コンピューター名・ドメイン/ワークグループ・環境変数・リモート | システム プロパティ ワークグループ ドメイン 参加
+SystemPropertiesAdvanced | システムの詳細設定 | 環境変数・仮想メモリ・起動と回復 | 環境変数 PATH パス 仮想メモリ ページファイル
+SystemPropertiesPerformance | パフォーマンス オプション | 視覚効果（アニメーションを切って軽くする）・仮想メモリ | 視覚効果 アニメーション 軽く 速く パフォーマンス
+SystemPropertiesProtection | システムの保護 | 復元ポイントの作成・システムの復元 | 復元ポイント システムの復元 保護
+SystemPropertiesRemote | リモートの設定 | リモートアシスタンス・リモートデスクトップの許可 | リモート アシスタンス RDP
+SystemPropertiesComputerName | コンピューター名の変更 | PC名・ワークグループの変更 | PC名 コンピューター名 ワークグループ
+rundll32.exe sysdm.cpl,EditEnvironmentVariables | 環境変数（ユーザー） | 自分の環境変数を直接編集（管理者不要） | 環境変数 PATH パス ユーザー
+powercfg.cpl | 電源オプション | 電源プランの選択・電源ボタンの動作・高速スタートアップ | 電源プラン 高パフォーマンス 電源ボタン 高速スタートアップ カバー 蓋
+main.cpl | マウスのプロパティ | ダブルクリック速度・ポインターの精度・ポインターの形 | マウス ダブルクリック ポインター 精度 加速
+mmsys.cpl | サウンド（従来の画面） | 再生/録音デバイスの詳細・通信時の音量調整 | サウンド 録音 再生 デバイス 既定 モノラル
+inetcpl.cpl | インターネット オプション | プロキシ（LANの設定）・信頼済みサイト・証明書 | インターネットオプション プロキシ 信頼済み 証明書 IE
+desk.cpl | ディスプレイ設定 | ディスプレイ設定を開きます | ディスプレイ 解像度
+control /name Microsoft.DevicesAndPrinters | デバイスとプリンター | 従来のプリンター一覧（印刷設定・プロパティ） | プリンター 印刷 既定 デバイス
+control /name Microsoft.FolderOptions | エクスプローラーのオプション | 拡張子・隠しファイルの表示、クイックアクセスの履歴 | 拡張子 隠しファイル フォルダーオプション 表示
+control /name Microsoft.IndexingOptions | インデックスのオプション | 検索インデックスの再構築・対象フォルダー | インデックス 再構築 検索 遅い
+control /name Microsoft.Fonts | フォント（フォルダー） | フォントの一覧・削除 | フォント 削除
+control /name Microsoft.Keyboard | キーボードのプロパティ | キーの表示までの待ち時間・リピートの速さ | キーボード リピート 速度
+control /name Microsoft.UserAccounts | ユーザー アカウント | ユーザーアカウントの管理・UAC設定 | ユーザー アカウント UAC
+UserAccountControlSettings | ユーザー アカウント制御（UAC）の設定 | 「このアプリが変更を加えることを許可しますか」の通知レベル | UAC 許可 通知 ポップアップ
+control /name Microsoft.BitLockerDriveEncryption | BitLocker ドライブ暗号化 | BitLockerの管理・回復キーのバックアップ（Pro以上） | BitLocker 暗号化 回復キー
+control /name Microsoft.FileHistory | ファイル履歴 | ファイルの自動バックアップ | バックアップ ファイル履歴
+control /name Microsoft.BackupAndRestore | バックアップと復元（Windows 7） | システムイメージの作成 | システムイメージ バックアップ
+control /name Microsoft.Troubleshooting | トラブルシューティング（従来） | 従来のトラブルシューティング | トラブル
+control /name Microsoft.ColorManagement | 色の管理 | モニターのカラープロファイル | 色 カラープロファイル ICC
+control /name Microsoft.PhoneAndModem | 電話とモデム | ダイヤル情報 | 電話 モデム FAX
+control /name Microsoft.RemoteAppAndDesktopConnections | RemoteApp とデスクトップ接続 | 社内のRemoteApp | RemoteApp
+control /name Microsoft.SyncCenter | 同期センター | オフラインファイル | 同期 オフラインファイル
+control /name Microsoft.AutoPlay | 自動再生（従来の画面） | メディアごとの自動再生の動作 | 自動再生
+control /name Microsoft.AdministrativeTools | Windows ツール / 管理ツール | 管理ツールの一覧 | 管理ツール Windowsツール
+shell:::{ED7BA470-8E54-465E-825C-99712043E01C} | すべてのタスク（全設定の一覧） | コントロールパネルの全項目を1画面に並べたもの（通称 GodMode） | 全部 一覧 GodMode ゴッドモード
+joy.cpl | ゲーム コントローラー | ゲームパッドの確認・調整 | ゲームパッド コントローラー ジョイスティック
+hdwwiz | ハードウェアの追加 | 古いデバイスを手動で追加 | ハードウェア 追加 ドライバー
+#管理ツール（.msc）
+devmgmt.msc | デバイス マネージャー | ドライバーの更新・無効化・不明なデバイスの確認 | デバイス ドライバー 不明 認識しない
+diskmgmt.msc | ディスクの管理 | パーティション・フォーマット・ドライブ文字の変更 | ディスク パーティション フォーマット ドライブ文字 初期化
+services.msc | サービス | サービスの開始・停止・スタートアップの種類 | サービス 停止 開始 自動
+eventvwr.msc | イベント ビューアー | エラーや警告のログを確認 | ログ エラー イベント 原因 調査
+taskschd.msc | タスク スケジューラ | 決まった時刻にプログラムを自動実行 | スケジュール 自動実行 定期 タスク
+compmgmt.msc | コンピューターの管理 | ディスク・デバイス・サービス・共有フォルダーなどをまとめた画面 | 管理 コンピューターの管理
+lusrmgr.msc | ローカル ユーザーとグループ | ユーザーとグループの管理（Pro以上） | ユーザー グループ Administrators
+gpedit.msc | ローカル グループ ポリシー エディター | ポリシーによる細かい設定（Pro以上） | グループポリシー ポリシー GPO
+secpol.msc | ローカル セキュリティ ポリシー | パスワードポリシー・監査（Pro以上） | セキュリティポリシー パスワード 監査
+rsop.msc | ポリシーの結果セット | 適用中のグループポリシーの確認 | ポリシー 結果 適用
+fsmgmt.msc | 共有フォルダー | このPCの共有フォルダー・接続中のユーザー | 共有 フォルダー セッション
+certmgr.msc | 証明書（ユーザー） | 自分の証明書ストア | 証明書 ユーザー
+certlm.msc | 証明書（ローカル コンピューター） | PC全体の証明書ストア（管理者） | 証明書 コンピューター ルート
+perfmon.msc | パフォーマンス モニター | 性能の記録・データ コレクター | パフォーマンス 性能 監視
+printmanagement.msc | 印刷の管理 | プリンター・ドライバー・ポートの一括管理（Pro以上） | プリンター ドライバー 削除 ポート
+tpm.msc | TPM の管理 | TPM（セキュリティチップ）の状態 | TPM セキュリティチップ
+wmimgmt.msc | WMI コントロール | WMIの設定 | WMI
+comexp.msc | コンポーネント サービス | COM+ / DCOM の設定 | COM DCOM
+#システム ツール
+msconfig | システム構成 | 起動オプション（セーフモード）・ブートの設定 | セーフモード 起動 ブート msconfig
+msinfo32 | システム情報 | ハードウェア・ドライバー・BIOSの詳細情報 | システム情報 BIOS ハードウェア 詳細
+resmon | リソース モニター | どのプロセスがディスク・ネットワークを使っているか | リソース ディスク ネットワーク 使用状況
+perfmon /rel | 信頼性モニター | 日ごとのエラー・クラッシュの履歴 | 信頼性 クラッシュ エラー 履歴
+regedit | レジストリ エディター | レジストリの確認・編集（慎重に） | レジストリ regedit
+dxdiag | DirectX 診断ツール | グラフィック・サウンドの情報 | DirectX グラフィック 診断
+winver | Windows のバージョン情報 | バージョン・ビルド番号を表示 | バージョン ビルド
+cleanmgr | ディスク クリーンアップ | 不要ファイルの削除（「システムファイルのクリーンアップ」で更新ファイルも） | クリーンアップ 掃除 容量 空き
+dfrgui | ドライブの最適化 | デフラグ・SSDのTrim | デフラグ 最適化 SSD Trim
+mdsched | Windows メモリ診断 | 再起動してメモリを検査 | メモリ 診断 検査
+rstrui | システムの復元 | 復元ポイントの時点に戻す | 復元 システムの復元 戻す
+mstsc | リモート デスクトップ接続 | 他のPCへリモート接続 | リモート RDP 接続
+eudcedit | 外字エディター | 外字（オリジナルの文字）の作成 | 外字 文字 作成
+charmap | 文字コード表 | 記号や特殊文字を探してコピー | 記号 特殊文字 文字コード
+odbcad32 | ODBC データ ソース | データベース接続（DSN）の設定 | ODBC データベース DSN
+iscsicpl | iSCSI イニシエーター | iSCSIストレージの接続 | iSCSI
+credwiz | 資格情報のバックアップと復元 | 保存済み資格情報のバックアップ | 資格情報 バックアップ
+fsquirt | Bluetooth ファイル転送 | Bluetoothでファイルを送受信 | Bluetooth ファイル 送信
+mblctr | モビリティ センター | 明るさ・音量・バッテリーなどをまとめて調整（ノートPC） | モビリティ ノート
+sndvol | 音量ミキサー（従来） | 従来の音量ミキサー | 音量 ミキサー
+colorcpl | 色の管理（直接） | カラープロファイルの管理 | 色 カラープロファイル
+cttune | ClearType テキスト チューナー | 文字のにじみを調整 | ClearType 文字 にじみ ぼやけ
+dpiscaling | ディスプレイ（拡大縮小） | 拡大縮小の設定を開きます | DPI 拡大 スケール
+WFS | Windows FAX とスキャン | FAXの送受信・スキャン | FAX ファックス スキャン
+slui | ライセンス認証（従来） | プロダクトキーの入力 | ライセンス プロダクトキー
+psr | ステップ記録ツール | 操作手順の記録（古いWindowsのみ） | 手順 記録
+snippingtool | Snipping Tool | 画面の切り取り（Win+Shift+S） | スクリーンショット 切り取り キャプチャ
+ms-screenclip: | 画面の切り取り（すぐ開始） | 画面の範囲を選んで切り取り | スクリーンショット 切り取り
+cmd | コマンド プロンプト | コマンドプロンプトを開きます | cmd コマンド
+powershell | Windows PowerShell | PowerShellを開きます | PowerShell
+wt | Windows ターミナル | ターミナルを開きます | ターミナル
+#よく使うフォルダー（shell:）
+shell:startup | スタートアップ フォルダー（自分） | ここにショートカットを置くとサインイン時に自動起動 | スタートアップ 自動起動 フォルダー
+shell:common startup | スタートアップ フォルダー（全ユーザー） | 全ユーザー共通の自動起動 | スタートアップ 全員
+shell:sendto | 送る（SendTo） | 右クリック「送る」に出す項目 | 送る SendTo 右クリック
+shell:appsfolder | すべてのアプリ | インストール済みアプリの一覧（ショートカット作成に便利） | アプリ一覧 ショートカット
+shell:programs | スタートメニューのプログラム（自分） | スタートメニューの項目 | スタートメニュー
+shell:common programs | スタートメニューのプログラム（全ユーザー） | 全ユーザーのスタートメニュー | スタートメニュー 全員
+shell:user pinned | ピン留めした項目 | タスクバー・スタートにピン留めしたショートカット | ピン留め タスクバー
+shell:recent | 最近使った項目 | 最近開いたファイルの履歴 | 最近 履歴
+shell:downloads | ダウンロード | ダウンロード フォルダー | ダウンロード
+shell:desktop | デスクトップ | デスクトップ フォルダー | デスクトップ
+shell:personal | ドキュメント | ドキュメント フォルダー | ドキュメント マイドキュメント
+shell:my pictures | ピクチャ | ピクチャ フォルダー | 画像 写真
+shell:screenshots | スクリーンショット | Win+PrintScreen の保存先 | スクショ スクリーンショット
+shell:templates | テンプレート | 右クリック「新規作成」の元ファイル | 新規作成 テンプレート
+shell:fonts | フォント フォルダー | C:\Windows\Fonts | フォント
+shell:RecycleBinFolder | ごみ箱 | ごみ箱を開きます | ごみ箱
+shell:ConnectionsFolder | ネットワーク接続 | アダプター一覧（ncpa.cpl と同じ） | アダプター ネットワーク
+shell:PrintersFolder | プリンター フォルダー | 従来のプリンター一覧 | プリンター
+shell:ChangeRemoveProgramsFolder | プログラムと機能 | アンインストール画面 | アンインストール
+shell:profile | ユーザー フォルダー | C:\Users\（自分の名前） | ユーザー ホーム
+shell:appdata | AppData\Roaming | アプリの設定ファイル置き場 | AppData Roaming 設定
+shell:local appdata | AppData\Local | アプリのキャッシュ・ローカルデータ | AppData Local キャッシュ
+%temp% | 一時ファイル（TEMP） | 一時ファイル置き場。開いているもの以外は削除してOK | 一時ファイル TEMP 掃除 容量
+%programdata% | ProgramData | 全ユーザー共通のアプリデータ（隠しフォルダー） | ProgramData
+C:\Windows\System32\drivers\etc | hosts のあるフォルダー | hostsファイル（編集は管理者のメモ帳で） | hosts 名前解決
+shell:history | 履歴（IE） | 古いブラウザー履歴 | 履歴
+shell:cache | インターネット一時ファイル | INetCache | キャッシュ
+</script>
+
+<!-- ===== PowerShell の部品（できあがるスクリプトに埋め込みます）===== -->
+<script type="text/plain" id="psCommon">
+function Get-RegBase([string]$Hive) {
+  $h = if ($Hive -eq 'HKLM') { [Microsoft.Win32.RegistryHive]::LocalMachine } else { [Microsoft.Win32.RegistryHive]::CurrentUser }
+  [Microsoft.Win32.RegistryKey]::OpenBaseKey($h, [Microsoft.Win32.RegistryView]::Registry64)
+}
+function Write-Reg([string]$Path, [string]$Name, [string]$Kind, $Value) {
+  $hive, $sub = $Path -split '\\', 2
+  $k = (Get-RegBase $hive).CreateSubKey($sub)
+  $k.SetValue($Name, $Value, [Microsoft.Win32.RegistryValueKind]$Kind)
+  $k.Close()
+  Write-Host "  $Path\$Name = $Value"
+}
+function Remove-RegValue([string]$Path, [string]$Name) {
+  $hive, $sub = $Path -split '\\', 2
+  $k = (Get-RegBase $hive).OpenSubKey($sub, $true)
+  if ($k) { $k.DeleteValue($Name, $false); $k.Close() }
+  Write-Host "  $Path\$Name を削除"
+}
+function Remove-RegKey([string]$Path) {
+  $hive, $sub = $Path -split '\\', 2
+  (Get-RegBase $hive).DeleteSubKeyTree($sub, $false)
+  Write-Host "  $Path を削除"
+}
+</script>
+<script type="text/plain" id="psBackup">
+# 変更前の値を覚えておき、最後に「元に戻す」ファイルを作ります
+$undo = New-Object 'System.Collections.Generic.List[string]'
+function ConvertTo-Literal($v) {
+  if ($v -is [byte[]]) { return '([byte[]]@(' + (($v | ForEach-Object { '0x{0:X2}' -f $_ }) -join ',') + '))' }
+  if ($v -is [string[]]) { return '([string[]]@(' + (($v | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',') + '))' }
+  if ($v -is [string]) { return "'" + ($v -replace "'", "''") + "'" }
+  return [string]$v
+}
+function Set-Reg([string]$Path, [string]$Name, [string]$Kind, $Value) {
+  $hive, $sub = $Path -split '\\', 2
+  $base = Get-RegBase $hive
+  $parts = $sub -split '\\'
+  $missing = $null
+  for ($i = 0; $i -lt $parts.Count; $i++) {
+    $p = $parts[0..$i] -join '\'
+    $t = $base.OpenSubKey($p)
+    if ($null -eq $t) { $missing = $p; break }
+    $t.Close()
+  }
+  if ($missing) {
+    $undo.Add("Remove-RegKey '$hive\$missing'")
+  } else {
+    $t = $base.OpenSubKey($sub)
+    if ($t.GetValueNames() -contains $Name) {
+      $old = $t.GetValue($Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+      $undo.Add("Write-Reg '$Path' '$Name' '$($t.GetValueKind($Name))' $(ConvertTo-Literal $old)")
+    } else {
+      $undo.Add("Remove-RegValue '$Path' '$Name'")
+    }
+    $t.Close()
+  }
+  Write-Reg $Path $Name $Kind $Value
+}
+function Get-PowerIndex([string]$Sub, [string]$Set) {
+  $out = (powercfg /q SCHEME_CURRENT $Sub $Set) -join "`n"
+  $m = [regex]::Matches($out, '0x([0-9a-fA-F]{8})')
+  if ($m.Count -lt 2) { return $null }
+  return ,@([Convert]::ToInt64($m[$m.Count - 2].Groups[1].Value, 16), [Convert]::ToInt64($m[$m.Count - 1].Groups[1].Value, 16))
+}
+function Set-Power([string]$Sub, [string]$Set, $Ac, $Dc) {
+  $old = Get-PowerIndex $Sub $Set
+  if ($old) {
+    $undo.Add("powercfg /setacvalueindex SCHEME_CURRENT $Sub $Set $($old[0]); powercfg /setdcvalueindex SCHEME_CURRENT $Sub $Set $($old[1]); powercfg /setactive SCHEME_CURRENT")
+  } else {
+    $undo.Add("# $Sub $Set の元の値は読み取れませんでした")
+  }
+  if ($null -ne $Ac) { powercfg /setacvalueindex SCHEME_CURRENT $Sub $Set $Ac }
+  if ($null -ne $Dc) { powercfg /setdcvalueindex SCHEME_CURRENT $Sub $Set $Dc }
+  powercfg /setactive SCHEME_CURRENT
+  Write-Host "  電源設定 $Sub $Set = AC:$Ac / DC:$Dc"
+}
+</script>
+<script type="text/plain" id="psCheck">
+$res = New-Object 'System.Collections.Generic.List[string]'
+function Get-RegText([string]$Path, [string]$Name) {
+  $hive, $sub = $Path -split '\\', 2
+  $k = (Get-RegBase $hive).OpenSubKey($sub)
+  if ($null -eq $k) { return '(未設定)' }
+  if (-not ($k.GetValueNames() -contains $Name)) { $k.Close(); return '(未設定)' }
+  $x = $k.GetValue($Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+  $k.Close()
+  if ($x -is [byte[]]) { return (($x | ForEach-Object { '{0:x2}' -f $_ }) -join '') }
+  return [string]$x
+}
+function Get-PowerText([string]$Sub, [string]$Set) {
+  $out = (powercfg /q SCHEME_CURRENT $Sub $Set) -join "`n"
+  $m = [regex]::Matches($out, '0x([0-9a-fA-F]{8})')
+  if ($m.Count -lt 2) { return '(読み取れず)' }
+  return '{0},{1}' -f [Convert]::ToInt64($m[$m.Count - 2].Groups[1].Value, 16), [Convert]::ToInt64($m[$m.Count - 1].Groups[1].Value, 16)
+}
+function Add-Check([string]$Id, [string]$No, [string]$Label, [string]$Value) {
+  $res.Add(('{0} = {1}    #CHK {2} {3} {4}' -f $Label, $Value, $Id, $No, $Value))
+}
+</script>
+
+<script>
+"use strict";
+/* =====================================================================
+   変更できる設定の一覧
+   T(分類, ID, 名前, 説明, {
+     reg:   [R(キー, 値の名前, 種類 DWORD/SZ/BIN, 設定する値, 既定値(null=値を削除))],
+     power: [P(サブグループ, 設定, AC値, DC値, 既定AC, 既定DC)]   … powercfg の値
+     opts:  [{k, label, type: select/number/text, choices, def, min, max, unit}]
+     ps / bat / psUndo / batUndo / psBackup: (o) => [行…]  … レジストリ以外の操作
+     admin, restart: explorer/signout/reboot, danger, note, ver, action(=元に戻せない操作)
+   })
+   値は (o) => … と書くと、選んだオプション o に応じて変えられます。undefined を返すとその値は書きません。
+   ===================================================================== */
+const CATS = {
+  maint: "その場で実行（メンテナンス）", explorer: "エクスプローラー", taskbar: "タスクバー・スタート",
+  look: "見た目・デスクトップ", input: "マウス・キーボード", privacy: "プライバシー・広告・通知",
+  power: "電源・スリープ", network: "ネットワーク", system: "システム", update: "Windows Update",
+};
+const TW = [];
+function T(cat, id, name, desc, o = {}) { TW.push(Object.assign({ cat, id, name, desc, reg: [], power: [], opts: [] }, o)); }
+const R = (path, name, type, val, def) => ({ path, name, type, val, def });
+const P = (sub, set, ac, dc, defAc, defDc) => ({ sub, set, ac, dc, defAc, defDc });
+const pq = s => "'" + String(s).replace(/'/g, "''") + "'";
+const bq = s => '"' + String(s).replace(/%/g, "%%") + '"';
+const psInBat = c => `powershell -NoProfile -ExecutionPolicy Bypass -Command "${c.replace(/%/g, "%%")}"`;
+const MIN = v => Math.round(Number(v) * 60);   // 分 → 秒
+const onoff = (on, off, def) => ({ k: "v", label: "", type: "select", choices: [[on[0], on[1]], [off[0], off[1]]], def: def ?? on[0] });
+const safeText = s => !/["`$]/.test(s);
+
+const ADV = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+const EXP = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer";
+const CDM = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager";
+const PERS = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+const DESK = "HKCU\\Control Panel\\Desktop";
+const MOUSE = "HKCU\\Control Panel\\Mouse";
+const KB = "HKCU\\Control Panel\\Keyboard";
+const ACC = "HKCU\\Control Panel\\Accessibility";
+const POL = "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows";
+const WU = POL + "\\WindowsUpdate";
+const SYSPOL = "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System";
+const DESKICON = EXP + "\\HideDesktopIcons\\NewStartPanel";
+
+/* ---------- その場で実行（メンテナンス）---------- */
+T("maint", "restorepoint", "復元ポイントを作成する", "設定を変える前の保険。問題が起きたら「システムの復元（rstrui）」でこの時点に戻せます。ほかの項目より先に実行されます。", {
+  admin: true, action: true, first: true,
+  note: "Windowsの仕様で、24時間以内に作成済みの場合は新しく作られないことがあります。システムの保護がオフのドライブでは作れません。",
+  ps: () => ["Enable-ComputerRestore -Drive \"$env:SystemDrive\\\" -ErrorAction SilentlyContinue", "Checkpoint-Computer -Description '設定変更前（Windows設定ランチャー）' -RestorePointType MODIFY_SETTINGS"],
+  bat: () => [psInBat("Checkpoint-Computer -Description 'Before settings change' -RestorePointType MODIFY_SETTINGS")],
+});
+T("maint", "flushdns", "DNSキャッシュを消す", "サイトの移転直後につながらない・古いページが出るときに。", {
+  action: true, ps: () => ["Clear-DnsClientCache", "ipconfig /flushdns | Out-Null"], bat: () => ["ipconfig /flushdns"],
+});
+T("maint", "renewip", "IPアドレスを取り直す", "ネットにつながらない・IPが重複したときに。数秒間ネットが切れます。", {
+  action: true, ps: () => ["ipconfig /release | Out-Null", "ipconfig /renew | Out-Null", "ipconfig | Select-String 'IPv4'"], bat: () => ["ipconfig /release >nul", "ipconfig /renew >nul", "ipconfig | find \"IPv4\""],
+});
+T("maint", "netreset", "ネットワーク設定をリセットする（Winsock・TCP/IP）", "どうしてもネットにつながらないときの最終手段。再起動が必要です。VPNソフトなどの再設定が必要になる場合があります。", {
+  admin: true, action: true, restart: "reboot", danger: "固定IPなどの設定が消えることがあります",
+  ps: () => ["netsh winsock reset", "netsh int ip reset"], bat: () => ["netsh winsock reset", "netsh int ip reset"],
+});
+T("maint", "sfc", "システムファイルを検査・修復する（sfc）", "Windowsの動作がおかしいときに。10〜30分ほどかかります。", {
+  admin: true, action: true, ps: () => ["sfc /scannow"], bat: () => ["sfc /scannow"],
+});
+T("maint", "dism", "Windowsのイメージを修復する（DISM）", "sfcで直らないときに先に実行します。ネット接続が必要で、時間がかかります。", {
+  admin: true, action: true, ps: () => ["DISM /Online /Cleanup-Image /RestoreHealth"], bat: () => ["DISM /Online /Cleanup-Image /RestoreHealth"],
+});
+T("maint", "cleantemp", "一時ファイル（TEMP）を削除する", "自分の一時フォルダーを空にします。使用中のファイルは残ります。", {
+  action: true,
+  ps: () => ["Get-ChildItem -LiteralPath $env:TEMP -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue", "Write-Host '  一時ファイルを削除しました（使用中のものは残ります）'"],
+  bat: () => ["del /q /f /s \"%TEMP%\\*\" >nul 2>&1", "for /d %%d in (\"%TEMP%\\*\") do rd /s /q \"%%d\" 2>nul"],
+});
+T("maint", "recyclebin", "ごみ箱を空にする", "すべてのドライブのごみ箱を空にします。", {
+  action: true, danger: "ごみ箱の中身は元に戻せません",
+  ps: () => ["Clear-RecycleBin -Force -ErrorAction SilentlyContinue"], bat: () => [psInBat("Clear-RecycleBin -Force -ErrorAction SilentlyContinue")],
+});
+T("maint", "spooler", "印刷の詰まりを解消する（印刷待ちを消してスプーラー再起動）", "印刷待ちが消えない・印刷が始まらないときに。すべての印刷待ちが消えます。", {
+  admin: true, action: true,
+  ps: () => ["Stop-Service Spooler -Force", "Remove-Item \"$env:SystemRoot\\System32\\spool\\PRINTERS\\*\" -Force -ErrorAction SilentlyContinue", "Start-Service Spooler"],
+  bat: () => ["net stop spooler", "del /q /f \"%SystemRoot%\\System32\\spool\\PRINTERS\\*\" 2>nul", "net start spooler"],
+});
+T("maint", "iconcache", "アイコンの表示を直す（アイコンキャッシュの再構築）", "アイコンが白くなる・古いままのときに。エクスプローラーが一度消えて戻ります。", {
+  action: true,
+  ps: () => ["ie4uinit.exe -show", "Stop-Process -Name explorer -Force", "Start-Sleep -Seconds 1", "Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\Explorer\\iconcache_*.db\" -Force -ErrorAction SilentlyContinue", "Start-Sleep -Seconds 2", "if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }"],
+  bat: () => ["ie4uinit.exe -show", "taskkill /f /im explorer.exe >nul", "del /q /f \"%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\iconcache_*.db\" 2>nul", "start explorer.exe"],
+});
+T("maint", "restartexplorer", "エクスプローラーを再起動する", "タスクバーやフォルダーが固まったときに。開いているフォルダーは閉じます。", {
+  action: true,
+  ps: () => ["Stop-Process -Name explorer -Force", "Start-Sleep -Seconds 2", "if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }"],
+  bat: () => ["taskkill /f /im explorer.exe >nul", "timeout /t 2 /nobreak >nul", "tasklist /fi \"imagename eq explorer.exe\" | find /i \"explorer.exe\" >nul || start explorer.exe"],
+});
+T("maint", "wucache", "Windows Update のダウンロードをやり直す（キャッシュ削除）", "更新が「ダウンロード中」のまま進まない・失敗を繰り返すときに。", {
+  admin: true, action: true,
+  ps: () => ["Stop-Service wuauserv, bits -Force -ErrorAction SilentlyContinue", "Remove-Item \"$env:SystemRoot\\SoftwareDistribution\\Download\\*\" -Recurse -Force -ErrorAction SilentlyContinue", "Start-Service bits, wuauserv"],
+  bat: () => ["net stop wuauserv", "net stop bits", "rd /s /q \"%SystemRoot%\\SoftwareDistribution\\Download\"", "mkdir \"%SystemRoot%\\SoftwareDistribution\\Download\"", "net start bits", "net start wuauserv"],
+});
+T("maint", "timesync", "時計を今すぐ合わせる", "PCの時計がずれているときに、インターネット時刻と同期します。", {
+  admin: true, action: true,
+  ps: () => ["Start-Service w32time -ErrorAction SilentlyContinue", "w32tm /resync"], bat: () => ["net start w32time 2>nul", "w32tm /resync"],
+});
+T("maint", "gpupdate", "グループポリシーを今すぐ反映する", "会社のポリシー変更をすぐ反映させたいときに。", {
+  action: true, ps: () => ["gpupdate /force"], bat: () => ["gpupdate /force"],
+});
+T("maint", "wsreset", "Microsoft Store のキャッシュをリセットする", "Storeが開かない・ダウンロードが進まないときに。終わるとStoreが開きます。", {
+  action: true, ps: () => ["Start-Process wsreset.exe"], bat: () => ["start \"\" wsreset.exe"],
+});
+T("maint", "optimize", "ドライブを最適化する（Cドライブ）", "HDDはデフラグ、SSDはTrimを自動で選んで実行します。", {
+  admin: true, action: true, ps: () => ["Optimize-Volume -DriveLetter C -Verbose"], bat: () => ["defrag C: /O"],
+});
+T("maint", "chkdsk", "次回の起動時にCドライブを検査する（chkdsk）", "ファイルが壊れた・ディスクエラーが出たときに。次の再起動時に検査が始まり、時間がかかります。", {
+  admin: true, action: true, restart: "reboot",
+  ps: () => ["cmd /c 'echo Y| chkdsk C: /f'"], bat: () => ["echo Y| chkdsk C: /f"],
+});
+T("maint", "hosts", "hostsファイルを管理者のメモ帳で開く", "社内サーバーの名前を手動で登録するときなどに。", {
+  admin: true, action: true,
+  ps: () => ["Start-Process notepad.exe \"$env:SystemRoot\\System32\\drivers\\etc\\hosts\""], bat: () => ["start \"\" notepad.exe \"%SystemRoot%\\System32\\drivers\\etc\\hosts\""],
+});
+T("maint", "batteryreport", "バッテリーレポートをデスクトップに作る", "ノートPCのバッテリーの劣化具合（設計容量と現在の容量）をHTMLで確認できます。", {
+  action: true,
+  ps: () => ["$f = Join-Path ([Environment]::GetFolderPath('Desktop')) 'battery-report.html'", "powercfg /batteryreport /output $f", "Start-Process $f"],
+  bat: () => ["powercfg /batteryreport /output \"%USERPROFILE%\\Desktop\\battery-report.html\"", "start \"\" \"%USERPROFILE%\\Desktop\\battery-report.html\""],
+});
+T("maint", "wlanreport", "Wi-Fiの接続レポートを作る", "Wi-Fiが切れる原因の調査用。過去3日の接続履歴をHTMLで表示します。", {
+  admin: true, action: true,
+  ps: () => ["netsh wlan show wlanreport", "Start-Process \"$env:ProgramData\\Microsoft\\Windows\\WlanReport\\wlan-report-latest.html\""],
+  bat: () => ["netsh wlan show wlanreport", "start \"\" \"%ProgramData%\\Microsoft\\Windows\\WlanReport\\wlan-report-latest.html\""],
+});
+
+/* ---------- エクスプローラー ---------- */
+T("explorer", "ext", "ファイルの拡張子を表示する", "「請求書.pdf.exe」のような偽装ファイルに気づけるようになります。", {
+  reg: [R(ADV, "HideFileExt", "DWORD", 0, 1)], restart: "explorer",
+});
+T("explorer", "hidden", "隠しファイル・隠しフォルダーを表示する", "AppData などの隠しフォルダーが見えるようになります。", {
+  reg: [R(ADV, "Hidden", "DWORD", 1, 2)], restart: "explorer",
+});
+T("explorer", "superhidden", "保護されたシステムファイルも表示する", "desktop.ini などWindowsの重要ファイルも表示します。", {
+  reg: [R(ADV, "ShowSuperHidden", "DWORD", 1, 0)], restart: "explorer", danger: "誤って消すとWindowsが不安定になるファイルも見えるようになります",
+});
+T("explorer", "launchto", "エクスプローラーを開いたときの最初の画面", "Win+E で開いたときに表示する場所を選びます。", {
+  opts: [{ k: "v", label: "最初に開く", type: "select", def: 1, choices: [[1, "PC（ドライブ一覧）"], [2, "ホーム／クイックアクセス"], [3, "ダウンロード（Windows 11の新しめの版）"]] }],
+  reg: [R(ADV, "LaunchTo", "DWORD", o => +o.v, null)],
+});
+T("explorer", "fullpath", "タイトルにフォルダーのフルパスを表示する", "タブやタスクバーの表示が「C:\\Users\\…」のような完全な場所になります。", {
+  reg: [R(EXP + "\\CabinetState", "FullPath", "DWORD", 1, 0)], restart: "explorer",
+});
+T("explorer", "checkbox", "チェックボックスでファイルを選べるようにする", "Ctrlキーを押さなくても複数のファイルを選べます。", {
+  reg: [R(ADV, "AutoCheckSelect", "DWORD", 1, 0)], restart: "explorer",
+});
+T("explorer", "norecent", "クイックアクセス／ホームに最近使ったファイルを出さない", "画面共有のときに作業履歴が見えないようにします。", {
+  reg: [R(EXP, "ShowRecent", "DWORD", 0, 1), R(EXP, "ShowFrequent", "DWORD", 0, 1)], restart: "explorer",
+});
+T("explorer", "navall", "左側にすべてのフォルダーを表示し、今のフォルダーまで展開する", "左のナビゲーションが従来のツリー表示に近くなります。", {
+  reg: [R(ADV, "NavPaneShowAllFolders", "DWORD", 1, 0), R(ADV, "NavPaneExpandToCurrentFolder", "DWORD", 1, 0)], restart: "explorer",
+});
+T("explorer", "emptydrive", "空のドライブ（カードリーダーなど）も表示する", "メディアが入っていないドライブも「PC」に表示します。", {
+  reg: [R(ADV, "HideDrivesWithNoMedia", "DWORD", 0, 1)], restart: "explorer",
+});
+T("explorer", "driveletter", "ドライブ文字を名前の前に表示する", "「ローカル ディスク (C:)」→「(C:) ローカル ディスク」の表示になり、ネットワークドライブも探しやすくなります。", {
+  reg: [R(EXP, "ShowDriveLettersFirst", "DWORD", 4, null)], restart: "explorer",
+});
+T("explorer", "classicmenu", "右クリックメニューを従来の形に戻す（Windows 11）", "「その他のオプションを表示」を押さなくても、すべての項目が最初から出るようになります。", {
+  ver: "11", restart: "explorer",
+  reg: [R("HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32", "", "SZ", "", null)],
+  resetKeys: ["HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"],
+});
+T("explorer", "sepproc", "フォルダーを別のプロセスで開く", "1つのフォルダーが固まっても、ほかのフォルダーやタスクバーが巻き込まれにくくなります。", {
+  reg: [R(ADV, "SeparateProcess", "DWORD", 1, 0)], restart: "explorer",
+});
+T("explorer", "foldertype", "フォルダーの種類の自動判別をやめる", "ファイルが多いフォルダー（ダウンロードなど）を開くのが遅いときに効きます。", {
+  reg: [R("HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell", "FolderType", "SZ", "NotSpecified", null)], restart: "explorer",
+});
+T("explorer", "iconsonly", "サムネイルを表示せずアイコンだけにする", "画像・動画の多いフォルダーやネットワーク上のフォルダーの表示が速くなります。", {
+  reg: [R(ADV, "IconsOnly", "DWORD", 1, 0)], restart: "explorer",
+});
+T("explorer", "compact", "ファイル一覧の行間を詰める（Windows 11）", "一画面に表示できるファイル数が増えます。", {
+  ver: "11", reg: [R(ADV, "UseCompactMode", "DWORD", 1, 0)], restart: "explorer",
+});
+T("explorer", "noshortcutsuffix", "ショートカット作成時に「 - ショートカット」を付けない", "作ったショートカットの名前に余計な文字が付かなくなります。", {
+  reg: [R(EXP, "link", "BIN", "00000000", null)], restart: "explorer",
+});
+
+/* ---------- タスクバー・スタート ---------- */
+T("taskbar", "align", "タスクバーのボタンを左寄せにする（Windows 11）", "スタートボタンの位置をWindows 10と同じ左端にします。", {
+  ver: "11", opts: [{ k: "v", label: "配置", type: "select", def: 0, choices: [[0, "左寄せ"], [1, "中央（既定）"]] }],
+  reg: [R(ADV, "TaskbarAl", "DWORD", o => +o.v, 1)],
+});
+T("taskbar", "searchbox", "タスクバーの検索の表示", "検索ボックスを小さくしたり消したりして、タスクバーを広く使えます。", {
+  opts: [{ k: "v", label: "表示", type: "select", def: 1, choices: [[0, "非表示"], [1, "アイコンだけ"], [3, "アイコンとラベル（Windows 11）"], [2, "検索ボックス"]] }],
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "SearchboxTaskbarMode", "DWORD", o => +o.v, 2)],
+});
+T("taskbar", "taskview", "タスクビューボタンを消す", "Win+Tab でいつでも開けます。", {
+  reg: [R(ADV, "ShowTaskViewButton", "DWORD", 0, 1)],
+});
+T("taskbar", "widgets", "ウィジェット（天気・ニュース）を無効にする", "タスクバーの天気・ニュース表示を止めます。PC全体に効くポリシー設定です。", {
+  admin: true, restart: "explorer",
+  reg: [R(POL.replace("\\Windows", "") + "\\Dsh", "AllowNewsAndInterests", "DWORD", 0, null), R(POL + "\\Windows Feeds", "EnableFeeds", "DWORD", 0, null)],
+});
+T("taskbar", "combine", "タスクバーのボタンをまとめない（ラベルを表示）", "同じアプリのウィンドウを1つにまとめず、ウィンドウ名を表示します。", {
+  opts: [{ k: "v", label: "まとめ方", type: "select", def: 1, choices: [[0, "常にまとめる（既定）"], [1, "いっぱいになったらまとめる"], [2, "まとめない"]] }],
+  reg: [R(ADV, "TaskbarGlomLevel", "DWORD", o => +o.v, 0), R(ADV, "MMTaskbarGlomLevel", "DWORD", o => +o.v, 0)], restart: "explorer",
+});
+T("taskbar", "seconds", "時計に秒を表示する", "タスクバーの時計を「12:34:56」のように秒まで表示します。", {
+  reg: [R(ADV, "ShowSecondsInSystemClock", "DWORD", 1, 0)], restart: "explorer",
+});
+T("taskbar", "endtask", "タスクバーの右クリックに「タスクの終了」を出す（Windows 11）", "固まったアプリをタスクマネージャーを開かずに終了できます。", {
+  ver: "11", reg: [R(ADV + "\\TaskbarDeveloperSettings", "TaskbarEndTask", "DWORD", 1, null)],
+});
+T("taskbar", "trackdocs", "最近使ったファイルをスタート・ジャンプリストに出さない", "スタートの「おすすめ」やタスクバーの右クリック履歴に、開いたファイルを表示しません。", {
+  reg: [R(ADV, "Start_TrackDocs", "DWORD", 0, 1)], restart: "explorer",
+});
+T("taskbar", "trackprogs", "よく使うアプリをスタートに出さない", "アプリの起動履歴を記録・表示しません。", {
+  reg: [R(ADV, "Start_TrackProgs", "DWORD", 0, 1)],
+});
+T("taskbar", "iris", "スタートにヒント・おすすめアプリを表示しない（Windows 11）", "スタートメニューの宣伝的な表示を減らします。", {
+  ver: "11", reg: [R(ADV, "Start_IrisRecommendations", "DWORD", 0, null)],
+});
+T("taskbar", "startlayout", "スタートのピン留めとおすすめの割合（Windows 11）", "ピン留めを多く表示するか、おすすめを多く表示するかを選びます。", {
+  ver: "11", opts: [{ k: "v", label: "表示", type: "select", def: 1, choices: [[1, "ピン留めを多く"], [0, "既定"], [2, "おすすめを多く"]] }],
+  reg: [R(ADV, "Start_Layout", "DWORD", o => +o.v, null)],
+});
+T("taskbar", "hover", "タスクバーのサムネイルが出るまでの時間", "ボタンにマウスを乗せてからプレビューが出るまでの時間を変えます。", {
+  opts: [{ k: "v", label: "待ち時間", type: "number", def: 100, min: 0, max: 5000, unit: "ミリ秒（既定 約400）" }],
+  reg: [R(ADV, "ExtendedUIHoverTime", "DWORD", o => +o.v, null)], restart: "explorer",
+});
+T("taskbar", "smallicons", "タスクバーを小さいアイコンにする（Windows 10）", "タスクバーの高さが低くなります。Windows 11では効きません。", {
+  ver: "10", reg: [R(ADV, "TaskbarSmallIcons", "DWORD", 1, 0)], restart: "explorer",
+});
+T("taskbar", "alltray", "通知領域のアイコンを常にすべて表示する（Windows 10）", "「^」の中に隠れるアイコンをすべて並べます。Windows 11では設定画面から個別に選びます。", {
+  ver: "10", reg: [R(EXP, "EnableAutoTray", "DWORD", 0, 1)], restart: "explorer",
+});
+
+/* ---------- 見た目・デスクトップ ---------- */
+T("look", "appdark", "アプリをダークモードにする", "設定・エクスプローラー・対応アプリの色を切り替えます。", {
+  opts: [{ k: "v", label: "アプリの色", type: "select", def: 0, choices: [[0, "ダーク"], [1, "ライト"]] }],
+  reg: [R(PERS, "AppsUseLightTheme", "DWORD", o => +o.v, 1)],
+});
+T("look", "sysdark", "タスクバー・スタートをダークモードにする", "Windowsの部分（タスクバー・スタート・通知）の色を切り替えます。", {
+  opts: [{ k: "v", label: "Windowsの色", type: "select", def: 0, choices: [[0, "ダーク"], [1, "ライト"]] }],
+  reg: [R(PERS, "SystemUsesLightTheme", "DWORD", o => +o.v, 1)],
+});
+T("look", "transparency", "透明効果をオフにする", "タスクバーやウィンドウの半透明をやめます。少し軽くなり、文字も読みやすくなります。", {
+  reg: [R(PERS, "EnableTransparency", "DWORD", 0, 1)],
+});
+T("look", "accentbar", "スタートとタスクバーにアクセントカラーを付ける", "ダークモードのときに使えます。", {
+  reg: [R(PERS, "ColorPrevalence", "DWORD", 1, 0)],
+});
+T("look", "accenttitle", "ウィンドウのタイトルバーにアクセントカラーを付ける", "どのウィンドウが選択中か分かりやすくなります。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\DWM", "ColorPrevalence", "DWORD", 1, 0)],
+});
+T("look", "minanimate", "ウィンドウの最小化・最大化アニメーションを切る", "ウィンドウの切り替えがキビキビします。", {
+  reg: [R(DESK + "\\WindowMetrics", "MinAnimate", "SZ", "0", "1")], restart: "signout",
+});
+T("look", "menudelay", "メニューが開くまでの待ち時間を短くする", "右クリックメニューのサブメニューなどがすぐ開きます。", {
+  opts: [{ k: "v", label: "待ち時間", type: "number", def: 100, min: 0, max: 4000, unit: "ミリ秒（既定 400）" }],
+  reg: [R(DESK, "MenuShowDelay", "SZ", o => String(+o.v), "400")], restart: "signout",
+});
+T("look", "snap", "ウィンドウを画面の端に寄せたときの自動整列（スナップ）をやめる", "ウィンドウが勝手に半分サイズになるのを止めます。", {
+  opts: [onoff(["0", "スナップしない"], ["1", "スナップする（既定）"])],
+  reg: [R(DESK, "WindowArrangementActive", "SZ", o => o.v, "1")], restart: "signout",
+});
+T("look", "shake", "ウィンドウを振ると他が最小化される機能（シェイク）", "タイトルバーを持って振ったときの動作です。", {
+  opts: [onoff([1, "無効にする"], [0, "有効にする"])],
+  reg: [R(ADV, "DisallowShaking", "DWORD", o => +o.v, null)],
+});
+T("look", "scrollbar", "スクロールバーを常に表示する（Windows 11）", "細くなって消えるスクロールバーを、常に太く表示します。", {
+  ver: "11", reg: [R(ACC, "DynamicScrollbars", "DWORD", 0, 1)], restart: "signout",
+});
+T("look", "jpegq", "壁紙の画質を落とさない", "壁紙に設定した写真が自動で圧縮されて荒くなるのを防ぎます。次に壁紙を設定したときから効きます。", {
+  reg: [R(DESK, "JPEGImportQuality", "DWORD", 100, null)],
+});
+T("look", "icon_pc", "デスクトップに「PC」アイコンを表示する", "", { reg: [R(DESKICON, "{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "DWORD", 0, null)], restart: "explorer" });
+T("look", "icon_user", "デスクトップに「ユーザーのファイル」アイコンを表示する", "", { reg: [R(DESKICON, "{59031a47-3f72-44a7-89c5-5595fe6b30ee}", "DWORD", 0, null)], restart: "explorer" });
+T("look", "icon_net", "デスクトップに「ネットワーク」アイコンを表示する", "", { reg: [R(DESKICON, "{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}", "DWORD", 0, null)], restart: "explorer" });
+T("look", "icon_cpl", "デスクトップに「コントロール パネル」アイコンを表示する", "", { reg: [R(DESKICON, "{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}", "DWORD", 0, null)], restart: "explorer" });
+T("look", "icon_bin", "デスクトップの「ごみ箱」アイコンを隠す", "", { reg: [R(DESKICON, "{645FF040-5081-101B-9F08-00AA002F954E}", "DWORD", 1, null)], restart: "explorer" });
+T("look", "logonblur", "サインイン画面の背景をぼかさない", "サインイン画面の壁紙をくっきり表示します。PC全体に効きます。", {
+  admin: true, reg: [R(POL + "\\System", "DisableAcrylicBackgroundOnLogon", "DWORD", 1, null)],
+});
+T("look", "nolockscreen", "ロック画面を表示せず、すぐサインイン画面にする", "起動時・ロック解除時の「時計の画面」を省きます。Pro以上で有効です。", {
+  admin: true, ver: "Pro", reg: [R(POL + "\\Personalization", "NoLockScreen", "DWORD", 1, null)],
+});
+
+/* ---------- マウス・キーボード ---------- */
+T("input", "mouseaccel", "マウスの加速（ポインターの精度を高める）を切る", "動かした距離どおりにポインターが動くようになります。表計算やデザイン作業で狙いやすくなります。", {
+  reg: [R(MOUSE, "MouseSpeed", "SZ", "0", "1"), R(MOUSE, "MouseThreshold1", "SZ", "0", "6"), R(MOUSE, "MouseThreshold2", "SZ", "0", "10")], restart: "signout",
+});
+T("input", "mousespeed", "マウスポインターの速さ", "1（遅い）〜20（速い）。既定は10です。", {
+  opts: [{ k: "v", label: "速さ", type: "number", def: 10, min: 1, max: 20, unit: "（1〜20）" }],
+  reg: [R(MOUSE, "MouseSensitivity", "SZ", o => String(+o.v), "10")], restart: "signout",
+});
+T("input", "wheel", "マウスホイール1回でスクロールする行数", "既定は3行です。", {
+  opts: [{ k: "v", label: "行数", type: "number", def: 5, min: 1, max: 100, unit: "行" }],
+  reg: [R(DESK, "WheelScrollLines", "SZ", o => String(+o.v), "3")], restart: "signout",
+});
+T("input", "dblclick", "ダブルクリックと判定する間隔", "数字が大きいほど、ゆっくりのダブルクリックでも反応します。既定は500です。", {
+  opts: [{ k: "v", label: "間隔", type: "number", def: 600, min: 200, max: 900, unit: "ミリ秒" }],
+  reg: [R(MOUSE, "DoubleClickSpeed", "SZ", o => String(+o.v), "500")], restart: "signout",
+});
+T("input", "inactivescroll", "マウスを乗せただけのウィンドウもスクロールする", "クリックして選ばなくても、ポインターの下のウィンドウをホイールで動かせます。", {
+  opts: [onoff([2, "スクロールする（既定）"], [0, "しない"])],
+  reg: [R(DESK, "MouseWheelRouting", "DWORD", o => +o.v, 2)], restart: "signout",
+});
+T("input", "keydelay", "キーを押し続けたときのリピート開始までの時間", "0（短い）〜3（長い）。既定は1です。", {
+  opts: [{ k: "v", label: "待ち時間", type: "select", def: "0", choices: [["0", "0（最短）"], ["1", "1（既定）"], ["2", "2"], ["3", "3（最長）"]] }],
+  reg: [R(KB, "KeyboardDelay", "SZ", o => o.v, "1")], restart: "signout",
+});
+T("input", "keyspeed", "キーリピートの速さ", "0（遅い）〜31（速い）。既定は31です。", {
+  opts: [{ k: "v", label: "速さ", type: "number", def: 31, min: 0, max: 31, unit: "（0〜31）" }],
+  reg: [R(KB, "KeyboardSpeed", "SZ", o => String(+o.v), "31")], restart: "signout",
+});
+T("input", "numlock", "サインイン後に NumLock をオンにする", "テンキーがいつも数字入力になるようにします（自分のアカウント）。", {
+  reg: [R(KB, "InitialKeyboardIndicators", "SZ", "2", "2147483648")], restart: "signout",
+});
+T("input", "sticky", "Shiftキー5回で「固定キー」が出ないようにする", "連打したときの確認画面が出なくなります。", {
+  reg: [R(ACC + "\\StickyKeys", "Flags", "SZ", "506", "510")], restart: "signout",
+});
+T("input", "filterkeys", "右Shift長押しで「フィルターキー」が出ないようにする", "Shiftを押し続けたときの確認画面が出なくなります。", {
+  reg: [R(ACC + "\\Keyboard Response", "Flags", "SZ", "122", "126")], restart: "signout",
+});
+T("input", "togglekeys", "NumLock長押しで「切り替えキー」が出ないようにする", "NumLockを5秒押したときの確認画面が出なくなります。", {
+  reg: [R(ACC + "\\ToggleKeys", "Flags", "SZ", "58", "62")], restart: "signout",
+});
+T("input", "langhotkey", "Alt+Shift・Ctrl+Shift で入力言語が切り替わらないようにする", "ショートカットキーの押し間違いで英語キーボードに変わる事故を防ぎます。", {
+  reg: [R("HKCU\\Keyboard Layout\\Toggle", "Hotkey", "SZ", "3", "1"), R("HKCU\\Keyboard Layout\\Toggle", "Language Hotkey", "SZ", "3", "1"), R("HKCU\\Keyboard Layout\\Toggle", "Layout Hotkey", "SZ", "3", "2")], restart: "signout",
+});
+T("input", "capslock", "CapsLockキーを Ctrl にする／無効にする", "押し間違いで大文字だけになるのを防ぎます。PC全体のすべてのキーボードに効きます。", {
+  admin: true, restart: "reboot",
+  opts: [{ k: "v", label: "CapsLockを", type: "select", def: "ctrl", choices: [["ctrl", "左Ctrlにする"], ["off", "無効にする"]] }],
+  reg: [R("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Keyboard Layout", "Scancode Map", "BIN",
+    o => o.v === "off" ? "00000000000000000200000000003a0000000000" : "0000000000000000020000001d003a0000000000", null)],
+  note: "日本語キーボードでは「英数」キー（CapsLock）の動作が変わります。",
+});
+T("input", "prtsc", "PrintScreenキーで画面の切り取り（Snipping Tool）を開く", "Windows 11では既定でオン。オフにすると、従来どおり画面全体をクリップボードにコピーします。", {
+  opts: [onoff([1, "切り取りを開く"], [0, "画面全体をコピー（従来）"])],
+  reg: [R(KB, "PrintScreenKeyForSnippingEnabled", "DWORD", o => +o.v, null)], restart: "signout",
+});
+T("input", "cliphist", "クリップボード履歴（Win+V）をオンにする", "過去にコピーした内容を Win+V で選んで貼り付けられます。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Clipboard", "EnableClipboardHistory", "DWORD", 1, 0)],
+});
+
+/* ---------- プライバシー・広告・通知 ---------- */
+T("privacy", "adid", "広告IDをオフにする", "アプリをまたいだ広告の追跡を止めます。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", "DWORD", 0, 1)],
+});
+T("privacy", "tips", "Windowsのヒント・おすすめ・アプリの自動インストールを減らす", "「〜を試してみませんか」の通知、スタートのおすすめ、勝手に入るおすすめアプリを止めます。", {
+  reg: ["SubscribedContent-338389Enabled", "SubscribedContent-338388Enabled", "SubscribedContent-310093Enabled", "SoftLandingEnabled", "SystemPaneSuggestionsEnabled", "SilentInstalledAppsEnabled"].map(n => R(CDM, n, "DWORD", 0, 1)),
+});
+T("privacy", "lockscreentips", "ロック画面の豆知識・広告を表示しない", "ロック画面に出る「ヒントやトリビア」を消します。", {
+  reg: [R(CDM, "RotatingLockScreenOverlayEnabled", "DWORD", 0, 1), R(CDM, "SubscribedContent-338387Enabled", "DWORD", 0, 1)],
+});
+T("privacy", "settingsads", "設定アプリにおすすめのコンテンツを表示しない", "設定画面の中の宣伝的な表示を減らします。", {
+  reg: ["SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled"].map(n => R(CDM, n, "DWORD", 0, 1)),
+});
+T("privacy", "scoobe", "「デバイスのセットアップを完了しましょう」を出さない", "更新後に出る全画面の案内（Microsoft 365などのおすすめ）を止めます。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", "DWORD", 0, null)],
+});
+T("privacy", "tailored", "診断データを使ったおすすめ（カスタマイズされたエクスペリエンス）をオフ", "診断データをもとにしたヒントや広告を止めます。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", "DWORD", 0, 1)],
+});
+T("privacy", "bing", "スタートの検索でWebの結果を出さない（簡易版）", "検索するとBingのWeb結果が混ざるのを止めます。管理者権限は不要です。効かない場合は下のポリシー版を使います。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BingSearchEnabled", "DWORD", 0, null), R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "CortanaConsent", "DWORD", 0, null)],
+});
+T("privacy", "bingpolicy", "スタートの検索でWebの結果を出さない（ポリシー版）", "Windows 11でも確実に効くポリシー設定です（自分のアカウントに対して設定）。", {
+  admin: true, restart: "explorer",
+  reg: [R("HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", "DWORD", 1, null)],
+});
+T("privacy", "searchhist", "このPCの検索履歴を保存しない", "スタートの検索ボックスに過去の検索が出ないようにします。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDeviceSearchHistoryEnabled", "DWORD", 0, 1)],
+});
+T("privacy", "highlight", "検索のハイライト（イラストや今日の話題）を出さない", "検索ボックスや検索画面の季節のイラスト・話題を消します。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", "DWORD", 0, 1)],
+});
+T("privacy", "toast", "通知をすべてオフにする", "アプリからのポップアップ通知（バナー）をまとめて止めます。", {
+  opts: [onoff([0, "オフにする"], [1, "オンに戻す"])],
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", "ToastEnabled", "DWORD", o => +o.v, 1)],
+});
+T("privacy", "feedback", "フィードバックの依頼を出さない", "「Windowsの使い心地は？」のようなアンケートを止めます。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Siuf\\Rules", "NumberOfSIUFInPeriod", "DWORD", 0, null)],
+});
+T("privacy", "activity", "アクティビティの履歴を保存・送信しない", "PCでの操作履歴の収集を止めます。PC全体に効くポリシー設定です。", {
+  admin: true, reg: ["EnableActivityFeed", "PublishUserActivities", "UploadUserActivities"].map(n => R(POL + "\\System", n, "DWORD", 0, null)),
+});
+T("privacy", "telemetry", "診断データを最小限にする", "Microsoftへ送る診断データを「必須」だけにします（Pro/Homeの最小）。", {
+  admin: true,
+  opts: [{ k: "v", label: "レベル", type: "select", def: 1, choices: [[1, "必須の診断データのみ"], [0, "セキュリティ（Enterprise/Educationのみ有効）"]] }],
+  reg: [R(POL + "\\DataCollection", "AllowTelemetry", "DWORD", o => +o.v, null)],
+});
+T("privacy", "location", "位置情報をPC全体でオフにする", "すべてのアプリで位置情報を使えなくします。", {
+  admin: true, reg: [R("HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\location", "Value", "SZ", "Deny", "Allow")],
+});
+T("privacy", "recall", "Recall（画面の記録）を使わない", "Copilot+ PC の、画面を定期的に保存して検索できる機能を無効にします。", {
+  admin: true, ver: "11", reg: [R(POL + "\\WindowsAI", "DisableAIDataAnalysis", "DWORD", 1, null)],
+});
+
+/* ---------- 電源・スリープ ---------- */
+const minutesOpts = (acDef, dcDef) => [
+  { k: "ac", label: "電源接続時", type: "number", def: acDef, min: 0, max: 600, unit: "分" },
+  { k: "dc", label: "バッテリー時", type: "number", def: dcDef, min: 0, max: 600, unit: "分（0 = しない）" },
+];
+T("power", "monitor", "画面を消すまでの時間", "操作しないときにディスプレイの電源を切るまでの時間。0にすると消えません。", {
+  opts: minutesOpts(15, 5), power: [P("SUB_VIDEO", "VIDEOIDLE", o => MIN(o.ac), o => MIN(o.dc), 600, 300)],
+});
+T("power", "sleep", "スリープするまでの時間", "操作しないときにスリープするまでの時間。0にするとスリープしません。", {
+  opts: minutesOpts(0, 15), power: [P("SUB_SLEEP", "STANDBYIDLE", o => MIN(o.ac), o => MIN(o.dc), 1800, 900)],
+});
+T("power", "disk", "ハードディスクの電源を切るまでの時間", "0にすると切りません。外付けHDDが止まって待たされるときに。", {
+  opts: minutesOpts(0, 10), power: [P("SUB_DISK", "DISKIDLE", o => MIN(o.ac), o => MIN(o.dc), 1200, 600)],
+});
+const actionChoices = [[0, "何もしない"], [1, "スリープ"], [2, "休止状態"], [3, "シャットダウン"]];
+T("power", "lid", "ノートPCのふたを閉じたときの動作", "外部モニターにつないでふたを閉じて使うなら「何もしない」にします。", {
+  opts: [{ k: "ac", label: "電源接続時", type: "select", def: 0, choices: actionChoices }, { k: "dc", label: "バッテリー時", type: "select", def: 1, choices: actionChoices }],
+  power: [P("SUB_BUTTONS", "LIDACTION", o => +o.ac, o => +o.dc, 1, 1)],
+});
+T("power", "pbutton", "電源ボタンを押したときの動作", "", {
+  opts: [{ k: "ac", label: "電源接続時", type: "select", def: 3, choices: [...actionChoices, [4, "ディスプレイの電源を切る"]] }, { k: "dc", label: "バッテリー時", type: "select", def: 3, choices: [...actionChoices, [4, "ディスプレイの電源を切る"]] }],
+  power: [P("SUB_BUTTONS", "PBUTTONACTION", o => +o.ac, o => +o.dc, 1, 1)],
+});
+T("power", "consolelock", "スリープから復帰したときにサインインを求める", "自宅で使うPCなら「求めない」にすると、復帰後すぐ使えます。", {
+  opts: [onoff([0, "求めない"], [1, "求める（既定）"])],
+  power: [P("SUB_NONE", "CONSOLELOCK", o => +o.v, o => +o.v, 1, 1)],
+});
+T("power", "usbsuspend", "USBのセレクティブサスペンドを無効にする", "USB機器（マウス・外付けドライブ・通信機器）が省電力で切れる・反応が遅れるときに。", {
+  power: [P("2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", 0, 0, 1, 1)],
+});
+T("power", "scheme", "電源プランを切り替える", "高パフォーマンスは動作が速くなる代わりに電気を多く使います。", {
+  opts: [{ k: "v", label: "プラン", type: "select", def: "SCHEME_MIN", choices: [["SCHEME_BALANCED", "バランス（推奨）"], ["SCHEME_MIN", "高パフォーマンス"], ["SCHEME_MAX", "省電力"]] }],
+  note: "最近のノートPC（モダンスタンバイ対応機）には「バランス」しかなく、切り替えできない場合があります。",
+  psBackup: () => ["$g = [regex]::Match((powercfg /getactivescheme) -join ' ', '[0-9a-fA-F-]{36}').Value", "if ($g) { $undo.Add(\"powercfg /setactive $g\") }"],
+  ps: o => [`powercfg /setactive ${o.v}`], bat: o => [`powercfg /setactive ${o.v}`],
+  psUndo: () => ["powercfg /setactive SCHEME_BALANCED"], batUndo: () => ["powercfg /setactive SCHEME_BALANCED"],
+});
+T("power", "hibernate", "休止状態をオフにする（hiberfil.sys を削除）", "Cドライブの空きがメモリ容量ぶんほど増えます。休止状態と高速スタートアップは使えなくなります。", {
+  admin: true,
+  psBackup: () => ["$h = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power' -Name HibernateEnabled -ErrorAction SilentlyContinue).HibernateEnabled", "if ($h -eq 1) { $undo.Add('powercfg /hibernate on') } else { $undo.Add('# 休止状態はもともとオフでした') }"],
+  ps: () => ["powercfg /hibernate off"], bat: () => ["powercfg /hibernate off"],
+  psUndo: () => ["powercfg /hibernate on"], batUndo: () => ["powercfg /hibernate on"],
+});
+T("power", "faststartup", "高速スタートアップをオフにする", "シャットダウンしても完全には切れない機能を止めます。更新が反映されない・周辺機器が認識されないなどの不調の対策に。", {
+  admin: true, reg: [R("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "HiberbootEnabled", "DWORD", 0, 1)],
+});
+
+/* ---------- ネットワーク ---------- */
+const nicOpt = { k: "nic", label: "接続の名前", type: "text", def: "Wi-Fi", note: "「Wi-Fi」「イーサネット」など。ncpa.cpl（ネットワーク接続）に表示される名前です。", check: v => v && safeText(v) ? "" : "接続の名前に \" ` $ は使えません" };
+T("network", "dns", "DNSサーバーを変更する", "名前解決（サイトのアドレス→IP）を行うサーバーを変えます。つながりにくいサイトがあるときの切り分けにも。", {
+  admin: true,
+  opts: [nicOpt, { k: "dns", label: "DNS", type: "select", def: "8.8.8.8,8.8.4.4", choices: [["8.8.8.8,8.8.4.4", "Google（8.8.8.8）"], ["1.1.1.1,1.0.0.1", "Cloudflare（1.1.1.1）"], ["9.9.9.9,149.112.112.112", "Quad9（9.9.9.9）"], ["auto", "自動（DHCP・社内やプロバイダーの既定）"]] }],
+  note: "会社のPCでは社内のDNSでないと社内システムにつながらなくなります。",
+  psBackup: o => [
+    `$g = (Get-NetAdapter -Name ${pq(o.nic)} -ErrorAction Stop).InterfaceGuid`,
+    "$ns = (Get-ItemProperty \"HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\$g\" -ErrorAction SilentlyContinue).NameServer",
+    "$list = @(($ns -split '[,\\s]+') | Where-Object { $_ })",
+    `if ($list.Count) { $undo.Add("Set-DnsClientServerAddress -InterfaceAlias ${pq(o.nic)} -ServerAddresses " + (($list | ForEach-Object { "'" + $_ + "'" }) -join ',')) } else { $undo.Add("Set-DnsClientServerAddress -InterfaceAlias ${pq(o.nic)} -ResetServerAddresses") }`,
+  ],
+  ps: o => [o.dns === "auto" ? `Set-DnsClientServerAddress -InterfaceAlias ${pq(o.nic)} -ResetServerAddresses` : `Set-DnsClientServerAddress -InterfaceAlias ${pq(o.nic)} -ServerAddresses ${o.dns.split(",").map(pq).join(",")}`, "Clear-DnsClientCache"],
+  bat: o => o.dns === "auto" ? [`netsh interface ipv4 set dnsservers name=${bq(o.nic)} source=dhcp`, "ipconfig /flushdns"] : [`netsh interface ipv4 set dnsservers name=${bq(o.nic)} source=static address=${o.dns.split(",")[0]} register=primary validate=no`, `netsh interface ipv4 add dnsservers name=${bq(o.nic)} address=${o.dns.split(",")[1]} index=2 validate=no`, "ipconfig /flushdns"],
+  psUndo: o => [`Set-DnsClientServerAddress -InterfaceAlias ${pq(o.nic)} -ResetServerAddresses`], batUndo: o => [`netsh interface ipv4 set dnsservers name=${bq(o.nic)} source=dhcp`],
+});
+T("network", "netprofile", "ネットワークを「プライベート」にする", "自宅や社内のネットワークで、ファイル共有やプリンター探索ができるようにします。公共のWi-Fiでは「パブリック」のままにします。", {
+  admin: true,
+  opts: [nicOpt, { k: "cat", label: "種類", type: "select", def: "Private", choices: [["Private", "プライベート"], ["Public", "パブリック"]] }],
+  psBackup: o => [`$c = (Get-NetConnectionProfile -InterfaceAlias ${pq(o.nic)} -ErrorAction Stop).NetworkCategory`, `$undo.Add("Set-NetConnectionProfile -InterfaceAlias ${pq(o.nic)} -NetworkCategory $c")`],
+  ps: o => [`Set-NetConnectionProfile -InterfaceAlias ${pq(o.nic)} -NetworkCategory ${o.cat}`],
+  bat: o => [psInBat(`Set-NetConnectionProfile -InterfaceAlias ${pq(o.nic)} -NetworkCategory ${o.cat}`)],
+  psUndo: o => [`Set-NetConnectionProfile -InterfaceAlias ${pq(o.nic)} -NetworkCategory Public`], batUndo: o => [psInBat(`Set-NetConnectionProfile -InterfaceAlias ${pq(o.nic)} -NetworkCategory Public`)],
+});
+T("network", "sharing", "ネットワーク探索とファイル共有を許可する（プライベートのみ）", "同じネットワークのPCから共有フォルダー・プリンターが見えるようにファイアウォールを開けます。", {
+  admin: true,
+  ps: () => ["Get-NetFirewallRule -Group '@FirewallAPI.dll,-32752', '@FirewallAPI.dll,-28502' | Where-Object { $_.Profile.ToString() -match 'Private' } | Enable-NetFirewallRule"],
+  bat: () => [psInBat("Get-NetFirewallRule -Group '@FirewallAPI.dll,-32752', '@FirewallAPI.dll,-28502' | Where-Object { $_.Profile.ToString() -match 'Private' } | Enable-NetFirewallRule")],
+  psBackup: () => ["$undo.Add(\"Get-NetFirewallRule -Group '@FirewallAPI.dll,-32752', '@FirewallAPI.dll,-28502' | Where-Object { `$_.Profile.ToString() -match 'Private' } | Disable-NetFirewallRule\")"],
+  psUndo: () => ["Get-NetFirewallRule -Group '@FirewallAPI.dll,-32752', '@FirewallAPI.dll,-28502' | Where-Object { $_.Profile.ToString() -match 'Private' } | Disable-NetFirewallRule"],
+  batUndo: () => [psInBat("Get-NetFirewallRule -Group '@FirewallAPI.dll,-32752', '@FirewallAPI.dll,-28502' | Where-Object { $_.Profile.ToString() -match 'Private' } | Disable-NetFirewallRule")],
+});
+T("network", "ping", "ping に応答する（ICMPを許可）", "他のPCから ping で生存確認できるようにします。", {
+  admin: true,
+  ps: () => ["Remove-NetFirewallRule -Name 'WinSettingsLauncher-Allow-ICMPv4-In' -ErrorAction SilentlyContinue", "New-NetFirewallRule -Name 'WinSettingsLauncher-Allow-ICMPv4-In' -DisplayName 'ping応答を許可（Windows設定ランチャー）' -Protocol ICMPv4 -IcmpType 8 -Direction Inbound -Action Allow -Profile Domain,Private | Out-Null"],
+  bat: () => ["netsh advfirewall firewall delete rule name=\"WinSettingsLauncher-Allow-ICMPv4-In\" >nul 2>&1", "netsh advfirewall firewall add rule name=\"WinSettingsLauncher-Allow-ICMPv4-In\" protocol=icmpv4:8,any dir=in action=allow profile=domain,private"],
+  psBackup: () => ["$undo.Add(\"Remove-NetFirewallRule -Name 'WinSettingsLauncher-Allow-ICMPv4-In' -ErrorAction SilentlyContinue\")"],
+  psUndo: () => ["Remove-NetFirewallRule -Name 'WinSettingsLauncher-Allow-ICMPv4-In' -ErrorAction SilentlyContinue"], batUndo: () => ["netsh advfirewall firewall delete rule name=\"WinSettingsLauncher-Allow-ICMPv4-In\""],
+});
+T("network", "rdp", "このPCへのリモートデスクトップ接続を許可する", "他のPCから mstsc でこのPCに接続できるようにします（ファイアウォールも開けます）。Pro以上が必要です。", {
+  admin: true, ver: "Pro",
+  reg: [R("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server", "fDenyTSConnections", "DWORD", 0, 1)],
+  ps: () => ["Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28752'"],
+  bat: () => [psInBat("Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28752'")],
+  psBackup: () => ["$undo.Add(\"Disable-NetFirewallRule -Group '@FirewallAPI.dll,-28752'\")"],
+  psUndo: () => ["Disable-NetFirewallRule -Group '@FirewallAPI.dll,-28752'"], batUndo: () => [psInBat("Disable-NetFirewallRule -Group '@FirewallAPI.dll,-28752'")],
+});
+T("network", "proxy", "プロキシサーバーを設定する", "社内ネットワークなどでプロキシ経由でインターネットに出るときの設定です（自分のアカウント）。", {
+  opts: [{ k: "mode", label: "", type: "select", def: "on", choices: [["on", "プロキシを使う"], ["off", "使わない"]] },
+    { k: "server", label: "サーバー", type: "text", def: "proxy.example.co.jp:8080", check: v => /^[A-Za-z0-9.\-:\[\]=;]+$/.test(v) ? "" : "サーバーは「ホスト名:ポート」の形で入力してください" },
+    { k: "except", label: "例外", type: "text", def: "<local>", note: "例外は ; 区切り（例: *.example.co.jp;<local>）。<local> はドットのない社内名を直接接続にします。", check: v => safeText(v) && !/[%]/.test(v) ? "" : "例外に \" ` $ % は使えません" }],
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "ProxyEnable", "DWORD", o => o.mode === "on" ? 1 : 0, 0),
+    R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "ProxyServer", "SZ", o => o.mode === "on" ? o.server : undefined, null),
+    R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "ProxyOverride", "SZ", o => o.mode === "on" ? o.except : undefined, null)],
+  note: "反映されないときは、ブラウザーを開き直すかサインインし直してください。",
+});
+T("network", "preferv4", "IPv6よりIPv4を優先する", "IPv6のせいで一部のサイトや社内システムの接続が遅い・不安定なときに。IPv6自体は無効にしません。", {
+  admin: true, restart: "reboot", reg: [R("HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters", "DisabledComponents", "DWORD", 0x20, null)],
+});
+
+/* ---------- システム ---------- */
+T("system", "uac", "ユーザーアカウント制御（UAC）の通知レベル", "「このアプリがデバイスに変更を加えることを許可しますか？」の出方を変えます。", {
+  admin: true,
+  opts: [{ k: "v", label: "レベル", type: "select", def: "5,1", choices: [["2,1", "常に通知する（最も安全）"], ["5,1", "アプリが変更するときだけ通知（既定）"], ["5,0", "同上・画面を暗くしない"], ["0,0", "通知しない（非推奨）"]] }],
+  reg: [R(SYSPOL, "ConsentPromptBehaviorAdmin", "DWORD", o => +o.v.split(",")[0], 5), R(SYSPOL, "PromptOnSecureDesktop", "DWORD", o => +o.v.split(",")[1], 1)],
+  dangerIf: o => o.v === "0,0" ? "「通知しない」はマルウェアが気づかれずに管理者権限を得やすくなります" : "",
+});
+T("system", "longpath", "260文字を超える長いパスを使えるようにする", "深いフォルダー階層でファイルを扱えないエラーの対策です（対応アプリのみ）。", {
+  admin: true, reg: [R("HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem", "LongPathsEnabled", "DWORD", 1, 0)],
+});
+T("system", "autoplay", "USBメモリやDVDの自動再生をオフにする", "差し込んだときに勝手に開く動作を止めます。", {
+  reg: [R(EXP + "\\AutoplayHandlers", "DisableAutoplay", "DWORD", 1, 0)],
+});
+T("system", "storagesense", "ストレージセンサーをオンにする", "空きが少なくなると、一時ファイルやごみ箱を自動で掃除します。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy", "01", "DWORD", 1, 0)],
+});
+T("system", "startupdelay", "サインイン後のスタートアップアプリの待ち時間をなくす", "常駐アプリがすぐ起動するようになります（起動直後は少し重くなります）。", {
+  reg: [R(EXP + "\\Serialize", "StartupDelayInMSec", "DWORD", 0, null)],
+});
+T("system", "autoendtasks", "シャットダウン時に応答しないアプリを自動で終了する", "「このアプリがシャットダウンを妨げています」で止まらないようにします。保存していない作業は失われます。", {
+  reg: [R(DESK, "AutoEndTasks", "SZ", "1", null)], restart: "signout",
+});
+T("system", "gamebar", "ゲームバー・バックグラウンド録画をオフにする", "Win+G のゲームバーと、ゲーム中の自動録画を止めます。", {
+  reg: [R("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "AppCaptureEnabled", "DWORD", 0, null), R("HKCU\\System\\GameConfigStore", "GameDVR_Enabled", "DWORD", 0, 1)],
+});
+T("system", "gamemode", "ゲームモード", "ゲーム中にWindows Updateなどの動作を抑えます。", {
+  opts: [onoff([1, "オン"], [0, "オフ"])],
+  reg: [R("HKCU\\Software\\Microsoft\\GameBar", "AutoGameModeEnabled", "DWORD", o => +o.v, null)],
+});
+T("system", "devmode", "開発者モードをオンにする", "署名なしアプリの導入や、管理者権限なしでのシンボリックリンク作成などができるようになります。", {
+  admin: true, reg: [R("HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock", "AllowDevelopmentWithoutDevLicense", "DWORD", 1, 0)],
+});
+T("system", "bsodreboot", "ブルースクリーンのときに自動で再起動しない", "エラー画面を読めるように止めておきます。原因調査のときに。", {
+  admin: true, reg: [R("HKLM\\SYSTEM\\CurrentControlSet\\Control\\CrashControl", "AutoReboot", "DWORD", 0, 1)],
+});
+T("system", "verbose", "起動・シャットダウン時に詳しい状態を表示する", "「グループポリシーを適用しています」など、何で待たされているかが分かります。", {
+  admin: true, reg: [R(SYSPOL, "VerboseStatus", "DWORD", 1, null)],
+});
+T("system", "execpolicy", "PowerShellスクリプトの実行を許可する（自分のアカウント・RemoteSigned）", "このツールで作った .ps1 をダブルクリック等で実行しやすくします。ネットから入手した署名なしスクリプトは引き続きブロックされます。", {
+  psBackup: () => ["$ep = Get-ExecutionPolicy -Scope CurrentUser", "$undo.Add(\"Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy $ep -Force\")"],
+  ps: () => ["Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force"],
+  bat: () => [psInBat("Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force")],
+  psUndo: () => ["Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Undefined -Force"], batUndo: () => [psInBat("Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Undefined -Force")],
+});
+T("system", "rename", "コンピューター名（PC名）を変更する", "ネットワーク上での名前を変えます。15文字以内の英数字とハイフン。再起動後に反映されます。", {
+  admin: true, restart: "reboot",
+  opts: [{ k: "name", label: "新しい名前", type: "text", def: "PC-01", check: v => /^(?!\d+$)[A-Za-z0-9-]{1,15}$/.test(v) ? "" : "15文字以内の英数字とハイフン（数字だけは不可）で入力してください" }],
+  psBackup: () => ["$undo.Add(\"Rename-Computer -NewName '$env:COMPUTERNAME' -Force\")"],
+  ps: o => [`Rename-Computer -NewName ${pq(o.name)} -Force`], bat: o => [psInBat(`Rename-Computer -NewName ${pq(o.name)} -Force`)],
+  note: "ドメインに参加しているPCは、会社の管理者に依頼してください。",
+});
+T("system", "defenderexclude", "Windows Defender のスキャン対象からフォルダーを除外する", "大量のファイルを扱う作業フォルダー（開発・動画編集など）が遅いときに。", {
+  admin: true, danger: "除外したフォルダーに入ったウイルスは検出されなくなります。信頼できるフォルダーだけにしてください",
+  opts: [{ k: "path", label: "フォルダー", type: "text", def: "D:\\work", check: v => /^[A-Za-z]:\\/.test(v) && safeText(v) && !/[%]/.test(v) ? "" : "「D:\\work」のようにドライブ文字から入力してください（\" ` $ % は不可）" }],
+  psBackup: o => [`$undo.Add("Remove-MpPreference -ExclusionPath ${pq(o.path)}")`],
+  ps: o => [`Add-MpPreference -ExclusionPath ${pq(o.path)}`], bat: o => [psInBat(`Add-MpPreference -ExclusionPath ${pq(o.path)}`)],
+  psUndo: o => [`Remove-MpPreference -ExclusionPath ${pq(o.path)}`], batUndo: o => [psInBat(`Remove-MpPreference -ExclusionPath ${pq(o.path)}`)],
+});
+
+/* ---------- Windows Update ---------- */
+T("update", "activehours", "アクティブ時間（自動再起動しない時間帯）を設定する", "仕事中に更新の再起動が起きないようにします。最大18時間です。", {
+  admin: true,
+  opts: [{ k: "s", label: "開始", type: "number", def: 7, min: 0, max: 23, unit: "時" }, { k: "e", label: "終了", type: "number", def: 23, min: 0, max: 23, unit: "時" }],
+  reg: [R("HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "ActiveHoursStart", "DWORD", o => +o.s, 8), R("HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "ActiveHoursEnd", "DWORD", o => +o.e, 17), R("HKLM\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "SmartActiveHoursState", "DWORD", 0, null)],
+  validate: o => { const h = ((+o.e - +o.s) + 24) % 24; return h === 0 || h > 18 ? "開始と終了の差は1〜18時間にしてください" : ""; },
+});
+T("update", "noautoreboot", "サインイン中は更新後に自動で再起動しない", "作業中に勝手に再起動されるのを防ぎます（再起動は自分で行います）。", {
+  admin: true, reg: [R(WU + "\\AU", "NoAutoRebootWithLoggedOnUsers", "DWORD", 1, null)],
+});
+T("update", "nodrivers", "Windows Update でドライバーを更新しない", "メーカー提供のドライバーが勝手に置き換わって不調になるのを防ぎます。", {
+  admin: true, reg: [R(WU, "ExcludeWUDriversInQualityUpdate", "DWORD", 1, null)],
+});
+T("update", "dopt", "更新データを他のPCと共有しない（配信の最適化）", "インターネット上の他のPCとの更新データのやり取りを止めます。", {
+  admin: true,
+  opts: [{ k: "v", label: "共有", type: "select", def: 0, choices: [[0, "共有しない（Microsoftからのみ取得）"], [1, "同じネットワーク内のPCとだけ共有"]] }],
+  reg: [R(POL + "\\DeliveryOptimization", "DODownloadMode", "DWORD", o => +o.v, null)],
+});
+T("update", "targetrelease", "大型アップデート（機能更新）を今のバージョンで止める", "指定したバージョンより新しい機能更新を入れないようにします（セキュリティ更新は届きます）。Pro以上で有効です。", {
+  admin: true, ver: "Pro",
+  opts: [{ k: "prod", label: "製品", type: "select", def: "Windows 11", choices: [["Windows 11", "Windows 11"], ["Windows 10", "Windows 10"]] },
+    { k: "ver", label: "バージョン", type: "text", def: "24H2", note: "設定 → システム → バージョン情報 に表示されるバージョン（例: 23H2・24H2・22H2）", check: v => /^\d{2}H[12]$/i.test(v) ? "" : "「24H2」のような形で入力してください" }],
+  reg: [R(WU, "TargetReleaseVersion", "DWORD", 1, null), R(WU, "ProductVersion", "SZ", o => o.prod, null), R(WU, "TargetReleaseVersionInfo", "SZ", o => o.ver.toUpperCase(), null)],
+  note: "サポート期限が切れたバージョンで止め続けるとセキュリティ更新も届かなくなります。期限前に外してください。",
+});
+
+/* =====================================================================
+   画面の処理
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = s => String(s).normalize("NFKC").toLowerCase();
+const KEY = "win-settings-launcher:v1";
+const st = Object.assign({ tab: "launch", fav: [], sel: {}, opt: {}, mode: "apply", fmt: "ps", lcat: "", tcat: "", explorer: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+let favOnly = false, selOnly = false, checkResult = null;
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1600); }
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  if (btn) { const o = btn.textContent; btn.textContent = "コピーしました"; btn.classList.add("done"); setTimeout(() => { btn.textContent = o; btn.classList.remove("done"); }, 1200); }
+  else toast("コピーしました");
+}
+
+/* ---------- 設定画面を開く ---------- */
+const LAUNCH = [];
+(() => {
+  let cat = "";
+  $("#launchData").textContent.split("\n").forEach(line => {
+    line = line.trim();
+    if (!line) return;
+    if (line.startsWith("#")) { cat = line.slice(1).trim(); return; }
+    const [cmd, name, desc = "", kw = ""] = line.split("|").map(s => s.trim());
+    LAUNCH.push({ cmd, name, desc, kw, cat, hay: norm([cmd, name, desc, kw, cat].join(" ")) });
+  });
+})();
+const openable = c => /^(ms-[a-z-]+:|windowsdefender:)/i.test(c);
+function kindOf(c) {
+  if (/^ms-settings:/i.test(c)) return ["k-set", "設定アプリ"];
+  if (openable(c)) return ["k-set", "Windowsの画面"];
+  if (/\.msc\b/i.test(c)) return ["k-msc", "管理ツール"];
+  if (/^shell:|^%|^[A-Z]:\\/i.test(c) && !/^shell:::/.test(c)) return ["", "フォルダー"];
+  if (/\.cpl\b|^control\b|^SystemProperties|^rundll32|^UserAccountControl|^shell:::/i.test(c)) return ["k-cpl", "コントロールパネル"];
+  return ["", "ツール"];
+}
+const LCATS = [...new Set(LAUNCH.map(l => l.cat))];
+function renderLaunchCats() {
+  $("#lcats").innerHTML = [["", "すべて", LAUNCH.length], ...LCATS.map(c => [c, c, LAUNCH.filter(l => l.cat === c).length])]
+    .map(([v, label, n]) => `<button class="cat${st.lcat === v ? " on" : ""}" data-v="${esc(v)}">${esc(label)}<span class="n">${n}</span></button>`).join("");
+}
+function renderLaunch() {
+  const words = norm($("#lq").value).split(/\s+/).filter(Boolean);
+  const hits = LAUNCH.filter(l => (!st.lcat || words.length || l.cat === st.lcat) && (!favOnly || st.fav.includes(l.cmd)) && words.every(w => l.hay.includes(w)));
+  $("#lstatus").textContent = words.length ? `「${$("#lq").value.trim()}」に一致: ${hits.length}件（すべての分類から検索）` : `${hits.length}件`;
+  const groups = new Map();
+  hits.forEach(l => { if (!groups.has(l.cat)) groups.set(l.cat, []); groups.get(l.cat).push(l); });
+  $("#lgroups").innerHTML = hits.length ? [...groups].map(([cat, items]) => `<h2 class="group">${esc(cat)}</h2><div class="lgrid">${items.map(l => {
+    const [kc, kn] = kindOf(l.cmd);
+    return `<div class="lcard"><div class="lhead"><span class="lname">${esc(l.name)}</span><span class="kind ${kc}">${kn}</span><button class="star${st.fav.includes(l.cmd) ? " on" : ""}" data-fav="${esc(l.cmd)}" title="お気に入り">★</button></div>
+      ${l.desc ? `<div class="ldesc">${esc(l.desc)}</div>` : ""}
+      <div class="lcmd"><code>${esc(l.cmd)}</code>${openable(l.cmd) ? `<a class="btn small primary" href="${esc(l.cmd)}">開く</a>` : ""}<button class="btn small" data-copy="${esc(l.cmd)}">コピー</button></div></div>`;
+  }).join("")}</div>`).join("") : `<div class="empty">見つかりませんでした。別の言葉で探すか、「コマンドを作る」タブも見てください。</div>`;
+}
+$("#lcats").addEventListener("click", e => { const b = e.target.closest(".cat"); if (!b) return; st.lcat = b.dataset.v; save(); renderLaunchCats(); renderLaunch(); });
+$("#lq").addEventListener("input", renderLaunch);
+$("#favOnly").addEventListener("click", e => { favOnly = !favOnly; e.currentTarget.classList.toggle("on", favOnly); renderLaunch(); });
+$("#lgroups").addEventListener("click", e => {
+  const c = e.target.closest("[data-copy]"); if (c) return copyText(c.dataset.copy, c);
+  const f = e.target.closest("[data-fav]");
+  if (f) { const v = f.dataset.fav; st.fav = st.fav.includes(v) ? st.fav.filter(x => x !== v) : [...st.fav, v]; save(); f.classList.toggle("on"); if (favOnly) renderLaunch(); }
+});
+
+/* ---------- コマンドを作る ---------- */
+const byId = Object.fromEntries(TW.map(t => [t.id, t]));
+const val = (x, o) => typeof x === "function" ? x(o) : x;
+function optsOf(t) {
+  const o = {};
+  t.opts.forEach(op => {
+    let v = st.opt[t.id]?.[op.k];
+    if (v === undefined || v === "") v = op.def;
+    if (op.type === "number") { v = Number(v); if (!Number.isFinite(v)) v = op.def; v = Math.min(op.max, Math.max(op.min, Math.round(v))); }
+    if (op.type === "select" && !op.choices.some(c => String(c[0]) === String(v))) v = op.def;
+    if (op.type === "text") v = String(v).trim();
+    o[op.k] = v;
+  });
+  return o;
+}
+function errorsOf(t, o) {
+  const errs = t.opts.filter(op => op.check).map(op => op.check(o[op.k])).filter(Boolean);
+  if (t.validate) { const e = t.validate(o); if (e) errs.push(e); }
+  return errs;
+}
+const selected = () => {
+  const list = TW.filter(t => st.sel[t.id]);
+  return [...list.filter(t => t.first), ...list.filter(t => !t.first)];
+};
+const regOnly = t => !t.action && !t.ps && !t.power.length;
+
+function badgesOf(t, o) {
+  const b = [];
+  if (t.admin) b.push(`<span class="badge b-admin">管理者</span>`);
+  if (t.restart === "reboot") b.push(`<span class="badge b-re">再起動</span>`);
+  if (t.restart === "signout") b.push(`<span class="badge b-re">サインアウト</span>`);
+  if (t.restart === "explorer") b.push(`<span class="badge b-re">エクスプローラー再起動</span>`);
+  if (t.ver) b.push(`<span class="badge b-ver">${t.ver === "Pro" ? "Pro以上" : "Windows " + t.ver}</span>`);
+  if (t.action) b.push(`<span class="badge b-ver">戻せない操作</span>`);
+  if (t.danger || (t.dangerIf && t.dangerIf(o))) b.push(`<span class="badge b-danger">注意</span>`);
+  return b.join("");
+}
+function optHtml(t, o) {
+  if (!t.opts.length) return "";
+  const errs = errorsOf(t, o);
+  return `<div class="opts">${t.opts.map(op => {
+    const v = o[op.k];
+    let input;
+    if (op.type === "select") input = `<select data-t="${t.id}" data-k="${op.k}">${op.choices.map(([cv, cl]) => `<option value="${esc(cv)}"${String(cv) === String(v) ? " selected" : ""}>${esc(cl)}</option>`).join("")}</select>`;
+    else if (op.type === "number") input = `<input type="number" data-t="${t.id}" data-k="${op.k}" value="${esc(v)}" min="${op.min}" max="${op.max}">`;
+    else input = `<input type="text" data-t="${t.id}" data-k="${op.k}" value="${esc(v)}" spellcheck="false">`;
+    return `<label>${esc(op.label)}${input}${op.unit ? `<span>${esc(op.unit)}</span>` : ""}</label>`;
+  }).join("")}${t.opts.filter(op => op.note).map(op => `<span class="optnote">${esc(op.note)}</span>`).join("")}${errs.map(e => `<span class="optnote err">⚠ ${esc(e)}</span>`).join("")}</div>`;
+}
+function checkHtml(t) {
+  if (!checkResult || !st.sel[t.id]) return "";
+  const r = checkResult[t.id];
+  if (!r) return "";
+  return `<span class="chk ${r.cls}">${esc(r.text)}</span>`;
+}
+function rowHtml(t) {
+  const o = optsOf(t), on = !!st.sel[t.id];
+  const danger = t.danger || (t.dangerIf && t.dangerIf(o));
+  return `<div class="trow${on ? " sel" : ""}" data-row="${t.id}">
+    <label class="tl"><input type="checkbox" data-sel="${t.id}"${on ? " checked" : ""}><span><span class="tname">${esc(t.name)}</span><span class="badges">${badgesOf(t, o)}</span>
+    ${t.desc ? `<div class="tdesc">${esc(t.desc)}</div>` : ""}${on && t.note ? `<div class="tdesc">※ ${esc(t.note)}</div>` : ""}${on && danger ? `<div class="twarn">⚠ ${esc(danger)}</div>` : ""}</span></label>
+    ${optHtml(t, o)}${checkHtml(t)}</div>`;
+}
+function renderBuildCats() {
+  const cats = Object.keys(CATS);
+  $("#tcats").innerHTML = [["", "すべて", TW.length], ...cats.map(c => [c, CATS[c], TW.filter(t => t.cat === c).length])]
+    .map(([v, label, n]) => `<button class="cat${st.tcat === v ? " on" : ""}" data-v="${v}">${esc(label)}<span class="n">${n}</span></button>`).join("");
+}
+function renderList() {
+  const words = norm($("#tq").value).split(/\s+/).filter(Boolean);
+  const hits = TW.filter(t => (!st.tcat || words.length || t.cat === st.tcat) && (!selOnly || st.sel[t.id]) && words.every(w => norm([t.name, t.desc, t.note || "", CATS[t.cat], t.reg.map(r => r.name).join(" ")].join(" ")).includes(w)));
+  const groups = Object.keys(CATS).map(c => [c, hits.filter(t => t.cat === c)]).filter(([, l]) => l.length);
+  $("#tlist").innerHTML = groups.length ? groups.map(([c, list]) => `<h2 class="group">${esc(CATS[c])}</h2>${list.map(rowHtml).join("")}`).join("") : `<div class="empty">見つかりませんでした。</div>`;
+  $("#nBuild").textContent = Object.keys(st.sel).length ? `（${Object.keys(st.sel).length}件選択中）` : "";
+}
+$("#tcats").addEventListener("click", e => { const b = e.target.closest(".cat"); if (!b) return; st.tcat = b.dataset.v; save(); renderBuildCats(); renderList(); });
+$("#tq").addEventListener("input", renderList);
+$("#selOnly").addEventListener("click", e => { selOnly = !selOnly; e.currentTarget.classList.toggle("on", selOnly); renderList(); });
+$("#clearSel").addEventListener("click", () => { if (!Object.keys(st.sel).length) return; st.sel = {}; save(); renderList(); renderOut(); });
+$("#tlist").addEventListener("change", e => {
+  const s = e.target.closest("[data-sel]");
+  if (s) { if (s.checked) st.sel[s.dataset.sel] = true; else delete st.sel[s.dataset.sel]; save(); refreshRow(s.dataset.sel); renderOut(); return; }
+  const i = e.target.closest("[data-t]");
+  if (i) {
+    (st.opt[i.dataset.t] ||= {})[i.dataset.k] = i.value;
+    if (!st.sel[i.dataset.t]) st.sel[i.dataset.t] = true;
+    save(); refreshRow(i.dataset.t); renderOut();
+  }
+});
+function refreshRow(id) {
+  const el = $(`[data-row="${id}"]`);
+  if (el) { const tmp = document.createElement("div"); tmp.innerHTML = rowHtml(byId[id]); el.replaceWith(tmp.firstElementChild); }
+  $("#nBuild").textContent = Object.keys(st.sel).length ? `（${Object.keys(st.sel).length}件選択中）` : "";
+}
+
+/* ---------- 生成 ---------- */
+const PS_COMMON = $("#psCommon").textContent.trim();
+const PS_BACKUP = $("#psBackup").textContent.trim();
+const PS_CHECK = $("#psCheck").textContent.trim();
+const KIND = { DWORD: "DWord", SZ: "String", BIN: "Binary" };
+const binBytes = hex => hex.match(/../g) || [];
+function psValue(r, v) {
+  if (r.type === "DWORD") return String(v);
+  if (r.type === "BIN") return `([byte[]]@(${binBytes(v).map(b => "0x" + b.toUpperCase()).join(",")}))`;
+  return pq(v);
+}
+const showText = (r, v) => r.type === "BIN" ? v.toLowerCase() : String(v);
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, "0"); return { human: `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`, file: `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}` }; }
+const ADMIN_PS = [
+  "$me = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())",
+  "if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {",
+  "  Write-Warning '管理者として開いたPowerShellで実行してください（スタートボタンを右クリック →「ターミナル（管理者）」）。'",
+  "  return",
+  "}",
+];
+// 先頭が \u0001 の行は字下げしない（ヒアストリングの終わり「'@」は行頭に置く必要があるため）
+const indent = (lines, n = 2) => lines.map(l => l.startsWith("\u0001") ? l.slice(1) : l ? " ".repeat(n) + l : l);
+function restartLines(fmt) {
+  return fmt === "ps"
+    ? ["Write-Host '■ エクスプローラーを再起動します' -ForegroundColor Cyan", "Stop-Process -Name explorer -Force", "Start-Sleep -Seconds 2", "if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }"]
+    : ["echo ■ エクスプローラーを再起動します", "taskkill /f /im explorer.exe >nul", "timeout /t 2 /nobreak >nul", "tasklist /fi \"imagename eq explorer.exe\" | find /i \"explorer.exe\" >nul || start explorer.exe"];
+}
+function summaryOf(items) {
+  return {
+    admin: items.some(t => t.admin),
+    explorer: items.some(t => t.restart === "explorer"),
+    signout: items.some(t => t.restart === "signout"),
+    reboot: items.some(t => t.restart === "reboot"),
+  };
+}
+
+function genPS(items, mode, ts) {
+  const s = summaryOf(items);
+  const L = [];
+  const title = { apply: "設定を変更する", reset: "設定を既定値に戻す", check: "今の設定を確認する（読むだけで何も変更しません）" }[mode];
+  L.push(`# ===== Windows設定ランチャーで作成: ${title} (${ts.human}) =====`);
+  if (mode !== "check") {
+    L.push("# 内容:");
+    items.forEach(t => L.push(`#   - ${t.name}`));
+  }
+  L.push("# 実行方法: この内容をすべてコピーして PowerShell に貼り付けて Enter（.ps1 ファイルでも実行できます）");
+  L.push("$__dir = $PSScriptRoot");
+  L.push("& {");
+  const B = [];
+  if (s.admin && mode !== "check") B.push(...ADMIN_PS);
+  B.push(...PS_COMMON.split("\n"));
+  if (mode === "apply") B.push(...PS_BACKUP.split("\n"));
+  if (mode === "check") B.push(...PS_CHECK.split("\n"));
+  B.push("");
+  items.forEach(t => {
+    const o = optsOf(t);
+    if (mode === "check") {
+      t.reg.forEach((r, i) => { const v = val(r.val, o); if (v === undefined) return; B.push(`Add-Check '${t.id}' '${i}' ${pq(`[${t.name}] ${r.name || "(既定)"}`)} (Get-RegText ${pq(r.path)} ${pq(r.name)})`); });
+      t.power.forEach((p, i) => B.push(`Add-Check '${t.id}' 'p${i}' ${pq(`[${t.name}] AC,DC`)} (Get-PowerText '${p.sub}' '${p.set}')`));
+      return;
+    }
+    B.push(`Write-Host ${pq("■ " + t.name)} -ForegroundColor Cyan`);
+    const body = [];
+    if (mode === "apply") {
+      t.reg.forEach(r => { const v = val(r.val, o); if (v === undefined) return; body.push(`Set-Reg ${pq(r.path)} ${pq(r.name)} '${KIND[r.type]}' ${psValue(r, v)}`); });
+      t.power.forEach(p => body.push(`Set-Power '${p.sub}' '${p.set}' ${val(p.ac, o) ?? "$null"} ${val(p.dc, o) ?? "$null"}`));
+      if (t.psBackup) body.push(...t.psBackup(o));
+      if (t.ps) body.push(...t.ps(o));
+    } else {
+      if (t.resetKeys) t.resetKeys.forEach(k => body.push(`Remove-RegKey ${pq(k)}`));
+      else t.reg.forEach(r => body.push(r.def === null ? `Remove-RegValue ${pq(r.path)} ${pq(r.name)}` : `Write-Reg ${pq(r.path)} ${pq(r.name)} '${KIND[r.type]}' ${psValue(r, r.def)}`));
+      t.power.forEach(p => body.push(`powercfg /setacvalueindex SCHEME_CURRENT ${p.sub} ${p.set} ${p.defAc}`, `powercfg /setdcvalueindex SCHEME_CURRENT ${p.sub} ${p.set} ${p.defDc}`, "powercfg /setactive SCHEME_CURRENT"));
+      if (t.psUndo) body.push(...t.psUndo(o));
+    }
+    B.push("try {", ...indent(body), `} catch { Write-Warning ("失敗しました: " + $_.Exception.Message) }`, "");
+  });
+  if (mode === "check") {
+    B.push("Write-Host ''", "$res | ForEach-Object { Write-Host $_ }",
+      "try { ($res -join \"`r`n\") | Set-Clipboard; Write-Host '' ; Write-Host '結果をクリップボードにコピーしました。ツールの貼り付け欄に貼ってください。' -ForegroundColor Green } catch { }");
+  }
+  if (mode === "apply") {
+    const head = ["# ===== Windows設定ランチャー: 元に戻す（" + ts.human + " の変更前の値）=====", "# 実行方法: 内容をすべてコピーして PowerShell に貼り付けて Enter（.ps1 として実行も可）", "& {"];
+    const uh = [...(s.admin ? ADMIN_PS : []), ...PS_COMMON.split("\n")];
+    B.push("# ----- 元に戻すファイルを保存 -----",
+      "if ($undo.Count) {",
+      "  $head = @'", ...head, ...indent(uh), "\u0001'@",
+      "  $lines = @($head) + @($undo.ToArray()[($undo.Count - 1)..0] | ForEach-Object { '  ' + $_ }) + @(\"  Write-Host '元に戻しました。' -ForegroundColor Green\", '}')",
+      "  $dir = if ($__dir) { $__dir } else { [Environment]::GetFolderPath('Desktop') }",
+      "  $file = Join-Path $dir ('元に戻す_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.ps1')",
+      "  [IO.File]::WriteAllText($file, ($lines -join \"`r`n\"), (New-Object System.Text.UTF8Encoding $true))",
+      "  Write-Host ''",
+      "  Write-Host \"元に戻すためのファイルを保存しました: $file\" -ForegroundColor Yellow",
+      "}");
+  }
+  if (mode !== "check") {
+    if (s.explorer && st.explorer) B.push(...restartLines("ps"));
+    B.push("Write-Host ''", "Write-Host '完了しました。' -ForegroundColor Green");
+    if (s.reboot) B.push("Write-Host '一部の変更は PC の再起動後に反映されます。' -ForegroundColor Yellow");
+    else if (s.signout) B.push("Write-Host '一部の変更はサインアウトして入り直すと反映されます。' -ForegroundColor Yellow");
+    else if (s.explorer && !st.explorer) B.push("Write-Host '一部の変更はエクスプローラーの再起動（またはサインアウト）後に反映されます。' -ForegroundColor Yellow");
+  }
+  L.push(...indent(B), "}");
+  return L.join("\r\n");
+}
+
+const HIVE = { HKCU: "HKEY_CURRENT_USER", HKLM: "HKEY_LOCAL_MACHINE" };
+const fullKey = p => { const [h, ...rest] = p.split("\\"); return [HIVE[h], ...rest].join("\\"); };
+const regStr = s => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+function regLine(r, v) {
+  const n = r.name === "" ? "@" : regStr(r.name);
+  if (v === null) return `${n}=-`;
+  if (r.type === "DWORD") return `${n}=dword:${(v >>> 0).toString(16).padStart(8, "0")}`;
+  if (r.type === "BIN") return `${n}=hex:${binBytes(v).join(",")}`;
+  return `${n}=${regStr(v)}`;
+}
+function genReg(items, mode, ts) {
+  const s = summaryOf(items);
+  const L = ["Windows Registry Editor Version 5.00", "", `; Windows設定ランチャーで作成: ${mode === "apply" ? "設定を変更する" : "設定を既定値に戻す"} (${ts.human})`, "; ダブルクリックして「はい」を押すと登録されます。"];
+  if (s.admin) L.push("; 管理者権限が必要な項目を含みます（UACの確認が出ます）。");
+  const skipped = items.filter(t => !regOnly(t));
+  items.filter(regOnly).forEach(t => {
+    const o = optsOf(t);
+    L.push("", `; ■ ${t.name}`);
+    if (mode === "reset" && t.resetKeys) { t.resetKeys.forEach(k => L.push(`[-${fullKey(k)}]`)); return; }
+    let cur = null;
+    t.reg.forEach(r => {
+      const v = mode === "apply" ? val(r.val, o) : r.def;
+      if (v === undefined) return;
+      if (cur !== r.path) { L.push(`[${fullKey(r.path)}]`); cur = r.path; }
+      L.push(regLine(r, v));
+    });
+  });
+  if (skipped.length) { L.push("", "; ※ 次の項目はレジストリだけでは設定できないため含まれていません（PowerShell か .bat を使ってください）:"); skipped.forEach(t => L.push(`;   - ${t.name}`)); }
+  return L.join("\r\n") + "\r\n";
+}
+
+const batEsc = s => String(s).replace(/%/g, "%%").replace(/"/g, '\\"');
+function batReg(r, v) {
+  const key = `"${r.path}"`, nm = r.name === "" ? "/ve" : `/v "${batEsc(r.name)}"`;
+  if (v === null) return `reg delete ${key} ${nm} /f >nul 2>&1`;
+  const type = { DWORD: "REG_DWORD", SZ: "REG_SZ", BIN: "REG_BINARY" }[r.type];
+  const d = r.type === "BIN" ? v : r.type === "DWORD" ? String(v) : `"${batEsc(v)}"`;
+  return `reg add ${key} ${nm} /t ${type} /d ${d} /f`;
+}
+function genBat(items, mode, ts) {
+  const s = summaryOf(items);
+  const L = ["@echo off", "chcp 65001 >nul", "setlocal",
+    `rem ===== Windows設定ランチャーで作成: ${mode === "apply" ? "設定を変更する" : "設定を既定値に戻す"} (${ts.human}) =====`];
+  if (s.admin) L.push("net session >nul 2>&1", "if errorlevel 1 (", "  echo 管理者として実行してください。ファイルを右クリックして「管理者として実行」を選びます。", "  pause", "  exit /b 1", ")");
+  items.forEach(t => {
+    const o = optsOf(t);
+    L.push("", `echo ■ ${t.name.replace(/[&|<>^%]/g, " ")}`);
+    if (mode === "apply") {
+      t.reg.forEach(r => { const v = val(r.val, o); if (v !== undefined) L.push(batReg(r, v)); });
+      t.power.forEach(p => { const ac = val(p.ac, o), dc = val(p.dc, o); if (ac != null) L.push(`powercfg /setacvalueindex SCHEME_CURRENT ${p.sub} ${p.set} ${ac}`); if (dc != null) L.push(`powercfg /setdcvalueindex SCHEME_CURRENT ${p.sub} ${p.set} ${dc}`); L.push("powercfg /setactive SCHEME_CURRENT"); });
+      if (t.bat) L.push(...t.bat(o));
+    } else {
+      if (t.resetKeys) t.resetKeys.forEach(k => L.push(`reg delete "${k}" /f >nul 2>&1`));
+      else t.reg.forEach(r => L.push(batReg(r, r.def)));
+      t.power.forEach(p => L.push(`powercfg /setacvalueindex SCHEME_CURRENT ${p.sub} ${p.set} ${p.defAc}`, `powercfg /setdcvalueindex SCHEME_CURRENT ${p.sub} ${p.set} ${p.defDc}`, "powercfg /setactive SCHEME_CURRENT"));
+      if (t.batUndo) L.push(...t.batUndo(o));
+    }
+  });
+  if (s.explorer && st.explorer) L.push("", ...restartLines("bat"));
+  L.push("", "echo.", "echo 完了しました。");
+  if (s.reboot) L.push("echo 一部の変更は PC の再起動後に反映されます。");
+  else if (s.signout) L.push("echo 一部の変更はサインアウトして入り直すと反映されます。");
+  L.push("pause");
+  return L.join("\r\n") + "\r\n";
+}
+
+let current = { text: "", name: "", fmt: "ps" };
+function renderOut() {
+  const ts = stamp();
+  let items = selected();
+  const mode = st.mode;
+  // 用途ごとに対象外の項目を除く
+  const excluded = [];
+  if (mode !== "apply") items = items.filter(t => { if (t.action) { excluded.push(t); return false; } return true; });
+  if (mode === "check") items = items.filter(t => { if (!t.reg.length && !t.power.length) { excluded.push(t); return false; } return true; });
+  let fmt = st.fmt;
+  if (mode === "check") fmt = "ps";
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  document.querySelectorAll("#fmtSeg button").forEach(b => { b.classList.toggle("on", b.dataset.fmt === fmt); b.disabled = mode === "check" && b.dataset.fmt !== "ps"; });
+  const s = summaryOf(items);
+  $("#explorerRow").hidden = !(s.explorer && mode !== "check" && fmt !== "reg");
+  $("#checkArea").hidden = mode !== "check";
+  const notes = [];
+  const errs = items.map(t => [t, errorsOf(t, optsOf(t))]).filter(([, e]) => e.length);
+  if (!selected().length) notes.push(["", "左の一覧から変えたい設定にチェックを入れてください。"]);
+  errs.forEach(([t, e]) => notes.push(["warn", `「${t.name}」: ${e.join(" / ")}（直すまで作成できません）`]));
+  if (items.length) {
+    if (s.admin && mode !== "check") notes.push(["", fmt === "reg" ? "管理者権限が必要な項目があります（ダブルクリック時にUACの確認が出ます）。" : "管理者権限が必要な項目があります。管理者として開いたPowerShell / コマンドプロンプトで実行してください。"]);
+    if (mode === "apply" && fmt === "ps") notes.push(["", "実行すると、変更前の値を記録した「元に戻す_日時.ps1」が保存されます（.ps1を実行した場合は同じフォルダー、貼り付けて実行した場合はデスクトップ）。"]);
+    if (mode === "apply" && fmt !== "ps") notes.push(["", "この形式では変更前の値は保存されません。戻すときは「既定値に戻す」で作ったファイルを使うか、PowerShell形式を使ってください。"]);
+    if (mode === "reset") notes.push(["", "Windowsの一般的な初期値に戻します。メーカーや会社の設定で、もともと違う値だった場合もあります。"]);
+    if (s.reboot && mode !== "check") notes.push(["", "再起動後に反映される項目があります。"]);
+    else if (s.signout && mode !== "check") notes.push(["", "サインアウトして入り直すと反映される項目があります。"]);
+    if (fmt === "reg") { const sk = items.filter(t => !regOnly(t)); if (sk.length) notes.push(["warn", `.reg では作れない項目が ${sk.length} 件あります（${sk.map(t => t.name).join("、")}）。PowerShell か .bat を使ってください。`]); }
+  }
+  if (excluded.length) notes.push(["", `${mode === "check" ? "確認できない" : "元に戻す操作がない"}項目は除いています: ${excluded.map(t => t.name).join("、")}`]);
+  $("#notes").innerHTML = notes.map(([c, n]) => `<li class="${c}">${esc(n)}</li>`).join("");
+
+  let text = "";
+  if (items.length && !errs.length) text = fmt === "ps" ? genPS(items, mode, ts) : fmt === "reg" ? genReg(items, mode, ts) : genBat(items, mode, ts);
+  const base = { apply: "windows-settings", reset: "windows-settings-reset", check: "windows-settings-check" }[mode];
+  current = { text, fmt, name: text ? `${base}_${ts.file}.${fmt === "ps" ? "ps1" : fmt}` : "" };
+  $("#out").value = text;
+  $("#fname").textContent = current.name;
+  $("#copyOut").disabled = $("#dlOut").disabled = !text;
+  $("#howto").innerHTML = howto(fmt, mode, s);
+}
+function howto(fmt, mode, s) {
+  const adm = s.admin && mode !== "check";
+  if (fmt === "ps") return `<b>実行のしかた（PowerShell）</b><ol>
+    <li>「コピー」を押す</li>
+    <li>スタートボタンを右クリック →「${adm ? "ターミナル（管理者）" : "ターミナル"}」（Windows 10は「Windows PowerShell${adm ? "（管理者）" : ""}」）を開く${adm ? "<span class=\"ex\">管理者として開くと、PCの全体設定を変える権限で実行されます。</span>" : ""}</li>
+    <li>右クリック（または Ctrl+V）で貼り付けて Enter<span class="ex">複数行の貼り付けの確認が出たら「強制的に貼り付け」を選びます。</span></li></ol>
+    <div style="margin-top:.4rem">ダウンロードした .ps1 を使う場合は、PowerShellで次のように実行します：<br><code>powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\\Downloads\\${esc(current.name || "ファイル名.ps1")}"</code>
+    <span class="ex">「このファイルに限りスクリプト実行の制限を外して実行する」という意味です。PCの設定は変わりません。</span></div>`;
+  if (fmt === "reg") return `<b>実行のしかた（.reg）</b><ol>
+    <li>「ダウンロード」を押す（ブラウザーが警告したら「保存」を選びます）</li>
+    <li>ダウンロードした .reg ファイルをダブルクリック →「はい」<span class="ex">レジストリ（Windowsの設定データベース）に、ファイルの内容を書き込みます。</span></li></ol>`;
+  return `<b>実行のしかた（.bat）</b><ol>
+    <li>「ダウンロード」を押す（ブラウザーが警告したら「保存」を選びます）</li>
+    <li>ダウンロードした .bat ファイルを${adm ? "右クリック →「管理者として実行」" : "ダブルクリック"}<span class="ex">「WindowsによってPCが保護されました」と出たら「詳細情報」→「実行」を押します（ネットから入手したファイルへの確認です）。</span></li></ol>`;
+}
+$("#modeSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; st.mode = b.dataset.mode; save(); renderOut(); });
+$("#fmtSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || b.disabled) return; st.fmt = b.dataset.fmt; save(); renderOut(); });
+$("#restartExplorer").checked = st.explorer;
+$("#restartExplorer").addEventListener("change", e => { st.explorer = e.target.checked; save(); renderOut(); });
+$("#copyOut").addEventListener("click", e => current.text && copyText(current.text, e.currentTarget));
+$("#dlOut").addEventListener("click", () => {
+  if (!current.text) return;
+  let data;
+  if (current.fmt === "reg") {                       // .reg は UTF-16LE（BOM付き）
+    const s = current.text; data = new Uint8Array(2 + s.length * 2); data[0] = 0xFF; data[1] = 0xFE;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); data[2 + i * 2] = c & 255; data[3 + i * 2] = c >> 8; }
+  } else if (current.fmt === "ps") data = "\uFEFF" + current.text;   // Windows PowerShell 5.1 は BOM 付き UTF-8 が必要
+  else data = current.text;                                         // .bat は BOMなし UTF-8（先頭で chcp 65001）
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+  a.download = current.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+
+/* ---------- 確認結果の読み取り ---------- */
+$("#checkPaste").addEventListener("input", e => {
+  const found = {};
+  e.target.value.split(/\r?\n/).forEach(line => {
+    const m = line.match(/#CHK (\S+) (p?\d+) ?(.*)$/);
+    if (m) (found[m[1]] ||= {})[m[2]] = m[3].trim();
+  });
+  checkResult = {};
+  selected().forEach(t => {
+    const f = found[t.id];
+    if (!t.reg.length && !t.power.length) return;
+    if (!f) { checkResult[t.id] = { cls: "na", text: "確認結果がありません" }; return; }
+    const o = optsOf(t), diffs = [];
+    let total = 0;
+    t.reg.forEach((r, i) => {
+      const want = val(r.val, o); if (want === undefined) return;
+      total++;
+      const got = f[i];
+      if (got === undefined) return;
+      if (got !== showText(r, want)) diffs.push(`${r.name || "(既定)"}: 今 ${got} → 変更後 ${showText(r, want)}`);
+    });
+    t.power.forEach((p, i) => {
+      total++;
+      const got = f["p" + i]; if (!got) return;
+      const [ga, gd] = got.split(","); const wa = val(p.ac, o), wd = val(p.dc, o);
+      if ((wa != null && String(wa) !== ga) || (wd != null && String(wd) !== gd)) diffs.push(`今 AC ${ga} / DC ${gd} → 変更後 AC ${wa} / DC ${wd}`);
+    });
+    checkResult[t.id] = diffs.length ? { cls: "ng", text: "未変更（" + diffs.join("、") + "）" } : { cls: "ok", text: "✓ すでにこの設定になっています" };
+  });
+  renderList();
+});
+
+/* ---------- タブ・初期表示 ---------- */
+function showTab(tab) {
+  st.tab = tab; save();
+  document.querySelectorAll(".maintab").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  $("#paneLaunch").hidden = tab !== "launch";
+  $("#paneBuild").hidden = tab !== "build";
+}
+document.querySelectorAll(".maintab").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); (st.tab === "launch" ? $("#lq") : $("#tq")).focus(); }
+});
+st.sel = Object.fromEntries(Object.keys(st.sel).filter(id => byId[id]).map(id => [id, true]));
+$("#nLaunch").textContent = `（${LAUNCH.length}）`;
+renderLaunchCats(); renderLaunch(); renderBuildCats(); renderList(); renderOut(); showTab(st.tab);
+</script>
+</body>
+</html>
