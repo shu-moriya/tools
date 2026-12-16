@@ -11,7 +11,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- ===== ここまで安全設定 ===== -->
-<title>表データおそうじツール</title>
+<title>表データ整形ツール</title>
 <style>
   :root { color-scheme: light dark; --line: #8885; --muted: #888; --chg: #fff3b0; --chg-fg: #222; --dup: #ffd9d6; --yure: #ffe7c2; --accent: #2f6fd1; }
   @media (prefers-color-scheme: dark) { :root { --chg: #5a4d00; --chg-fg: #fff; --dup: #5c2420; --yure: #5a3a10; } }
@@ -56,7 +56,7 @@
 </head>
 <body>
 <a class="back" href="../index.html">← ツール一覧へ</a>
-<h1>表データおそうじツール</h1>
+<h1>表データ整形ツール</h1>
 <p class="lead">Excelなどからコピーした表を貼ると、全角/半角・空白・電話番号・郵便番号・日付の書き方をそろえ、重複や表記ゆれに印を付けます。このツールはブラウザ内だけで動作し、入力内容はどこにも送信・保存されません。</p>
 
 <textarea id="src" placeholder="ここにExcelの範囲をコピーして貼り付け（Ctrl+V）。CSVの文字列も貼れます。" spellcheck="false"></textarea>
@@ -132,7 +132,7 @@
 </fieldset>
 
 <div class="row">
-  <button type="button" class="primary" id="runBtn">おそうじする</button>
+  <button type="button" class="primary" id="runBtn">整形する</button>
   <span class="stats" id="stats"></span>
 </div>
 
@@ -159,7 +159,7 @@
 <details>
   <summary>使い方と注意点</summary>
   <ul>
-    <li>Excelで範囲を選んでコピー → 上の欄に貼り付け → 「おそうじする」。結果をコピーしてExcelに貼り戻せます。</li>
+    <li>Excelで範囲を選んでコピー → 上の欄に貼り付け → 「整形する」。結果をコピーしてExcelに貼り戻せます。</li>
     <li>日付は「2026/1/5」「2026年1月5日」「R8.12.16」「令和8年12月16日」「H31/4/30」「20260105」「Dec 16, 2026」「16 December 2026」「16-Dec-26」などを読み取ります。「(水)」「Wed,」のような曜日が付いていても読めます。Excelから数値（例: 46372）として来た日付も変換します。</li>
     <li>和暦は改元日で切り替えます（平成→令和は2019年5月1日）。元年は長い形では「元年」と書きます。</li>
     <li>基準日からの日数は「日付 − 基準日」です。経過日数は基準日を1日目として数えます（入院日数などの数え方）。</li>
