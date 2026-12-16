@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>差し込み文書メーカー</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1; --warn: #c0392b; --warnbg: #fdecea; }
+  @media (prefers-color-scheme: dark) { :root { --warnbg: #4a1f1b; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1200px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  h2 { font-size: 1.05rem; margin: 1.2rem 0 .4rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  textarea { width: 100%; font: 13px/1.6 ui-monospace, "BIZ UDGothic", Consolas, monospace; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; }
+  #src { min-height: 120px; }
+  #tpl, #labelTpl { min-height: 180px; font-family: "BIZ UDMincho", "Yu Mincho", serif; font-size: 14px; }
+  #labelTpl { min-height: 110px; }
+  button { font: inherit; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  button.chip { padding: .1rem .55rem; font-size: .85rem; border-radius: 999px; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
+  .tabs { display: flex; gap: .3rem; margin: 1rem 0 .5rem; border-bottom: 1px solid var(--line); }
+  .tabs button { border-radius: 6px 6px 0 0; border-bottom: none; }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .9rem .7rem; margin: .6rem 0; }
+  legend { font-weight: 600; padding: 0 .3rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .3rem 1rem; }
+  .grid label { display: flex; justify-content: space-between; gap: .4rem; align-items: center; font-size: .9rem; }
+  .grid input[type=number] { width: 5.5em; }
+  .help { font-size: .85rem; color: var(--muted); }
+  .warns { font-size: .88rem; color: var(--warn); }
+  .warns li { margin: .1rem 0; }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  /* 文書プレビュー */
+  #docs { display: grid; gap: .8rem; }
+  .doc { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .9rem; }
+  .doc.has-warn { border-color: var(--warn); background: var(--warnbg); }
+  .doc header { display: flex; justify-content: space-between; align-items: center; font-size: .85rem; color: var(--muted); margin-bottom: .3rem; }
+  .doc pre { margin: 0; white-space: pre-wrap; font: 14px/1.8 "BIZ UDMincho", "Yu Mincho", serif; }
+  .doc .w { color: var(--warn); font-size: .82rem; }
+  mark.blank { background: #f8c9c4; color: #222; padding: 0 .2em; border-radius: 3px; }
+  /* ラベルプレビュー（画面上） */
+  #sheetPreview { overflow: auto; background: #8882; padding: 1rem; border-radius: 8px; }
+  .sheet { position: relative; width: 210mm; height: 297mm; background: #fff; color: #000; box-shadow: 0 1px 4px #0005; margin: 0 auto 1rem; overflow: hidden; }
+  .lab { position: absolute; overflow: hidden; display: flex; flex-direction: column; justify-content: center; white-space: pre-wrap; line-height: 1.35; font-family: "BIZ UDMincho", "Yu Mincho", serif; }
+  .lab.frame { outline: .2mm dashed #999; outline-offset: -.1mm; }
+  .lab.skip { background: repeating-linear-gradient(45deg, #eee, #eee 2mm, #fff 2mm, #fff 4mm); }
+  .lab .name { font-size: 1.25em; }
+  #printArea { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 0; }
+    body { margin: 0; padding: 0; max-width: none; background: #fff; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block; }
+    #printArea .sheet { box-shadow: none; margin: 0; page-break-after: always; break-after: page; }
+    #printArea .lab.skip { background: none; }
+    #printArea .docpage { page-break-after: always; break-after: page; padding: 25mm 25mm; white-space: pre-wrap; font: 11pt/1.9 "BIZ UDMincho", "Yu Mincho", serif; color: #000; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>差し込み文書メーカー</h1>
+<p class="lead">宛先の一覧表と、<code>{施設名}</code> のような差し込み欄を入れた文面から、宛先ごとの文書や宛名ラベル（タックシール）を作ります。このツールはブラウザ内だけで動作し、宛先データはどこにも送信・保存されません（文面のひな形とラベル設定だけ、この端末に保存します）。</p>
+
+<h2>1. 宛先の一覧表</h2>
+<textarea id="src" spellcheck="false" placeholder="Excelで見出し行ごと範囲をコピーして貼り付け（CSVも可）。1行目は見出しとして使います。"></textarea>
+<div class="row">
+  <button type="button" id="sampleBtn">サンプルを入れる</button>
+  <span class="help" id="srcInfo"></span>
+</div>
+
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" id="tabDoc" aria-selected="true">文書を作る</button>
+  <button type="button" role="tab" id="tabLabel" aria-selected="false">宛名ラベル（タックシール）</button>
+</div>
+
+<!-- ===== 文書モード ===== -->
+<section id="paneDoc">
+  <h2>2. 文面（差し込み欄は {列名}）</h2>
+  <div class="row" id="chipsDoc"></div>
+  <textarea id="tpl" spellcheck="false"></textarea>
+  <div class="row">
+    <label>日付の書き方：
+      <select id="dateFmt">
+        <option value="wareki">令和8年12月16日</option>
+        <option value="warekiW">令和8年12月16日(水)</option>
+        <option value="ymdj">2026年12月16日</option>
+        <option value="ymdjW">2026年12月16日(水)</option>
+        <option value="ymd/">2026/12/16</option>
+        <option value="keep">表のまま</option>
+      </select>
+    </label>
+    <span class="help">{今日} で今日の日付が入ります。列ごとに変えたいときは {受付日|西暦} のように書けます（和暦・和暦曜日・西暦・西暦曜日・数字）。</span>
+  </div>
+  <div class="row">
+    <button type="button" class="primary" id="copyAllBtn">全件まとめてコピー</button>
+    <button type="button" id="printDocBtn">1件1ページで印刷</button>
+    <label>区切り線 <input type="text" id="sep" value="----------" size="12"></label>
+  </div>
+  <p class="msg" id="docMsg"></p>
+  <ul class="warns" id="docWarns"></ul>
+  <div id="docs"></div>
+</section>
+
+<!-- ===== ラベルモード ===== -->
+<section id="paneLabel" hidden>
+  <h2>2. ラベルに入れる内容</h2>
+  <div class="row" id="chipsLabel"></div>
+  <textarea id="labelTpl" spellcheck="false"></textarea>
+  <p class="help">最後の行（宛名）は少し大きい文字になります。空になった行は自動で詰めます。</p>
+
+  <fieldset>
+    <legend>ラベル用紙（A4）</legend>
+    <div class="row">
+      <label>品番・面付け：
+        <select id="preset"></select>
+      </label>
+    </div>
+    <div class="grid">
+      <label>行数（縦）<input type="number" id="rows" min="1" max="30" step="1"></label>
+      <label>列数（横）<input type="number" id="cols" min="1" max="10" step="1"></label>
+      <label>ラベルの高さ mm<input type="number" id="lh" min="5" max="297" step="0.1"></label>
+      <label>ラベルの幅 mm<input type="number" id="lw" min="5" max="210" step="0.1"></label>
+      <label>上余白 mm<input type="number" id="top" min="0" max="100" step="0.1"></label>
+      <label>左余白 mm<input type="number" id="left" min="0" max="100" step="0.1"></label>
+      <label>横の間隔 mm<input type="number" id="gx" min="0" max="50" step="0.1"></label>
+      <label>縦の間隔 mm<input type="number" id="gy" min="0" max="50" step="0.1"></label>
+    </div>
+    <p class="help" id="fitInfo"></p>
+  </fieldset>
+
+  <fieldset>
+    <legend>印刷の調整</legend>
+    <div class="grid">
+      <label>文字の大きさ pt<input type="number" id="fs" min="5" max="24" step="0.5"></label>
+      <label>内側の余白 mm<input type="number" id="pad" min="0" max="15" step="0.5"></label>
+      <label>右へずらす mm<input type="number" id="ox" min="-10" max="10" step="0.5"></label>
+      <label>下へずらす mm<input type="number" id="oy" min="-10" max="10" step="0.5"></label>
+      <label>何番目のラベルから<input type="number" id="start" min="1" step="1" value="1"></label>
+    </div>
+    <p class="help">ずれの直し方：普通紙に「試し刷り」→ ラベル用紙に重ねて光に透かす → 印字が右にずれていたら「右へずらす」をマイナスに、下にずれていたら「下へずらす」をマイナスにします。</p>
+  </fieldset>
+
+  <div class="row">
+    <button type="button" class="primary" id="printLabelBtn">ラベルを印刷</button>
+    <button type="button" id="testPrintBtn">試し刷り（枠線つき・普通紙で）</button>
+    <label><input type="checkbox" id="frame" checked> 画面で枠線を表示</label>
+  </div>
+  <p class="help"><b>印刷画面での設定：</b>用紙 A4・倍率「100%」（Chrome/Edge は「詳細設定」→「倍率：デフォルト/100」）・余白「なし」・「ヘッダーとフッター」オフ。「用紙に合わせる」を選ぶと必ずずれます。</p>
+  <ul class="warns" id="labelWarns"></ul>
+  <div id="sheetPreview"></div>
+  <details class="help">
+    <summary>品番プリセットの出典</summary>
+    <p>品番と寸法は、日本郵便「Webゆうびん・ゆうパックプリント　ご利用可能なあて名ラベル一覧」（2026年12月時点）の掲載値です。24面（70×33.9mm 上下余白付）は商品名に記載のラベルサイズから余白を計算しています。同じ品番でも改版で寸法が変わることがあるので、箱の表示と違う場合は箱の数字を入れてください。</p>
+  </details>
+</section>
+
+<div id="printArea"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const KEY = 'mail-merge.html:';
+
+  // ---------- 表の解析（TSV / CSV） ----------
+  function parseTable(text) {
+    text = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    if (!text) return [];
+    const firstLine = text.split('\n', 1)[0];
+    const delim = firstLine.includes('\t') ? '\t' : (firstLine.includes(',') ? ',' : '\t');
+    const rows = []; let row = []; let cell = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+      } else if (c === '"' && cell === '') q = true;
+      else if (c === delim) { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    row.push(cell); rows.push(row);
+    const w = Math.max(...rows.map(r => r.length));
+    for (const r of rows) while (r.length < w) r.push('');
+    return rows.filter(r => r.some(v => v.trim() !== ''));
+  }
+
+  // ---------- 日付（表データ整形ツールと同じ読み取り） ----------
+  const toHalf = s => s.replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const ERA_START = { '明治':1867, 'M':1867, '大正':1911, 'T':1911, '昭和':1925, 'S':1925, '平成':1988, 'H':1988, '令和':2018, 'R':2018 };
+  const MON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const z2 = n => String(n).padStart(2, '0');
+  function valid(y, m, d) { const t = new Date(y, m - 1, d); return t.getFullYear() === +y && t.getMonth() === m - 1 && t.getDate() === +d ? [+y, +m, +d] : null; }
+  function parseDate(raw) {
+    let s = toHalf(raw).trim();
+    if (!s) return null;
+    s = s.replace(/[（(]\s*(?:[月火水木金土日](?:曜日?)?|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?)\s*[)）]/gi, ' ')
+         .replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i, '').trim();
+    let m;
+    if ((m = s.match(/^([a-z]{3,9})\.?\s*(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i))) { const i = MON.indexOf(m[1].slice(0, 3).toLowerCase()); return i >= 0 ? valid(m[3], i + 1, m[2]) : null; }
+    if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s-]+([a-z]{3,9})\.?,?[\s-]+(\d{4})$/i))) { const i = MON.indexOf(m[2].slice(0, 3).toLowerCase()); return i >= 0 ? valid(m[3], i + 1, m[1]) : null; }
+    s = s.replace(/\s+/g, '');
+    if ((m = s.match(/^(明治|大正|昭和|平成|令和|[MTSHR])(元|\d{1,2})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/i))) {
+      const y = ERA_START[m[1].toUpperCase()] ?? ERA_START[m[1]]; return valid(y + (m[2] === '元' ? 1 : +m[2]), m[3], m[4]);
+    }
+    if ((m = s.match(/^(\d{4})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/))) return valid(m[1], m[2], m[3]);
+    if ((m = s.match(/^(\d{4})(\d{2})(\d{2})$/))) return valid(m[1], m[2], m[3]);
+    return null;
+  }
+  const ERAS = [[[2019, 5, 1], '令和'], [[1989, 1, 8], '平成'], [[1926, 12, 25], '昭和'], [[1912, 7, 30], '大正'], [[1868, 10, 23], '明治']];
+  const dkey = a => a[0] * 10000 + a[1] * 100 + a[2];
+  const WD = '日月火水木金土';
+  function fmtDate(a, f) {
+    const w = `(${WD[new Date(a[0], a[1] - 1, a[2]).getDay()]})`;
+    const era = ERAS.find(e => dkey(a) >= dkey(e[0]));
+    const wa = era ? `${era[1]}${a[0] - era[0][0] + 1 === 1 ? '元' : a[0] - era[0][0] + 1}年${a[1]}月${a[2]}日` : `${a[0]}年${a[1]}月${a[2]}日`;
+    switch (f) {
+      case 'wareki': case '和暦': return wa;
+      case 'warekiW': case '和暦曜日': return wa + w;
+      case 'ymdj': case '西暦': return `${a[0]}年${a[1]}月${a[2]}日`;
+      case 'ymdjW': case '西暦曜日': return `${a[0]}年${a[1]}月${a[2]}日` + w;
+      case 'ymd/': case '数字': return `${a[0]}/${z2(a[1])}/${z2(a[2])}`;
+      default: return null;
+    }
+  }
+
+  // ---------- データ ----------
+  let header = [], records = [];
+  function loadTable() {
+    const t = parseTable($('src').value);
+    header = (t[0] || []).map(h => h.trim());
+    records = t.slice(1);
+    $('srcInfo').textContent = header.length ? `${records.length} 件 ／ 列：${header.join('・')}` : '';
+    renderChips();
+  }
+  function renderChips() {
+    for (const [box, ta] of [['chipsDoc', 'tpl'], ['chipsLabel', 'labelTpl']]) {
+      const el = $(box); el.replaceChildren();
+      if (!header.length) { el.append(Object.assign(document.createElement('span'), { className: 'help', textContent: '表を貼ると、ここに差し込み欄のボタンが出ます。' })); continue; }
+      el.append(Object.assign(document.createElement('span'), { className: 'help', textContent: '差し込む：' }));
+      for (const h of [...header.filter(Boolean), '今日']) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = h;
+        b.addEventListener('click', () => insertAt($(ta), `{${h}}`));
+        el.append(b);
+      }
+    }
+  }
+  function insertAt(ta, text) {
+    const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s;
+    ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+    ta.focus(); ta.selectionStart = ta.selectionEnd = s + text.length;
+    ta.dispatchEvent(new Event('input'));
+  }
+
+  // ---------- 差し込み ----------
+  const HONORIFIC = /(様|殿|御中|先生|各位|さん|さま)$/;
+  const PLACE = /\{([^{}|]+)(?:\|([^{}]+))?\}/g;
+  function merge(tpl, rec, defFmt) {
+    const blanks = [], unknown = [], honor = [];
+    const today = new Date();
+    const out = tpl.replace(PLACE, (all, name, mod, offset) => {
+      name = name.trim();
+      let v;
+      if (name === '今日') v = `${today.getFullYear()}/${today.getMonth() + 1}/${today.getDate()}`;
+      else {
+        const c = header.indexOf(name);
+        if (c < 0) { unknown.push(name); return all; }
+        v = (rec[c] || '').trim();
+      }
+      if (!v) { blanks.push(name); return '\u0000' + name + '\u0001'; }
+      const f = mod ? mod.trim() : defFmt;
+      if (f && f !== 'keep') { const d = parseDate(v); if (d) { const t = fmtDate(d, f); if (t) v = t; } }
+      // 敬称の重複チェック：値が「様」等で終わり、直後にも敬称がある
+      const after = tpl.slice(offset + all.length, offset + all.length + 3).replace(/^[ 　]+/, '');
+      if (HONORIFIC.test(v) && /^(様|殿|御中|先生|さま)/.test(after)) honor.push(`「${v}」の後ろにも敬称があります（${v}${after.match(/^(様|殿|御中|先生|さま)/)[1]}）`);
+      return v;
+    });
+    return { text: out, blanks, unknown, honor };
+  }
+  function honorificMissing(tpl) {
+    // 人名・宛名らしい列の直後に敬称が無い箇所
+    const res = [];
+    tpl.replace(PLACE, (all, name, mod, offset) => {
+      if (!/氏名|名前|担当|宛名|宛先|代表|部長|先生|^名$|お名前/.test(name)) return all;
+      const after = tpl.slice(offset + all.length, offset + all.length + 3).replace(/^[ 　]+/, '');
+      if (!/^(様|殿|御中|先生|さま|さん|各位)/.test(after)) res.push(`{${name}} の後ろに敬称（様・殿など）がありません。値に含まれていない行は敬称なしになります。`);
+      return all;
+    });
+    return [...new Set(res)];
+  }
+  const recLabel = (rec, i) => `${i + 1}件目` + (rec.find(v => v.trim()) ? `（${rec.find(v => v.trim()).trim().slice(0, 20)}）` : '');
+
+  // ---------- 文書モード ----------
+  let docTexts = [];
+  function renderDocs() {
+    const tpl = $('tpl').value, fmt = $('dateFmt').value;
+    const box = $('docs'); box.replaceChildren(); docTexts = [];
+    const warns = [];
+    if (header.length) for (const w of honorificMissing(tpl)) warns.push(w);
+    const unknownAll = new Set();
+    records.forEach((rec, i) => {
+      const r = merge(tpl, rec, fmt);
+      r.unknown.forEach(u => unknownAll.add(u));
+      const plain = r.text.replace(/\u0000([^\u0001]*)\u0001/g, '');
+      docTexts.push(plain);
+      const d = document.createElement('div'); d.className = 'doc';
+      const hd = document.createElement('header');
+      hd.append(recLabel(rec, i));
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = 'この1件をコピー';
+      b.addEventListener('click', async () => { $('docMsg').textContent = await copyText(plain) ? `${i + 1}件目をコピーしました。` : 'コピーできませんでした。'; });
+      hd.append(b); d.append(hd);
+      const pre = document.createElement('pre');
+      for (const part of r.text.split(/(\u0000[^\u0001]*\u0001)/)) {
+        if (part.startsWith('\u0000')) { const mk = document.createElement('mark'); mk.className = 'blank'; mk.textContent = `［${part.slice(1, -1)}：空欄］`; pre.append(mk); }
+        else pre.append(part);
+      }
+      d.append(pre);
+      const ws = [];
+      if (r.blanks.length) ws.push(`空欄：${[...new Set(r.blanks)].join('・')}`);
+      ws.push(...r.honor);
+      if (ws.length) { d.classList.add('has-warn'); d.append(Object.assign(document.createElement('div'), { className: 'w', textContent: '⚠ ' + ws.join(' ／ ') })); }
+      box.append(d);
+    });
+    if (unknownAll.size) warns.unshift(`表にない列名があります：${[...unknownAll].map(u => `{${u}}`).join(' ')}（見出しと同じ名前にしてください）`);
+    const nWarnDocs = box.querySelectorAll('.doc.has-warn').length;
+    if (nWarnDocs) warns.push(`${nWarnDocs} 件に空欄や敬称の注意があります（赤い枠）。`);
+    showWarns('docWarns', warns);
+  }
+  function showWarns(id, list) { const ul = $(id); ul.replaceChildren(...list.map(t => Object.assign(document.createElement('li'), { textContent: t }))); }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (_) { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; }
+  }
+  $('copyAllBtn').addEventListener('click', async () => {
+    const sep = $('sep').value;
+    const all = docTexts.join(sep ? `\n${sep}\n` : '\n\n');
+    $('docMsg').textContent = docTexts.length ? (await copyText(all) ? `${docTexts.length} 件をまとめてコピーしました。` : 'コピーできませんでした。') : '表と文面を入れてください。';
+  });
+  $('printDocBtn').addEventListener('click', () => {
+    if (!docTexts.length) { $('docMsg').textContent = '表と文面を入れてください。'; return; }
+    const pa = $('printArea'); pa.replaceChildren(...docTexts.map(t => Object.assign(document.createElement('div'), { className: 'docpage', textContent: t })));
+    window.print();
+  });
+
+  // ---------- ラベルモード ----------
+  // 寸法の出典：日本郵便「ご利用可能なあて名ラベル一覧」(Webゆうびん・ゆうパックプリント)。縦の間隔はいずれも0。
+  const PRESETS = [
+    { id: 'p12a', name: '12面 42.3×86.4mm（エーワン 72212・28919 など／コクヨ KPC-E1121 など／ヒサゴ OP3001 など）', rows: 6, cols: 2, lh: 42.3, lw: 86.4, top: 21.2, left: 18.6, gx: 0, gy: 0 },
+    { id: 'p12b', name: '12面 42.3×83.8mm（エーワン 72312・28183 など／コクヨ KJ-E80915N など）', rows: 6, cols: 2, lh: 42.3, lw: 83.8, top: 21.5, left: 19.3, gx: 3.8, gy: 0 },
+    { id: 'p12c', name: '12面 42×84mm（コクヨ KJ-2162・LBP-A92N など）', rows: 6, cols: 2, lh: 42, lw: 84, top: 22.5, left: 19, gx: 4, gy: 0 },
+    { id: 'p12d', name: '12面 42×84mm（エーワン 28187・28188・28729）', rows: 6, cols: 2, lh: 42, lw: 84, top: 22.5, left: 20, gx: 2, gy: 0 },
+    { id: 'p12e', name: '12面 42.3×83.8mm（ヒサゴ OP861・GB861 など／コクヨ KPC-HOP861）', rows: 6, cols: 2, lh: 42.3, lw: 83.8, top: 20.3, left: 20.3, gx: 3.8, gy: 0 },
+    { id: 'p10a', name: '10面 50.8×86.4mm（エーワン 72210・28939 など／コクヨ KPC-E1101 など／ヒサゴ OP3004 など）', rows: 5, cols: 2, lh: 50.8, lw: 86.4, top: 21.2, left: 18.6, gx: 0, gy: 0 },
+    { id: 'p10b', name: '10面 48×89mm（エーワン 28177・28911 など）', rows: 5, cols: 2, lh: 48, lw: 89, top: 25, left: 10, gx: 2, gy: 0 },
+    { id: 'p8a',  name: '8面 69×97mm（エーワン 72208 など／コクヨ KPC-E1081）', rows: 4, cols: 2, lh: 69, lw: 97, top: 10.5, left: 8, gx: 0, gy: 0 },
+    { id: 'p8b',  name: '8面 67.7×99.1mm（コクヨ KJ-8165・LBP-7165N など）', rows: 4, cols: 2, lh: 67.7, lw: 99.1, top: 13.1, left: 4.63, gx: 2.54, gy: 0 },
+    { id: 'p24',  name: '24面 33.9×70mm 上下余白付（エーワン 72324 など、商品名の寸法から計算）', rows: 8, cols: 3, lh: 33.9, lw: 70, top: 12.9, left: 0, gx: 0, gy: 0 },
+    { id: 'p21',  name: '汎用 21面（3列×7段・余白なし 42.4×70mm、寸法は箱で確認）', rows: 7, cols: 3, lh: 42.4, lw: 70, top: 0.2, left: 0, gx: 0, gy: 0 },
+    { id: 'p44',  name: '汎用 44面（4列×11段・余白なし 27×52.5mm、寸法は箱で確認）', rows: 11, cols: 4, lh: 27, lw: 52.5, top: 0, left: 0, gx: 0, gy: 0 },
+    { id: 'custom', name: 'その他（寸法を手入力）' },
+  ];
+  const DIMS = ['rows','cols','lh','lw','top','left','gx','gy'];
+  const ADJ = ['fs','pad','ox','oy'];
+  for (const p of PRESETS) $('preset').append(Object.assign(document.createElement('option'), { value: p.id, textContent: p.name }));
+  function applyPreset(id) { const p = PRESETS.find(x => x.id === id); if (!p || id === 'custom') return; for (const k of DIMS) $(k).value = p[k]; }
+  $('preset').addEventListener('change', () => { applyPreset($('preset').value); renderLabels(); saveSettings(); });
+  for (const k of DIMS) $(k).addEventListener('input', () => { $('preset').value = 'custom'; renderLabels(); saveSettings(); });
+  for (const k of [...ADJ, 'start']) $(k).addEventListener('input', () => { renderLabels(); saveSettings(); });
+  $('frame').addEventListener('change', () => { renderLabels(); saveSettings(); });
+
+  const num = id => parseFloat($(id).value) || 0;
+  function geom() { const g = {}; for (const k of [...DIMS, ...ADJ]) g[k] = num(k); g.rows = Math.max(1, Math.round(g.rows)); g.cols = Math.max(1, Math.round(g.cols)); return g; }
+
+  function labelTexts() {
+    const tpl = $('labelTpl').value;
+    return records.map(rec => {
+      const r = merge(tpl, rec, 'keep');
+      // 空欄を含む行で、残りが敬称や記号だけになった行は詰める
+      const lines = r.text.split('\n').filter(line => !(/\u0000/.test(line) && /^[\s　〒:：、,]*(様|殿|御中|先生|さま|さん)?[\s　]*$/.test(line.replace(/\u0000[^\u0001]*\u0001/g, ''))))
+        .map(line => line.replace(/\u0000[^\u0001]*\u0001/g, '').replace(/[ 　]+$/, '')).filter(line => line.trim() !== '');
+      return { lines, blanks: r.blanks, honor: r.honor };
+    });
+  }
+  function buildSheets(items, g, opts) {
+    const per = g.rows * g.cols;
+    const start = Math.max(1, Math.round(num('start'))) - 1;
+    const slots = [...Array(start).fill(null), ...items];
+    const sheets = [];
+    for (let s = 0; s < Math.max(1, Math.ceil(slots.length / per)); s++) {
+      const sh = document.createElement('div'); sh.className = 'sheet';
+      for (let k = 0; k < per; k++) {
+        const it = slots[s * per + k];
+        if (it === undefined && !opts.allFrames) continue;
+        const r = Math.floor(k / g.cols), c = k % g.cols;
+        const lab = document.createElement('div');
+        lab.className = 'lab' + (opts.frame ? ' frame' : '') + (it === null && opts.showSkip ? ' skip' : '');
+        Object.assign(lab.style, {
+          left: (g.left + c * (g.lw + g.gx) + g.ox) + 'mm', top: (g.top + r * (g.lh + g.gy) + g.oy) + 'mm',
+          width: g.lw + 'mm', height: g.lh + 'mm', padding: g.pad + 'mm', fontSize: g.fs + 'pt',
+        });
+        if (it) it.lines.forEach((line, i) => { const d = document.createElement('div'); d.textContent = line; if (i === it.lines.length - 1 && it.lines.length > 1) d.className = 'name'; lab.append(d); });
+        sh.append(lab);
+      }
+      sheets.push(sh);
+    }
+    return sheets;
+  }
+  function renderLabels() {
+    const g = geom();
+    const w = g.left + g.cols * g.lw + (g.cols - 1) * g.gx + g.left, h = g.top + g.rows * g.lh + (g.rows - 1) * g.gy + g.top;
+    const fitW = g.left + g.cols * g.lw + (g.cols - 1) * g.gx, fitH = g.top + g.rows * g.lh + (g.rows - 1) * g.gy;
+    $('fitInfo').textContent = `1枚 ${g.rows * g.cols} 面。左余白＋ラベル＋間隔の合計 ${fitW.toFixed(1)}mm（用紙幅210mm）、上余白＋ラベル＋間隔の合計 ${fitH.toFixed(1)}mm（用紙高297mm）。` + (fitW > 210.05 || fitH > 297.05 ? ' ⚠ 用紙からはみ出します。寸法を確認してください。' : (Math.abs(w - 210) > 1 || Math.abs(h - 297) > 1 ? ' 左右・上下の余白が対称ではありません（問題なければそのままで大丈夫です）。' : ''));
+    const items = labelTexts();
+    const prev = $('sheetPreview'); prev.replaceChildren(...buildSheets(items, g, { frame: $('frame').checked, showSkip: true, allFrames: $('frame').checked }));
+    const warns = [];
+    if (header.length) warns.push(...honorificMissing($('labelTpl').value));
+    const blankN = items.filter(x => x.blanks.length).length;
+    if (blankN) warns.push(`${blankN} 件に空欄があります（その行は詰めて印刷します）：` + items.map((x, i) => x.blanks.length ? `${i + 1}件目（${[...new Set(x.blanks)].join('・')}）` : '').filter(Boolean).slice(0, 8).join('、') + (blankN > 8 ? ' ほか' : ''));
+    items.forEach((x, i) => x.honor.forEach(hh => warns.push(`${i + 1}件目：${hh}`)));
+    const over = items.filter(x => x.lines.length * g.fs * 0.3528 * 1.4 > g.lh - 2 * g.pad).length;
+    if (over) warns.push(`${over} 件は行数が多く、ラベルに収まらない可能性があります。文字を小さくするか内側の余白を減らしてください。`);
+    showWarns('labelWarns', warns);
+  }
+  function printSheets(test) {
+    const g = geom();
+    const items = test ? Array(g.rows * g.cols).fill(null).map((_, i) => ({ lines: [`試し刷り ${i + 1}`, '〒000-0000', 'この枠がラベルに重なるか確認'] , blanks: [], honor: [] })) : labelTexts();
+    if (!items.length) { showWarns('labelWarns', ['表を貼ってください。']); return; }
+    const savedStart = $('start').value; if (test) $('start').value = 1;
+    $('printArea').replaceChildren(...buildSheets(test ? items.slice(0, g.rows * g.cols) : items, g, { frame: test, showSkip: false, allFrames: test }));
+    if (test) $('start').value = savedStart;
+    window.print();
+  }
+  $('printLabelBtn').addEventListener('click', () => printSheets(false));
+  $('testPrintBtn').addEventListener('click', () => printSheets(true));
+
+  // ---------- タブ ----------
+  function setTab(label) {
+    $('tabDoc').setAttribute('aria-selected', String(!label)); $('tabLabel').setAttribute('aria-selected', String(label));
+    $('paneDoc').hidden = label; $('paneLabel').hidden = !label;
+    try { localStorage.setItem(KEY + 'tab', label ? 'label' : 'doc'); } catch (_) {}
+    label ? renderLabels() : renderDocs();
+  }
+  $('tabDoc').addEventListener('click', () => setTab(false));
+  $('tabLabel').addEventListener('click', () => setTab(true));
+
+  // ---------- 保存（ひな形と設定のみ） ----------
+  const DEF_TPL = `{施設名}
+{担当者}様
+
+{今日|和暦}
+
+○○会のご案内
+
+拝啓　時下ますますご清栄のこととお慶び申し上げます。
+下記のとおり会を開催いたしますので、ご案内申し上げます。
+
+日時：{開催日|和暦曜日}　15時から
+場所：○○会議室
+
+ご多用中とは存じますが、ご出席くださいますようお願い申し上げます。
+敬具`;
+  const DEF_LABEL = `〒{郵便番号}
+{住所}
+{施設名}
+{担当者}　様`;
+  function saveSettings() {
+    try {
+      const s = { tpl: $('tpl').value, labelTpl: $('labelTpl').value, dateFmt: $('dateFmt').value, sep: $('sep').value, preset: $('preset').value, frame: $('frame').checked };
+      for (const k of [...DIMS, ...ADJ]) s[k] = $(k).value;
+      localStorage.setItem(KEY + 'settings', JSON.stringify(s));
+    } catch (_) {}
+  }
+  function loadSettings() {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem(KEY + 'settings') || '{}'); } catch (_) {}
+    $('tpl').value = s.tpl ?? DEF_TPL; $('labelTpl').value = s.labelTpl ?? DEF_LABEL;
+    if (s.dateFmt) $('dateFmt').value = s.dateFmt; if (s.sep !== undefined) $('sep').value = s.sep;
+    $('preset').value = s.preset || 'p12a'; applyPreset($('preset').value);
+    for (const k of DIMS) if (s[k] !== undefined && s.preset === 'custom') $(k).value = s[k];
+    const defAdj = { fs: 10, pad: 4, ox: 0, oy: 0 };
+    for (const k of ADJ) $(k).value = s[k] ?? defAdj[k];
+    if (s.frame !== undefined) $('frame').checked = s.frame;
+  }
+  loadSettings();
+
+  // ---------- イベント ----------
+  const refresh = () => { saveSettings(); $('paneDoc').hidden ? renderLabels() : renderDocs(); };
+  $('src').addEventListener('input', () => { loadTable(); refresh(); });
+  for (const id of ['tpl', 'labelTpl', 'dateFmt', 'sep']) $(id).addEventListener('input', refresh);
+  $('sampleBtn').addEventListener('click', () => {
+    $('src').value = [
+      ['施設名', '担当者', '郵便番号', '住所', '開催日'],
+      ['○○株式会社', '山田 太郎', '100-0001', '○○県○○市△△1-2-3', '2026/12/25'],
+      ['△△事務所', '佐藤 花子様', '530-0001', '□□県□□市××4-5-6 2階', 'R8.12.25'],
+      ['□□商店', '', '060-0001', '◇◇県◇◇郡☆☆町7-8', '2026-12-25'],
+    ].map(r => r.join('\t')).join('\n');
+    loadTable(); refresh();
+  });
+  loadTable();
+  setTab(localStorage.getItem(KEY + 'tab') === 'label');
+})();
+</script>
+</body>
+</html>
