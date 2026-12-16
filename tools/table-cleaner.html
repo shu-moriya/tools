@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>表データおそうじツール</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --chg: #fff3b0; --chg-fg: #222; --dup: #ffd9d6; --yure: #ffe7c2; --accent: #2f6fd1; }
+  @media (prefers-color-scheme: dark) { :root { --chg: #5a4d00; --chg-fg: #fff; --dup: #5c2420; --yure: #5a3a10; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1200px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  textarea { width: 100%; min-height: 160px; font: 13px/1.5 ui-monospace, "BIZ UDGothic", Consolas, monospace; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .9rem .7rem; margin: .8rem 0; }
+  legend { font-weight: 600; padding: 0 .3rem; }
+  .opts { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; }
+  label { cursor: pointer; }
+  button { font: inherit; padding: .4rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0; }
+  .stats { font-size: .9rem; }
+  .stats b { font-variant-numeric: tabular-nums; }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .tablewrap { overflow: auto; max-height: 70vh; border: 1px solid var(--line); border-radius: 6px; }
+  table { border-collapse: collapse; font-size: 13px; width: max-content; min-width: 100%; }
+  th, td { border: 1px solid var(--line); padding: 3px 7px; vertical-align: top; white-space: pre-wrap; max-width: 320px; }
+  thead th { position: sticky; top: 0; background: Canvas; z-index: 1; text-align: left; }
+  thead select { font: inherit; font-size: 12px; margin-top: 2px; }
+  td.n { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  td.chg { background: var(--chg); color: var(--chg-fg); }
+  td.chg .before { display: block; font-size: 11px; opacity: .75; text-decoration: line-through; }
+  body:not(.show-before) td.chg .before { display: none; }
+  tr.dup td.flag { background: var(--dup); }
+  tr.yure td.flag { background: var(--yure); }
+  td.flag { font-size: 12px; white-space: nowrap; }
+  .legend span { display: inline-block; padding: 0 .5rem; border-radius: 4px; margin-right: .5rem; font-size: .8rem; }
+  details { font-size: .9rem; margin-top: 1rem; }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>表データおそうじツール</h1>
+<p class="lead">Excelなどからコピーした表を貼ると、全角/半角・空白・電話番号・郵便番号・日付の書き方をそろえ、重複や表記ゆれに印を付けます。このツールはブラウザ内だけで動作し、入力内容はどこにも送信・保存されません。</p>
+
+<textarea id="src" placeholder="ここにExcelの範囲をコピーして貼り付け（Ctrl+V）。CSVの文字列も貼れます。" spellcheck="false"></textarea>
+<div class="row">
+  <label><input type="checkbox" id="hasHeader" checked> 1行目は見出し</label>
+  <button type="button" id="sampleBtn">サンプルを入れる</button>
+  <button type="button" id="clearBtn">クリア</button>
+</div>
+
+<fieldset>
+  <legend>そろえ方</legend>
+  <div class="opts">
+    <label><input type="checkbox" id="optHalfAlnum" checked> 英数字・記号を半角に</label>
+    <label><input type="checkbox" id="optFullKana" checked> 半角カナを全角に</label>
+    <label><input type="checkbox" id="optSpace" checked> 前後の空白を削除、連続した空白を1つに</label>
+    <label><input type="checkbox" id="optZenSpace"> 全角スペースを半角に</label>
+    <label><input type="checkbox" id="optInvisible" checked> 見えない文字・セル内改行を削除</label>
+  </div>
+  <div class="opts" style="margin-top:.4rem">
+    <label>日付の形：
+      <select id="optDateFmt">
+        <option value="ymd-">2026-01-05</option>
+        <option value="ymd/">2026/01/05</option>
+        <option value="ymdj">2026年1月5日</option>
+      </select>
+    </label>
+    <label>電話番号：
+      <select id="optTel">
+        <option value="hyphen">ハイフンあり（090-1234-5678）</option>
+        <option value="digits">数字だけ（09012345678）</option>
+      </select>
+    </label>
+  </div>
+  <p class="lead" style="margin:.4rem 0 0">列ごとの種類（電話・郵便・日付）は見出しと中身から自動で判定します。結果の表の見出しで変えられます。</p>
+</fieldset>
+
+<div class="row">
+  <button type="button" class="primary" id="runBtn">おそうじする</button>
+  <span class="stats" id="stats"></span>
+</div>
+
+<div id="resultArea" hidden>
+  <div class="row">
+    <button type="button" id="copyBtn">結果をコピー（Excelに貼れます）</button>
+    <button type="button" id="copyUniqBtn">重複を除いてコピー</button>
+    <button type="button" id="csvBtn">CSVで保存</button>
+    <label><input type="checkbox" id="showBefore" checked> 変更前の値も表示</label>
+  </div>
+  <div class="row legend">
+    <span style="background:var(--chg);color:var(--chg-fg)">変更したセル</span>
+    <span style="background:var(--dup)">完全に同じ行</span>
+    <span style="background:var(--yure)">表記ゆれで同じらしい行</span>
+    <label style="font-size:.85rem">重複判定に使う列：見出しのチェックで選択</label>
+  </div>
+  <p class="msg" id="msg"></p>
+  <div class="tablewrap"><table id="out"></table></div>
+</div>
+
+<details>
+  <summary>使い方と注意点</summary>
+  <ul>
+    <li>Excelで範囲を選んでコピー → 上の欄に貼り付け → 「おそうじする」。結果をコピーしてExcelに貼り戻せます。</li>
+    <li>日付は「2026/1/5」「2026年1月5日」「R6.1.5」「令和6年1月5日」「H31/4/30」「20260105」などを読み取ります。Excelから数値（例: 46027）として来た日付も変換します。</li>
+    <li>電話番号のハイフンは、元のハイフン位置を活かします。ハイフンが無い場合は携帯・050・0120・03/06 だけ自動で区切り、それ以外の固定電話は市外局番が判断できないため数字のまま残します。</li>
+    <li>「表記ゆれ」は、空白・全角半角・ひらがな/カタカナ・大文字小文字・長音やハイフンの違いを無視すると同じになる行です。本当に同じ人・物かは目で確認してください。</li>
+    <li>「0123」のような先頭0の番号はExcelに貼ると0が消えることがあります。その列は貼り付け先を「文字列」書式にしてください。</li>
+  </ul>
+</details>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const PREF_KEY = 'table-cleaner.html:prefs';
+  const OPT_IDS = ['hasHeader','optHalfAlnum','optFullKana','optSpace','optZenSpace','optInvisible','optDateFmt','optTel','showBefore'];
+
+  // ---- 設定の保存（データ本体は保存しない） ----
+  try {
+    const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    for (const id of OPT_IDS) if (id in p) { const el = $(id); if (el.type === 'checkbox') el.checked = p[id]; else el.value = p[id]; }
+  } catch (_) {}
+  function savePrefs() {
+    const p = {};
+    for (const id of OPT_IDS) { const el = $(id); p[id] = el.type === 'checkbox' ? el.checked : el.value; }
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch (_) {}
+  }
+  document.body.classList.toggle('show-before', $('showBefore').checked);
+
+  // ---- 貼り付け文字列の解析（TSV / CSV、引用符付きセル対応） ----
+  function parseTable(text) {
+    text = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    if (!text) return [];
+    const firstLine = text.split('\n', 1)[0];
+    const delim = firstLine.includes('\t') ? '\t' : (firstLine.includes(',') ? ',' : '\t');
+    const rows = []; let row = []; let cell = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+      } else if (c === '"' && cell === '') q = true;
+      else if (c === delim) { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    row.push(cell); rows.push(row);
+    const w = Math.max(...rows.map(r => r.length));
+    for (const r of rows) while (r.length < w) r.push('');
+    return rows;
+  }
+
+  // ---- 文字の正規化 ----
+  const HANKANA = 'ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ｡｢｣､･';
+  const ZENKANA = 'ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン。「」、・';
+  const DAKU = { 'ｶ':'ガ','ｷ':'ギ','ｸ':'グ','ｹ':'ゲ','ｺ':'ゴ','ｻ':'ザ','ｼ':'ジ','ｽ':'ズ','ｾ':'ゼ','ｿ':'ゾ','ﾀ':'ダ','ﾁ':'ヂ','ﾂ':'ヅ','ﾃ':'デ','ﾄ':'ド','ﾊ':'バ','ﾋ':'ビ','ﾌ':'ブ','ﾍ':'ベ','ﾎ':'ボ','ｳ':'ヴ' };
+  const HANDAKU = { 'ﾊ':'パ','ﾋ':'ピ','ﾌ':'プ','ﾍ':'ペ','ﾎ':'ポ' };
+  function toFullKana(s) {
+    return s.replace(/([ｦ-ﾝ｡-･])([ﾞﾟ]?)/g, (m, k, d) => {
+      if (d === 'ﾞ' && DAKU[k]) return DAKU[k];
+      if (d === 'ﾟ' && HANDAKU[k]) return HANDAKU[k];
+      const i = HANKANA.indexOf(k);
+      return (i >= 0 ? ZENKANA[i] : k) + (d === 'ﾞ' ? '゛' : d === 'ﾟ' ? '゜' : '');
+    });
+  }
+  function toHalfAlnum(s) {
+    // 全角英数字・記号（！〜～）を半角に。全角スペースは別オプション
+    return s.replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+            .replace(/[\u2010\u2011\u2013\u2014\u2015−ｰ]/g, m => m === 'ｰ' ? m : '-')
+            .replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  }
+  const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF\u00AD]/g;
+
+  function cleanText(s, o) {
+    let t = s;
+    if (o.invisible) t = t.replace(INVISIBLE, '').replace(/\u00A0/g, ' ').replace(/[\n\t]+/g, ' ');
+    if (o.fullKana) t = toFullKana(t);
+    if (o.halfAlnum) t = toHalfAlnum(t);
+    if (o.zenSpace) t = t.replace(/　/g, ' ');
+    if (o.space) t = t.replace(/^[ 　]+|[ 　]+$/g, '').replace(/ {2,}/g, ' ').replace(/　{2,}/g, '　');
+    return t;
+  }
+
+  // ---- 種類別の整形 ----
+  const ERA = { '明治':1867, 'M':1867, '大正':1911, 'T':1911, '昭和':1925, 'S':1925, '平成':1988, 'H':1988, '令和':2018, 'R':2018 };
+  function z2(n) { return String(n).padStart(2, '0'); }
+  function validDate(y, m, d) { const dt = new Date(y, m - 1, d); return dt.getFullYear() === +y && dt.getMonth() === m - 1 && dt.getDate() === +d; }
+  function parseDate(raw) {
+    let s = toHalfAlnum(raw).trim().replace(/\s+/g, '');
+    if (!s) return null;
+    let m;
+    if ((m = s.match(/^(明治|大正|昭和|平成|令和|[MTSHR])(元|\d{1,2})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/i))) {
+      const y = ERA[m[1].toUpperCase()] ?? ERA[m[1]]; const n = m[2] === '元' ? 1 : +m[2];
+      return validDate(y + n, +m[3], +m[4]) ? [y + n, +m[3], +m[4]] : null;
+    }
+    if ((m = s.match(/^(\d{4})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/))) return validDate(+m[1], +m[2], +m[3]) ? [+m[1], +m[2], +m[3]] : null;
+    if ((m = s.match(/^(\d{4})(\d{2})(\d{2})$/))) return validDate(+m[1], +m[2], +m[3]) ? [+m[1], +m[2], +m[3]] : null;
+    if ((m = s.match(/^(\d{5})(\.0+)?$/))) { // Excelのシリアル値（1954〜2173年の範囲だけ）
+      const n = +m[1]; if (n < 20000 || n > 99999) return null;
+      const dt = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
+      return [dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()];
+    }
+    return null;
+  }
+  function fmtDate(a, f) {
+    if (f === 'ymd/') return `${a[0]}/${z2(a[1])}/${z2(a[2])}`;
+    if (f === 'ymdj') return `${a[0]}年${a[1]}月${a[2]}日`;
+    return `${a[0]}-${z2(a[1])}-${z2(a[2])}`;
+  }
+  function fixTel(raw, mode) {
+    let s = toHalfAlnum(raw).trim().replace(/[ー－]/g, '-');
+    s = s.replace(/^\(?(0\d{1,4})\)\s*/, '$1-').replace(/\((\d{1,4})\)/g, '-$1-').replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    const digits = s.replace(/\D/g, '');
+    if (!/^0\d{9,10}$/.test(digits) || /[^\d-]/.test(s)) return null;
+    if (mode === 'digits') return digits;
+    if (s.includes('-')) return s;
+    if (/^(0[5789]0)(\d{4})(\d{4})$/.test(digits)) return digits.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1-$2-$3');
+    if (/^0120\d{6}$/.test(digits)) return digits.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1-$2-$3');
+    if (/^0[36]\d{8}$/.test(digits)) return digits.replace(/^(\d{2})(\d{4})(\d{4})$/, '$1-$2-$3');
+    return digits;
+  }
+  function fixZip(raw) {
+    const s = toHalfAlnum(raw).replace(/^〒/, '').replace(/[ー－]/g, '-').replace(/\s/g, '');
+    const d = s.replace(/-/g, '');
+    if (!/^\d{7}$/.test(d) || !/^\d{3}-?\d{4}$/.test(s)) return null;
+    return d.slice(0, 3) + '-' + d.slice(3);
+  }
+
+  // ---- 列の種類の自動判定 ----
+  const KINDS = { none: 'そのまま', tel: '電話', zip: '郵便番号', date: '日付' };
+  function guessKind(header, values) {
+    const h = (header || '').toLowerCase();
+    if (/電話|tel|携帯|fax|ファックス|連絡先/.test(h)) return 'tel';
+    if (/郵便|〒|zip|postal/.test(h)) return 'zip';
+    if (/日付|年月日|生年|日$|date|期限|開始|終了/.test(h)) return 'date';
+    const vs = values.filter(v => v.trim()); if (!vs.length) return 'none';
+    const ratio = f => vs.filter(f).length / vs.length;
+    if (ratio(v => /[\/年.-]/.test(v) && parseDate(v)) >= 0.8) return 'date';
+    if (ratio(v => /^〒?\s*[0-9０-９]{3}[-－ー]?[0-9０-９]{4}$/.test(v.trim())) >= 0.8) return 'zip';
+    if (ratio(v => fixTel(v, 'hyphen') && /^[(（]?0/.test(toHalfAlnum(v).trim())) >= 0.8) return 'tel';
+    return 'none';
+  }
+
+  // ---- 表記ゆれ判定用のゆるいキー ----
+  function looseKey(s) {
+    let t = toHalfAlnum(toFullKana(s)).toLowerCase();
+    t = t.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+    t = t.replace(/[\s　・･.,、。'"\u2019\-ー－\u2010_()（）]/g, '');
+    return t;
+  }
+
+  // ---- 実行 ----
+  let state = null; // { header, rows:[{orig, clean}], kinds, keyCols }
+
+  function run(keepKinds) {
+    const rowsRaw = parseTable($('src').value);
+    if (!rowsRaw.length) { $('stats').textContent = '表が貼り付けられていません。'; $('resultArea').hidden = true; return; }
+    const o = { halfAlnum: $('optHalfAlnum').checked, fullKana: $('optFullKana').checked, space: $('optSpace').checked, zenSpace: $('optZenSpace').checked, invisible: $('optInvisible').checked };
+    const hasHeader = $('hasHeader').checked && rowsRaw.length > 1;
+    const header = hasHeader ? rowsRaw[0] : rowsRaw[0].map((_, i) => '列' + (i + 1));
+    const body = hasHeader ? rowsRaw.slice(1) : rowsRaw;
+    const ncol = header.length;
+    let kinds = keepKinds && state && state.kinds.length === ncol ? state.kinds : header.map((h, c) => guessKind(h, body.map(r => r[c])));
+    let keyCols = keepKinds && state && state.keyCols.length === ncol ? state.keyCols : header.map(() => true);
+    const fmt = $('optDateFmt').value, telMode = $('optTel').value;
+    const rows = body.map(r => ({ orig: r, clean: r.map((v, c) => {
+      let t = cleanText(v, o);
+      if (!t) return t;
+      if (kinds[c] === 'date') { const d = parseDate(t); if (d) t = fmtDate(d, fmt); }
+      else if (kinds[c] === 'tel') { const x = fixTel(t, telMode); if (x) t = x; }
+      else if (kinds[c] === 'zip') { const x = fixZip(t); if (x) t = x; }
+      return t;
+    }) }));
+    const headerClean = hasHeader ? header.map(h => cleanText(h, o)) : header;
+    state = { hasHeader, header, headerClean, rows, kinds, keyCols };
+    markDuplicates();
+    render();
+    savePrefs();
+  }
+
+  function markDuplicates() {
+    const { rows, keyCols } = state;
+    const exact = new Map(), loose = new Map();
+    rows.forEach((r, i) => {
+      r.flag = ''; r.group = null;
+      const vals = r.clean.filter((_, c) => keyCols[c]);
+      if (vals.every(v => !v)) return;
+      const ek = vals.join('\u0001'), lk = vals.map(looseKey).join('\u0001');
+      if (!exact.has(ek)) exact.set(ek, []); exact.get(ek).push(i);
+      if (!loose.has(lk)) loose.set(lk, []); loose.get(lk).push(i);
+    });
+    let g = 0;
+    for (const idx of loose.values()) {
+      if (idx.length < 2) continue;
+      g++;
+      for (const i of idx) {
+        const r = rows[i];
+        const ek = r.clean.filter((_, c) => keyCols[c]).join('\u0001');
+        const sameExact = exact.get(ek).length > 1;
+        const allExact = exact.get(ek).length === idx.length;
+        r.group = g;
+        r.flag = allExact ? 'dup' : (sameExact ? 'dup yure' : 'yure');
+      }
+    }
+    state.groups = g;
+  }
+
+  function cellNode(tag, text, cls) { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; }
+
+  function render() {
+    const { header, headerClean, rows, kinds, keyCols, hasHeader } = state;
+    const t = $('out'); t.replaceChildren();
+    const thead = document.createElement('thead'); const hr = document.createElement('tr');
+    hr.append(cellNode('th', '#'), cellNode('th', '重複'));
+    header.forEach((h, c) => {
+      const th = document.createElement('th');
+      const lab = document.createElement('label');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = keyCols[c]; cb.title = '重複判定に使う';
+      cb.addEventListener('change', () => { state.keyCols[c] = cb.checked; markDuplicates(); render(); });
+      lab.append(cb, ' ' + headerClean[c]);
+      const sel = document.createElement('select'); sel.title = 'この列の種類';
+      for (const [k, v] of Object.entries(KINDS)) { const op = document.createElement('option'); op.value = k; op.textContent = v; sel.append(op); }
+      sel.value = kinds[c];
+      sel.addEventListener('change', () => { state.kinds[c] = sel.value; run(true); });
+      th.append(lab, document.createElement('br'), sel);
+      if (hasHeader && headerClean[c] !== header[c]) th.title = '変更前: ' + header[c];
+      hr.append(th);
+    });
+    thead.append(hr); t.append(thead);
+    const tb = document.createElement('tbody');
+    let changed = 0, dupRows = 0;
+    rows.forEach((r, i) => {
+      const tr = document.createElement('tr');
+      if (r.flag) { tr.className = r.flag.includes('dup') && !r.flag.includes('yure') ? 'dup' : (r.flag.includes('dup') ? 'dup' : 'yure'); dupRows++; }
+      tr.append(cellNode('td', String(i + 1), 'n'));
+      tr.append(cellNode('td', r.flag ? `G${r.group} ${r.flag === 'yure' ? 'ゆれ' : r.flag === 'dup' ? '同一' : '同一+ゆれ'}` : '', 'flag'));
+      r.clean.forEach((v, c) => {
+        const td = document.createElement('td');
+        td.textContent = v;
+        if (v !== r.orig[c]) {
+          changed++; td.className = 'chg';
+          const b = cellNode('span', r.orig[c] === '' ? '（空）' : r.orig[c], 'before'); td.append(b);
+          td.title = '変更前: ' + r.orig[c];
+        }
+        tr.append(td);
+      });
+      tb.append(tr);
+    });
+    t.append(tb);
+    $('stats').innerHTML = '';
+    $('stats').append(`${rows.length} 行 × ${header.length} 列 ／ 変更したセル `, cellNode('b', String(changed)), ` ／ 重複・ゆれ `, cellNode('b', `${state.groups}`), ` グループ（${dupRows} 行）`);
+    $('resultArea').hidden = false;
+    $('msg').textContent = '';
+  }
+
+  // ---- 出力 ----
+  function toDelimited(rows, delim) {
+    const q = v => (/["\n\r]/.test(v) || v.includes(delim)) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    return rows.map(r => r.map(q).join(delim)).join('\r\n');
+  }
+  function outRows(uniq) {
+    const out = [];
+    if (state.hasHeader) out.push(state.headerClean);
+    const seen = new Set();
+    for (const r of state.rows) {
+      if (uniq && r.flag && r.flag.includes('dup')) {
+        const k = r.clean.filter((_, c) => state.keyCols[c]).join('\u0001');
+        if (seen.has(k)) continue; seen.add(k);
+      }
+      out.push(r.clean);
+    }
+    return out;
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (_) {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select();
+      const ok = document.execCommand('copy'); ta.remove(); return ok;
+    }
+  }
+  $('copyBtn').addEventListener('click', async () => {
+    const rows = outRows(false);
+    $('msg').textContent = await copyText(toDelimited(rows, '\t')) ? `${rows.length} 行をコピーしました。Excelに貼り付けできます。` : 'コピーできませんでした。';
+  });
+  $('copyUniqBtn').addEventListener('click', async () => {
+    const rows = outRows(true);
+    $('msg').textContent = await copyText(toDelimited(rows, '\t')) ? `完全に同じ行を1つにまとめて ${rows.length} 行をコピーしました（表記ゆれの行は残しています）。` : 'コピーできませんでした。';
+  });
+  $('csvBtn').addEventListener('click', () => {
+    const blob = new Blob(['\uFEFF' + toDelimited(outRows(false), ',')], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    const d = new Date(); a.download = `cleaned_${d.getFullYear()}${z2(d.getMonth() + 1)}${z2(d.getDate())}.csv`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    $('msg').textContent = 'CSVを保存しました（Excelで文字化けしないBOM付きUTF-8）。';
+  });
+
+  // ---- その他 ----
+  $('runBtn').addEventListener('click', () => run(false));
+  for (const id of ['optHalfAlnum','optFullKana','optSpace','optZenSpace','optInvisible','optDateFmt','optTel','hasHeader'])
+    $(id).addEventListener('change', () => { savePrefs(); if (state) run(id !== 'hasHeader'); });
+  $('showBefore').addEventListener('change', () => { document.body.classList.toggle('show-before', $('showBefore').checked); savePrefs(); });
+  $('clearBtn').addEventListener('click', () => { $('src').value = ''; state = null; $('resultArea').hidden = true; $('stats').textContent = ''; });
+  $('sampleBtn').addEventListener('click', () => {
+    $('src').value = [
+      ['氏名', 'フリガナ', '電話番号', '郵便番号', '生年月日', '所属'],
+      ['山田　太郎 ', 'ﾔﾏﾀﾞ ﾀﾛｳ', '０９０１２３４５６７８', '８１１１２３４', 'S55.4.1', 'ＩＴ推進室'],
+      ['佐藤 花子', 'サトウ　ハナコ', '(03)1234-5678', '〒100-0001', '1985年12月3日', '総務課'],
+      ['山田 太郎', 'ヤマダ タロウ', '090-1234-5678', '811-1234', '1980/04/01', 'IT推進室'],
+      ['鈴木\u200B一郎', 'スズキ  イチロウ', '0120123456', '1500002', '令和元年5月1日', '医事課 '],
+      ['佐藤 花子', 'サトウ ハナコ', '03-1234-5678', '100-0001', '1985/12/3', '総務課'],
+    ].map(r => r.join('\t')).join('\n');
+    run(false);
+  });
+  $('src').addEventListener('paste', () => setTimeout(() => run(false), 0));
+})();
+</script>
+</body>
+</html>
