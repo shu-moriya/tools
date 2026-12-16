@@ -109,7 +109,10 @@
   .chk.ng { color: var(--admin); background: var(--admin-bg); }
   .chk.na { color: var(--sub); background: var(--code-bg); }
 
-  .outpane { position: sticky; top: .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; max-height: calc(100vh - 1.2rem); overflow: auto; }
+  .outpane { position: sticky; top: calc(var(--stick, 0px) + .6rem); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; max-height: calc(100vh - var(--stick, 0px) - 1.2rem); overflow: auto; padding-top: 0; }
+  /* 用途・形式・コピーのボタンは、ペインの中をスクロールしても上に残す */
+  .outhead { position: sticky; top: 0; z-index: 2; background: var(--card); padding-top: .7rem; padding-bottom: .2rem; border-bottom: 1px solid var(--line); margin-bottom: .3rem; }
+  @media (max-width: 960px) { .outhead { position: static; } }
   .outpane h3 { margin: 0 0 .4rem; font-size: 1rem; }
   .row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: .35rem 0; }
   .row .lbl { font-size: .82rem; color: var(--sub); min-width: 4.2em; }
@@ -177,6 +180,7 @@
   <div class="builder">
     <div class="tlist" id="tlist"></div>
     <aside class="outpane" id="outpane">
+      <div class="outhead">
       <h3>できあがったコマンド</h3>
       <div class="row"><span class="lbl">用途</span>
         <span class="seg" id="modeSeg">
@@ -193,6 +197,7 @@
         <button class="btn primary" id="copyOut">コピー</button>
         <button class="btn" id="dlOut">ダウンロード</button>
         <span class="mono" id="fname" style="font-size:.78rem;color:var(--sub)"></span>
+      </div>
       </div>
       <ul class="notes" id="notes"></ul>
       <textarea class="out" id="out" readonly spellcheck="false"></textarea>
@@ -1624,6 +1629,9 @@ document.addEventListener("keydown", e => {
 });
 st.sel = Object.fromEntries(Object.keys(st.sel).filter(id => byId[id]).map(id => [id, true]));
 $("#nLaunch").textContent = `（${LAUNCH.length}）`;
+// 検索欄（上に固定）の高さぶん、右のペインを下げて固定する
+const ctl = $("#paneBuild .controls");
+new ResizeObserver(() => $("#paneBuild").style.setProperty("--stick", ctl.offsetHeight + "px")).observe(ctl);
 renderLaunchCats(); renderLaunch(); renderBuildCats(); renderList(); renderOut(); showTab(st.tab);
 </script>
 </body>
