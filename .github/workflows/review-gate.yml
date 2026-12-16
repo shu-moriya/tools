@@ -1,0 +1,28 @@
+name: 要確認チェック
+
+# AIが作ったPRのうち、人間が中身を確認すべき変更（仕組み・通信制限・要確認語）を見つけたら止める。
+# 確認したらPRに「確認済み」ラベルを付けると通る。詳しくは scripts/review_gate.py の先頭を参照。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 人間の確認が必要な変更を探す
+        run: python scripts/review_gate.py
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          SENSITIVE_WORDS: ${{ secrets.SENSITIVE_WORDS }}
