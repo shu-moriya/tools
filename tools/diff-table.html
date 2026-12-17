@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>新旧対照表メーカー</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1; --add: #d9f2dd; --del: #fde0dc; --mod: #fff3b0; --mov: #e3e0ff; }
+  @media (prefers-color-scheme: dark) { :root { --add: #1e4426; --del: #4f201b; --mod: #4d4300; --mov: #2e2a5a; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1280px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  .inputs label { font-weight: 600; font-size: .9rem; }
+  textarea { width: 100%; min-height: 220px; font: 14px/1.7 "BIZ UDMincho", "Yu Mincho", serif; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; }
+  button { font: inherit; padding: .4rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; align-items: center; margin: .6rem 0; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .9rem .6rem; margin: .8rem 0; }
+  legend { font-weight: 600; padding: 0 .3rem; }
+  .stats { font-size: .9rem; }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .legend span { display: inline-block; padding: 0 .5rem; border-radius: 4px; margin-right: .4rem; font-size: .8rem; }
+  input[type=text] { font: inherit; padding: .15rem .4rem; border: 1px solid var(--line); border-radius: 4px; }
+  /* 対照表 */
+  table.taisho { border-collapse: collapse; width: 100%; table-layout: fixed; font: 14px/1.8 "BIZ UDMincho", "Yu Mincho", serif; }
+  table.taisho th, table.taisho td { border: 1px solid #888; padding: 4px 8px; vertical-align: top; white-space: pre-wrap; word-break: break-all; }
+  table.taisho th { text-align: center; font-weight: 600; background: #8881; }
+  table.taisho td.note { width: 7.5em; font-size: 12px; color: var(--muted); font-family: system-ui, sans-serif; }
+  u.chg { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+  .color u.chg { background: var(--mod); }
+  .color tr.add td.after { background: var(--add); }
+  .color tr.del td.before { background: var(--del); }
+  .color tr.mov td { background: var(--mov); }
+  .muted { color: var(--muted); }
+  details { font-size: .9rem; margin-top: 1rem; }
+  @media (max-width: 760px) { .inputs { grid-template-columns: 1fr; } }
+  @media print {
+    @page { size: A4 landscape; margin: 12mm; }
+    body { max-width: none; margin: 0; }
+    body > *:not(#result) { display: none !important; }
+    #result > *:not(#tableWrap) { display: none !important; }
+    table.taisho { font-size: 10.5pt; color: #000; }
+    table.taisho th { background: none; }
+    .color u.chg, .color tr td { background: none !important; }
+    tr { break-inside: avoid; }
+    #printTitle { display: block !important; text-align: center; font-size: 13pt; margin-bottom: 4mm; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>新旧対照表メーカー</h1>
+<p class="lead">変更前と変更後の文章を貼ると、変わった箇所に下線を引いた新旧対照表を作ります。規程・要綱・契約書などの改定に。条・項・号の単位で行をそろえ、追加・削除・移動した条も見分けます。このツールはブラウザ内だけで動作し、入力内容はどこにも送信・保存されません。</p>
+
+<div class="inputs">
+  <div><label for="before">変更前（現行）</label><textarea id="before" spellcheck="false" placeholder="変更前の文章を貼り付け"></textarea></div>
+  <div><label for="after">変更後（改正案）</label><textarea id="after" spellcheck="false" placeholder="変更後の文章を貼り付け"></textarea></div>
+</div>
+<div class="row">
+  <button type="button" class="primary" id="runBtn">比べる</button>
+  <button type="button" id="sampleBtn">サンプルを入れる</button>
+  <button type="button" id="swapBtn">左右を入れ替え</button>
+  <button type="button" id="clearBtn">クリア</button>
+</div>
+
+<fieldset>
+  <legend>設定</legend>
+  <div class="row">
+    <label><input type="checkbox" id="optIgnore" checked> 全角/半角・空白だけの違いは無視</label>
+    <label>変更のない条：
+      <select id="optSame">
+        <option value="omit">「（略）」にまとめる</option>
+        <option value="show">そのまま表示</option>
+        <option value="hide">表に入れない</option>
+      </select>
+    </label>
+    <label>列の順：
+      <select id="optOrder">
+        <option value="newleft">左に改正後・右に改正前</option>
+        <option value="oldleft">左に改正前・右に改正後</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="optNote" checked> 備考列（追加・削除・移動）</label>
+    <label><input type="checkbox" id="optColor" checked> 画面で色を付ける</label>
+  </div>
+  <div class="row">
+    <label>表題 <input type="text" id="title" size="28" placeholder="例：○○規程 新旧対照表"></label>
+    <label>見出し <input type="text" id="hNew" size="8" value="改正後"> ／ <input type="text" id="hOld" size="8" value="改正前"></label>
+  </div>
+</fieldset>
+
+<section id="result" hidden>
+  <div class="row">
+    <button type="button" id="copyHtmlBtn">表をコピー（Word・Excelに貼れる）</button>
+    <button type="button" id="copyTsvBtn">TSVでコピー（下線なし）</button>
+    <button type="button" id="printBtn">印刷（A4横）</button>
+    <span class="stats" id="stats"></span>
+  </div>
+  <div class="row legend">
+    <span style="background:var(--mod)"><u>変更箇所（下線）</u></span>
+    <span style="background:var(--add)">追加</span>
+    <span style="background:var(--del)">削除</span>
+    <span style="background:var(--mov)">移動</span>
+  </div>
+  <p class="msg" id="msg"></p>
+  <div id="tableWrap"><div id="printTitle" style="display:none"></div><table class="taisho" id="taisho"></table></div>
+</section>
+
+<details>
+  <summary>使い方と注意点</summary>
+  <ul>
+    <li>「第○条」「２（項番号）」「（１）」「一」などで始まる行ごとに区切って、同じ条どうしを並べます。条の見出し「（目的）」のような行も1行として扱います。</li>
+    <li>中身が半分以上似ている条は「変更」として並べ、文字単位で違うところに下線を引きます。似ていなければ「追加」「削除」になります。</li>
+    <li>同じ文章の条が別の場所に移っていれば「移動」と表示します（条番号だけ変わった場合も、本文が同じなら移動として扱います）。</li>
+    <li>Wordに貼ると下線つきの表になります。Excelに貼ると1条が1セルに入ります（セル内の一部だけの下線はExcelでは消えることがあります）。</li>
+    <li>自動の判定なので、最終的な対照表は必ず目で確認してください。</li>
+  </ul>
+</details>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const PREF = 'diff-table.html:prefs';
+  const OPTS = ['optIgnore', 'optSame', 'optOrder', 'optNote', 'optColor', 'hNew', 'hOld'];
+
+  try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); for (const k of OPTS) if (k in p) { const e = $(k); e.type === 'checkbox' ? e.checked = p[k] : e.value = p[k]; } } catch (_) {}
+  function savePrefs() { const p = {}; for (const k of OPTS) { const e = $(k); p[k] = e.type === 'checkbox' ? e.checked : e.value; } try { localStorage.setItem(PREF, JSON.stringify(p)); } catch (_) {} }
+
+  // ---------- 正規化 ----------
+  const norm = s => s.replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[\s\u3000]+/g, '');
+  const isSpace = c => /[\s\u3000]/.test(c);
+  const toHalf = c => c.replace(/[！-～]/g, x => String.fromCharCode(x.charCodeAt(0) - 0xFEE0));
+
+  // ---------- 条・項・号で区切る ----------
+  const KANJI_NUM = '[〇一二三四五六七八九十百千0-9０-９]+';
+  const HEAD = new RegExp(
+    '^[\\s\\u3000]*(' +
+      '第' + KANJI_NUM + '[条章節款](?:の' + KANJI_NUM + ')*' +     // 第1条、第2章、第3条の2
+      '|[0-9０-９]+[\\s\\u3000]' +                                  // ２　（項）
+      '|[（(][0-9０-９一二三四五六七八九十]+[)）]' +                 // （１）
+      '|[一二三四五六七八九十]+[\\s\\u3000]' +                       // 一　（号）
+      '|[（(][^）)]{1,20}[)）][\\s\\u3000]*$' +                      // （目的）見出し
+      '|附[\\s\\u3000]*則|別表|様式' +
+    ')');
+  const CAPTION = /^[\s\u3000]*[（(][^）)]{1,20}[)）][\s\u3000]*$/;
+  function splitUnits(text) {
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    const units = [];
+    for (const line of lines) {
+      if (!line.trim()) { if (units.length) units[units.length - 1].gap = true; continue; }
+      const last = units[units.length - 1];
+      const clean = line.replace(/\s+$/, '');
+      // 見出し「（目的）」だけの行は、次の条と1つにまとめる
+      if (last && last.caption && !CAPTION.test(line)) { last.text += '\n' + clean; last.caption = false; last.gap = false; continue; }
+      if (!last || HEAD.test(line) || last.gap) units.push({ text: clean, gap: false, caption: CAPTION.test(line) });
+      else last.text += '\n' + clean;
+    }
+    return units.map(u => u.text);
+  }
+  const ART = /^[\s\u3000]*(第[〇一二三四五六七八九十百千0-9０-９]+[条章節款](?:の[〇一二三四五六七八九十百千0-9０-９]+)*|附[\s\u3000]*則|別表[^\s\u3000]*)/m;
+  function label(t) { const m = t.match(ART); return m ? m[1] : t.replace(CAPTION, '').trim().slice(0, 12); }
+  // 条番号を除いた本文（移動・番号変更の判定用）
+  const bodyKey = t => norm(t.replace(new RegExp(ART.source, 'gm'), ''));
+
+  // ---------- LCS（汎用） ----------
+  // 後ろ側から対応をとる（挿入された語句がまとまって見えるように）
+  function lcsPairs(a, b, eq) {
+    const n = a.length, m = b.length;
+    if (n * m > 6e6) return null;
+    const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++)
+      dp[i][j] = eq(a[i - 1], b[j - 1]) ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+    const pairs = []; let i = n, j = m;
+    while (i > 0 && j > 0) {
+      if (eq(a[i - 1], b[j - 1])) { pairs.push([i - 1, j - 1]); i--; j--; }
+      else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--;
+    }
+    return { pairs: pairs.reverse(), len: dp[n][m] };
+  }
+
+  // ---------- 文字単位の差分 ----------
+  // 戻り値: 各文字が変更かどうか（a側, b側）
+  function charDiff(a, b, ignore) {
+    const A = [...a], B = [...b];
+    const ia = [], ib = [];
+    A.forEach((c, i) => { if (!(ignore && isSpace(c))) ia.push(i); });
+    B.forEach((c, i) => { if (!(ignore && isSpace(c))) ib.push(i); });
+    const key = ignore ? c => toHalf(c) : c => c;
+    const ka = ia.map(i => key(A[i])), kb = ib.map(i => key(B[i]));
+    const ca = A.map(() => false), cb = B.map(() => false);
+    const r = lcsPairs(ka, kb, (x, y) => x === y);
+    if (!r) { ia.forEach(i => ca[i] = true); ib.forEach(i => cb[i] = true); return { A, B, ca, cb, ratio: 0 }; }
+    const ma = new Set(r.pairs.map(p => p[0])), mb = new Set(r.pairs.map(p => p[1]));
+    ia.forEach((i, k) => { if (!ma.has(k)) ca[i] = true; });
+    ib.forEach((i, k) => { if (!mb.has(k)) cb[i] = true; });
+    // 空白を無視しないときは空白の違いもそのまま変更扱い
+    const ratio = (2 * r.len) / Math.max(1, ka.length + kb.length);
+    return { A, B, ca, cb, ratio };
+  }
+
+  // ---------- 条の対応づけ ----------
+  function compare(beforeText, afterText, ignore) {
+    const U0 = splitUnits(beforeText), U1 = splitUnits(afterText);
+    const k = ignore ? norm : s => s;
+    const r = lcsPairs(U0.map(k), U1.map(k), (x, y) => x === y) || { pairs: [] };
+    const score = (d, x) => { const a = bodyKey(U0[d]), c = bodyKey(U1[x]); return a === c ? 1 : charDiff(a, c, false).ratio; };
+    function greedy(dels, ins, th) {
+      const cand = [];
+      const exactOnly = dels.length * ins.length > 2500;
+      for (const d of dels) for (const x of ins) {
+        const sc = exactOnly ? (bodyKey(U0[d]) === bodyKey(U1[x]) ? 1 : 0) : score(d, x);
+        if (sc >= th) cand.push([sc, d, x]);
+      }
+      cand.sort((p, q) => q[0] - p[0]);
+      const ud = new Set(), ux = new Set(), out = [];
+      for (const [sc, d, x] of cand) if (!ud.has(d) && !ux.has(x)) { ud.add(d); ux.add(x); out.push([d, x]); }
+      return out;
+    }
+    // 同じ条どうしの間を「ブロック」に分ける
+    const blocks = []; let i = 0, j = 0;
+    for (const [pi, pj] of [...r.pairs, [U0.length, U1.length]]) {
+      const b = { del: [], ins: [], same: pi < U0.length ? [pi, pj] : null };
+      for (let x = i; x < pi; x++) b.del.push(x);
+      for (let x = j; x < pj; x++) b.ins.push(x);
+      b.pairs = greedy(b.del, b.ins, 0.55);
+      blocks.push(b); i = pi + 1; j = pj + 1;
+    }
+    // ブロックをまたいだ移動
+    const pd = new Set(blocks.flatMap(b => b.pairs.map(p => p[0]))), px = new Set(blocks.flatMap(b => b.pairs.map(p => p[1])));
+    const leftD = blocks.flatMap(b => b.del).filter(d => !pd.has(d)), leftX = blocks.flatMap(b => b.ins).filter(x => !px.has(x));
+    const moves = greedy(leftD, leftX, 0.6);
+    const moveTo = new Map(moves), moveFrom = new Map(moves.map(([d, x]) => [x, d]));
+    const rows = [];
+    for (const b of blocks) {
+      const items = [];
+      const pairOfD = new Map(b.pairs);
+      for (const [d, x] of b.pairs) items.push({ key: x, row: { type: 'mod', a: U1[x], b: U0[d], note: label(U0[d]) !== label(U1[x]) && ART.test(U0[d]) ? `${label(U0[d])}から` : '' } });
+      for (const x of b.ins) {
+        if (px.has(x)) continue;
+        if (moveFrom.has(x)) { const d = moveFrom.get(x); items.push({ key: x, row: { type: 'movin', a: U1[x], b: U0[d], note: `${label(U0[d])}から移動` } }); }
+        else items.push({ key: x, row: { type: 'add', a: U1[x], b: null } });
+      }
+      for (const d of b.del) {
+        if (pairOfD.has(d)) continue;
+        // 直前の対応済みの条の後ろに置く
+        const prev = b.pairs.filter(p => p[0] < d).map(p => p[1]);
+        const key = prev.length ? Math.max(...prev) + 0.5 : (b.ins.length ? b.ins[0] - 0.5 : -1);
+        if (moveTo.has(d)) items.push({ key, row: { type: 'movout', a: null, b: U0[d], note: `${label(U1[moveTo.get(d)])}へ移動` } });
+        else items.push({ key, row: { type: 'del', a: null, b: U0[d] } });
+      }
+      items.sort((p, q) => p.key - q.key);
+      rows.push(...items.map(it => it.row));
+      if (b.same) rows.push({ type: U0[b.same[0]] === U1[b.same[1]] || ignore ? 'same' : 'mod', a: U1[b.same[1]], b: U0[b.same[0]] });
+    }
+    return rows;
+  }
+
+  // ---------- 表の作成 ----------
+  function marked(text, changed) {
+    const frag = document.createDocumentFragment();
+    let buf = '', on = false;
+    const flush = () => { if (!buf) return; if (on) { const u = document.createElement('u'); u.className = 'chg'; u.textContent = buf; frag.append(u); } else frag.append(buf); buf = ''; };
+    text.forEach((c, i) => { const f = changed[i] && !(c === '\n'); if (f !== on) { flush(); on = f; } buf += c; });
+    flush();
+    return frag;
+  }
+  let lastRows = [];
+  function render() {
+    const ignore = $('optIgnore').checked, sameMode = $('optSame').value, newLeft = $('optOrder').value === 'newleft', withNote = $('optNote').checked;
+    const rows = compare($('before').value, $('after').value, ignore);
+    lastRows = [];
+    const t = $('taisho'); t.replaceChildren();
+    const cg = document.createElement('colgroup');
+    cg.append(document.createElement('col'), document.createElement('col'));
+    if (withNote) { const c = document.createElement('col'); c.style.width = '7.5em'; cg.append(c); }
+    t.append(cg);
+    const thead = document.createElement('thead'); const hr = document.createElement('tr');
+    const hNew = $('hNew').value || '改正後', hOld = $('hOld').value || '改正前';
+    const heads = newLeft ? [hNew, hOld] : [hOld, hNew];
+    if (withNote) heads.push('備考');
+    for (const h of heads) hr.append(Object.assign(document.createElement('th'), { textContent: h }));
+    thead.append(hr); t.append(thead);
+    const tb = document.createElement('tbody');
+    const cnt = { mod: 0, add: 0, del: 0, mov: 0, same: 0 };
+    let omitPending = false;
+    const addRow = (cls, aNode, bNode, note, aText, bText) => {
+      const tr = document.createElement('tr'); tr.className = cls;
+      const ta = document.createElement('td'); ta.className = 'after'; ta.append(aNode);
+      const tbb = document.createElement('td'); tbb.className = 'before'; tbb.append(bNode);
+      newLeft ? tr.append(ta, tbb) : tr.append(tbb, ta);
+      if (withNote) tr.append(Object.assign(document.createElement('td'), { className: 'note', textContent: note }));
+      tb.append(tr);
+      lastRows.push(newLeft ? [aText, bText, note] : [bText, aText, note]);
+    };
+    const flushOmit = () => { if (omitPending) { addRow('same', '（略）', '（略）', '', '（略）', '（略）'); omitPending = false; } };
+    for (const r of rows) {
+      if (r.type === 'same') {
+        cnt.same++;
+        if (sameMode === 'show') addRow('same', r.a, r.b, '', r.a, r.b);
+        else if (sameMode === 'omit') omitPending = true;
+        continue;
+      }
+      flushOmit();
+      if (r.type === 'mod') {
+        cnt.mod++;
+        const cd = charDiff(r.b, r.a, ignore);
+        addRow('mod', marked(cd.B, cd.cb), marked(cd.A, cd.ca), r.note || '', r.a, r.b);
+      } else if (r.type === 'add') {
+        cnt.add++;
+        addRow('add', marked([...r.a], [...r.a].map(() => true)), '（新設）', '追加', r.a, '（新設）');
+      } else if (r.type === 'del') {
+        cnt.del++;
+        addRow('del', '（削る）', marked([...r.b], [...r.b].map(() => true)), '削除', '（削る）', r.b);
+      } else if (r.type === 'movin') {
+        cnt.mov++;
+        const cd = charDiff(r.b, r.a, ignore);
+        addRow('mov', marked(cd.B, cd.cb), marked(cd.A, cd.ca), r.note, r.a, r.b);
+      } else if (r.type === 'movout') {
+        addRow('mov', '（移動）', r.b, r.note, '（移動）', r.b);
+      }
+    }
+    if (sameMode === 'omit' && omitPending && tb.children.length) flushOmit();
+    t.append(tb);
+    $('tableWrap').classList.toggle('color', $('optColor').checked);
+    $('printTitle').textContent = $('title').value;
+    $('stats').textContent = `変更 ${cnt.mod} ／ 追加 ${cnt.add} ／ 削除 ${cnt.del} ／ 移動 ${cnt.mov} ／ 変更なし ${cnt.same}（条・項などの単位）`;
+    $('result').hidden = false;
+    $('msg').textContent = rows.every(r => r.type === 'same') ? '違いは見つかりませんでした。' : '';
+    savePrefs();
+  }
+
+  // ---------- コピー・印刷 ----------
+  function tableHtml() {
+    const t = $('taisho').cloneNode(true);
+    t.setAttribute('border', '1'); t.setAttribute('cellpadding', '4');
+    t.style.cssText = 'border-collapse:collapse;font-family:"MS Mincho","Yu Mincho",serif;font-size:10.5pt';
+    t.querySelectorAll('th,td').forEach(c => { c.style.cssText = 'border:1px solid #000;vertical-align:top;white-space:pre-wrap;padding:4px'; c.innerHTML = c.innerHTML.replace(/\n/g, '<br>'); });
+    t.querySelectorAll('u').forEach(u => u.removeAttribute('class'));
+    const title = $('title').value ? `<p style="text-align:center;font-weight:bold">${escapeHtml($('title').value)}</p>` : '';
+    return title + t.outerHTML;
+  }
+  const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  async function copyRich(html, text) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+      return true;
+    } catch (_) {
+      const div = document.createElement('div'); div.innerHTML = html; div.style.position = 'fixed'; div.style.left = '-9999px'; document.body.append(div);
+      const range = document.createRange(); range.selectNodeContents(div); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      const ok = document.execCommand('copy'); sel.removeAllRanges(); div.remove(); return ok;
+    }
+  }
+  function tsv() {
+    const q = v => (/[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+    const head = [...$('taisho').querySelectorAll('thead th')].map(th => th.textContent);
+    return [head, ...lastRows.map(r => $('optNote').checked ? r : r.slice(0, 2))].map(r => r.map(v => q(v || '')).join('\t')).join('\r\n');
+  }
+  $('copyHtmlBtn').addEventListener('click', async () => { $('msg').textContent = await copyRich(tableHtml(), tsv()) ? '表をコピーしました。Wordに貼ると下線つきの表になります。' : 'コピーできませんでした。'; });
+  $('copyTsvBtn').addEventListener('click', async () => {
+    let ok; try { await navigator.clipboard.writeText(tsv()); ok = true; } catch (_) { ok = false; }
+    $('msg').textContent = ok ? 'TSVでコピーしました（Excelに貼れます）。' : 'コピーできませんでした。';
+  });
+  $('printBtn').addEventListener('click', () => { $('printTitle').textContent = $('title').value; window.print(); });
+
+  // ---------- その他 ----------
+  $('runBtn').addEventListener('click', render);
+  for (const id of OPTS.concat(['title'])) $(id).addEventListener('change', () => { savePrefs(); if (!$('result').hidden) render(); });
+  $('swapBtn').addEventListener('click', () => { const x = $('before').value; $('before').value = $('after').value; $('after').value = x; if (!$('result').hidden) render(); });
+  $('clearBtn').addEventListener('click', () => { $('before').value = ''; $('after').value = ''; $('result').hidden = true; });
+  $('sampleBtn').addEventListener('click', () => {
+    $('title').value = '文書管理規程 新旧対照表';
+    $('before').value = `（目的）
+第１条　この規程は、文書の取扱いに関し必要な事項を定めることを目的とする。
+（定義）
+第２条　この規程において「文書」とは、職員が職務上作成し、又は取得した文書をいう。
+（保存期間）
+第３条　文書の保存期間は、５年とする。
+２　前項の規定にかかわらず、契約に関する文書は１０年保存する。
+（廃棄）
+第４条　保存期間を経過した文書は、総務担当者が廃棄する。
+（電子メールの取扱い）
+第５条　電子メールは、印刷して保存する。
+（補則）
+第６条　この規程に定めるもののほか、必要な事項は別に定める。`;
+    $('after').value = `（目的）
+第１条　この規程は、文書の取扱いに関し必要な事項を定め、事務の適正かつ効率的な運営に資することを目的とする。
+（定義）
+第２条　この規程において「文書」とは、職員が職務上作成し、又は取得した文書（電磁的記録を含む。）をいう。
+（保存期間）
+第３条　文書の保存期間は、別表に定めるとおりとする。
+２　前項の規定にかかわらず、契約に関する文書は１０年保存する。
+（補則）
+第４条　この規程に定めるもののほか、必要な事項は別に定める。
+（廃棄）
+第５条　保存期間を経過した文書は、文書管理責任者の承認を得て廃棄する。
+（電子化）
+第６条　紙の文書は、スキャンして電子的に保存することができる。`;
+    render();
+  });
+})();
+</script>
+</body>
+</html>
