@@ -22,6 +22,10 @@
   .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
   .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
   .inputs label { font-weight: 600; font-size: .9rem; }
+  .inhead { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .2rem; }
+  .inhead button { padding: .15rem .6rem; font-size: .85rem; }
+  .fname { font-size: .8rem; color: var(--muted); margin-left: .4rem; }
+  textarea.drag { outline: 3px dashed var(--accent); outline-offset: -3px; }
   textarea { width: 100%; min-height: 220px; font: 14px/1.7 "BIZ UDMincho", "Yu Mincho", serif; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; }
   button { font: inherit; padding: .4rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
@@ -61,12 +65,14 @@
 <body>
 <a class="back" href="../index.html">← ツール一覧へ</a>
 <h1>新旧対照表メーカー</h1>
-<p class="lead">変更前と変更後の文章を貼ると、変わった箇所に下線を引いた新旧対照表を作ります。規程・要綱・契約書などの改定に。条・項・号の単位で行をそろえ、追加・削除・移動した条も見分けます。このツールはブラウザ内だけで動作し、入力内容はどこにも送信・保存されません。</p>
+<p class="lead">変更前と変更後の文章を貼る（またはテキスト・Wordファイルを開く）と、変わった箇所に下線を引いた新旧対照表を作ります。規程・要綱・契約書などの改定に。条・項・号の単位で行をそろえ、追加・削除・移動した条も見分けます。このツールはブラウザ内だけで動作し、入力内容はどこにも送信・保存されません。</p>
 
 <div class="inputs">
-  <div><label for="before">変更前（現行）</label><textarea id="before" spellcheck="false" placeholder="変更前の文章を貼り付け"></textarea></div>
-  <div><label for="after">変更後（改正案）</label><textarea id="after" spellcheck="false" placeholder="変更後の文章を貼り付け"></textarea></div>
+  <div><div class="inhead"><span><label for="before">変更前（現行）</label><span class="fname" id="beforeName"></span></span><button type="button" class="openBtn" data-target="before">ファイルを開く</button></div><textarea id="before" spellcheck="false" placeholder="変更前の文章を貼り付け（.txt / Word(.docx) をここへドラッグしても入ります）"></textarea></div>
+  <div><div class="inhead"><span><label for="after">変更後（改正案）</label><span class="fname" id="afterName"></span></span><button type="button" class="openBtn" data-target="after">ファイルを開く</button></div><textarea id="after" spellcheck="false" placeholder="変更後の文章を貼り付け（.txt / Word(.docx) をここへドラッグしても入ります）"></textarea></div>
 </div>
+<input type="file" id="fileInput" accept=".txt,.text,.csv,.md,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+<p class="msg" id="fileMsg"></p>
 <div class="row">
   <button type="button" class="primary" id="runBtn">比べる</button>
   <button type="button" id="sampleBtn">サンプルを入れる</button>
@@ -375,10 +381,119 @@
   $('printBtn').addEventListener('click', () => { $('printTitle').textContent = $('title').value; window.print(); });
 
   // ---------- その他 ----------
+  // ---- ファイルを開く（.txt / .docx）。読み込みはブラウザ内だけで行う ----
+  function decodeText(buf) {
+    const u8 = new Uint8Array(buf);
+    if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
+    if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); }
+    catch (e) { return new TextDecoder('shift_jis').decode(u8); }
+  }
+  async function unzipEntry(buf, name) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) { if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
+    if (eocd < 0) throw new Error('zip');
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    for (let k = 0; k < count; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      const off = dv.getUint32(p + 42, true);
+      const fname = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+      if (fname === name) {
+        const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+        const data = u8.subarray(start, start + csize);
+        if (method === 0) return new TextDecoder().decode(data);
+        if (method !== 8) throw new Error('method');
+        const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return await new Response(ds).text();
+      }
+      p += 46 + nlen + xlen + clen;
+    }
+    throw new Error('notfound');
+  }
+  function docxToText(xml) {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const body = doc.getElementsByTagNameNS(W, 'body')[0];
+    if (!body) throw new Error('body');
+    const lines = [];
+    let autoNum = false;
+    const paraText = (para) => {
+      let t = '';
+      const walk = (n) => {
+        for (const c of n.childNodes) {
+          if (c.nodeType !== 1) continue;
+          const ln = c.localName;
+          if (ln === 't') t += c.textContent;
+          else if (ln === 'tab') t += '　';
+          else if (ln === 'br' || ln === 'cr') t += '\n';
+          else if (ln === 'noBreakHyphen') t += '-';
+          else if (ln === 'del' || ln === 'delText' || ln === 'instrText' || ln === 'pPr' || ln === 'rPr') continue;
+          else walk(c);
+        }
+      };
+      walk(para);
+      return t;
+    };
+    const visit = (n) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType !== 1) continue;
+        if (c.localName === 'p') {
+          if (c.getElementsByTagNameNS(W, 'numPr').length) autoNum = true;
+          lines.push(paraText(c));
+        } else if (c.localName === 'tc') {
+          const cell = [];
+          for (const p of c.getElementsByTagNameNS(W, 'p')) cell.push(paraText(p));
+          lines.push(cell.join(' ').trim());
+        } else if (c.localName !== 'sectPr') visit(c);
+      }
+    };
+    visit(body);
+    return { text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(), autoNum };
+  }
+  async function loadFile(file, target) {
+    const msg = $('fileMsg');
+    const name = file.name || '';
+    const ext = (name.match(/\.([^.]+)$/) || [, ''])[1].toLowerCase();
+    try {
+      const buf = await file.arrayBuffer();
+      let text, note = '';
+      const isZip = buf.byteLength > 4 && new DataView(buf).getUint32(0, true) === 0x04034b50;
+      if (ext === 'docx' || isZip) {
+        const r = docxToText(await unzipEntry(buf, 'word/document.xml'));
+        text = r.text;
+        if (r.autoNum) note = '　※Wordの自動の段落番号（「第1条」などを自動で振る機能）は文字として取り出せないため、番号が抜けている場合があります。';
+      } else if (ext === 'doc' || ext === 'pdf' || ext === 'xlsx' || ext === 'xls') {
+        msg.textContent = `「${name}」は読み込めません。対応は .txt と Word(.docx) です。古いWord形式(.doc)は、Wordで「名前を付けて保存」→ .docx にしてから開いてください。`;
+        return;
+      } else {
+        text = decodeText(buf);
+      }
+      $(target).value = text.replace(/\r\n?/g, '\n');
+      $(target + 'Name').textContent = name;
+      msg.textContent = `「${name}」を${target === 'before' ? '変更前' : '変更後'}に読み込みました。` + note;
+      if (!$('result').hidden) render();
+    } catch (e) {
+      msg.textContent = `「${name}」を読み込めませんでした。ファイルが壊れているか、対応していない形式です（対応は .txt と Word(.docx)）。`;
+    }
+  }
+  let openTarget = 'before';
+  for (const b of document.querySelectorAll('.openBtn')) b.addEventListener('click', () => { openTarget = b.dataset.target; $('fileInput').value = ''; $('fileInput').click(); });
+  $('fileInput').addEventListener('change', () => { const f = $('fileInput').files[0]; if (f) loadFile(f, openTarget); });
+  for (const id of ['before', 'after']) {
+    const ta = $(id);
+    ta.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); ta.classList.add('drag'); } });
+    ta.addEventListener('dragleave', () => ta.classList.remove('drag'));
+    ta.addEventListener('drop', (e) => { ta.classList.remove('drag'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) { e.preventDefault(); loadFile(f, id); } });
+    ta.addEventListener('input', () => { $(id + 'Name').textContent = ''; });
+  }
   $('runBtn').addEventListener('click', render);
   for (const id of OPTS.concat(['title'])) $(id).addEventListener('change', () => { savePrefs(); if (!$('result').hidden) render(); });
-  $('swapBtn').addEventListener('click', () => { const x = $('before').value; $('before').value = $('after').value; $('after').value = x; if (!$('result').hidden) render(); });
-  $('clearBtn').addEventListener('click', () => { $('before').value = ''; $('after').value = ''; $('result').hidden = true; });
+  $('swapBtn').addEventListener('click', () => { const x = $('before').value; $('before').value = $('after').value; $('after').value = x; const n = $('beforeName').textContent; $('beforeName').textContent = $('afterName').textContent; $('afterName').textContent = n; if (!$('result').hidden) render(); });
+  $('clearBtn').addEventListener('click', () => { $('before').value = ''; $('after').value = ''; $('beforeName').textContent = ''; $('afterName').textContent = ''; $('fileMsg').textContent = ''; $('result').hidden = true; });
   $('sampleBtn').addEventListener('click', () => {
     $('title').value = '文書管理規程 新旧対照表';
     $('before').value = `（目的）
