@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>締切逆算・営業日カレンダー</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1; --off: #8881; --hol: #d23; --past: #c33; --soon: #b26b00; --chip: #2f6fd122; }
+  @media (prefers-color-scheme: dark) { :root { --hol: #ff6b6b; --past: #ff7b7b; --soon: #ffb340; --chip: #2f6fd155; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1000px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  button { font: inherit; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  button.small { padding: .1rem .5rem; font-size: .85rem; }
+  input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: .2rem .4rem; }
+  input[type=number] { width: 4.5em; }
+  textarea { width: 100%; min-height: 6em; font-size: .9rem; }
+  .tabs { display: flex; gap: .3rem; border-bottom: 2px solid var(--accent); margin: 1rem 0 .8rem; flex-wrap: wrap; }
+  .tabs button { border-radius: 8px 8px 0 0; border-bottom: none; }
+  .tabs button[aria-selected=true] { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .5rem 0; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .9rem .7rem; margin: .8rem 0; }
+  legend { font-weight: 600; padding: 0 .3rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid var(--line); padding: .3rem .5rem; text-align: left; vertical-align: middle; }
+  th { background: #8881; font-weight: 600; font-size: .9rem; }
+  .steps td input[type=text] { width: 100%; }
+  .result td.date { white-space: nowrap; font-weight: 600; }
+  .result tr.main td { background: var(--chip); }
+  .result .past { color: var(--past); font-weight: 600; }
+  .result .soon { color: var(--soon); font-weight: 600; }
+  .note { font-size: .85rem; color: var(--muted); }
+  .warn { font-size: .85rem; color: var(--past); }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .big { font-size: 1.3rem; font-weight: 700; }
+  .cal { table-layout: fixed; }
+  .cal th { text-align: center; }
+  .cal td { height: 5.2em; vertical-align: top; font-size: .8rem; padding: .2rem .3rem; }
+  .cal td.off { background: var(--off); }
+  .cal td.out { opacity: .35; }
+  .cal td.today { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .cal .d { font-weight: 700; font-size: .95rem; }
+  .cal .sun, .cal .hol .d { color: var(--hol); }
+  .cal .sat { color: #2f6fd1; }
+  .cal .why { color: var(--muted); display: block; line-height: 1.3; }
+  .cal .chip { display: block; background: var(--chip); border-radius: 4px; padding: 0 .2rem; margin-top: .1rem; line-height: 1.35; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  .months td, .months th { text-align: center; }
+  ul.offlist { columns: 2; font-size: .9rem; padding-left: 1.2rem; }
+  @media print {
+    body > *:not(.print-area), .tabpanel:not(.active) { display: none !important; }
+    .print-area > *:not(.tabpanel) { display: none !important; }
+    .noprint { display: none !important; }
+    body { max-width: none; margin: 0; }
+    #printTitle { display: block !important; font-size: 14pt; font-weight: 700; margin-bottom: 6pt; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>締切逆算・営業日カレンダー</h1>
+<p class="lead">本番の日を入れると「10営業日前に案内」「3営業日前に資料締切」のような段取りの期限日を一覧にします。土日・祝日・年末年始・自分で決めた休業日は自動で飛ばします。このツールはブラウザ内だけで動作し、入力内容はどこにも送信されません（設定とひな形はこのブラウザの中だけに保存）。</p>
+
+<div class="tabs noprint" role="tablist">
+  <button type="button" role="tab" data-tab="plan" aria-selected="true">段取りの逆算</button>
+  <button type="button" role="tab" data-tab="calc" aria-selected="false">営業日の計算</button>
+  <button type="button" role="tab" data-tab="cal" aria-selected="false">カレンダー</button>
+  <button type="button" role="tab" data-tab="set" aria-selected="false">休みの設定</button>
+</div>
+
+<div class="print-area">
+<div id="printTitle" hidden></div>
+
+<!-- ===== 段取りの逆算 ===== -->
+<section class="tabpanel active" id="tab-plan">
+  <div class="row noprint">
+    <label>本番の名前 <input type="text" id="mainName" size="16" placeholder="例：定例会議"></label>
+    <label>本番の日 <input type="date" id="mainDate"></label>
+    <span id="mainWarn" class="warn"></span>
+  </div>
+  <fieldset class="noprint">
+    <legend>段取り（ひな形）</legend>
+    <div class="row">
+      <label>ひな形 <select id="tplSelect"></select></label>
+      <button type="button" class="small" id="tplSave">上書き保存</button>
+      <button type="button" class="small" id="tplSaveAs">名前を付けて保存</button>
+      <button type="button" class="small" id="tplDelete">削除</button>
+    </div>
+    <table class="steps">
+      <thead><tr><th style="width:44%">作業</th><th>いつ</th><th style="width:3em"></th></tr></thead>
+      <tbody id="stepRows"></tbody>
+    </table>
+    <div class="row"><button type="button" class="small" id="addStep">＋ 作業を追加</button>
+      <span class="note">「0営業日前」は本番の当日です。数字を空にした行は計算しません。</span></div>
+  </fieldset>
+
+  <table class="result">
+    <thead><tr><th>期限日</th><th>作業</th><th>決め方</th><th>今日から</th></tr></thead>
+    <tbody id="resultRows"></tbody>
+  </table>
+  <p id="resultNote" class="note"></p>
+  <div class="row noprint">
+    <button type="button" id="copyTsv">表をコピー（Excel用）</button>
+    <button type="button" id="copyText">箇条書きでコピー</button>
+    <button type="button" id="saveIcs">カレンダー用ファイル（.ics）を保存</button>
+    <button type="button" id="printPlan">印刷</button>
+  </div>
+  <p class="msg noprint" id="planMsg"></p>
+</section>
+
+<!-- ===== 営業日の計算 ===== -->
+<section class="tabpanel" id="tab-calc" hidden>
+  <div class="grid2">
+    <fieldset>
+      <legend>○営業日後・前は何日？</legend>
+      <div class="row">
+        <input type="date" id="addFrom"> の
+        <input type="number" id="addN" value="5" min="0">
+        <select id="addDir"><option value="1">営業日後</option><option value="-1">営業日前</option></select>
+      </div>
+      <div class="big" id="addResult"></div>
+      <p class="note" id="addNote"></p>
+    </fieldset>
+    <fieldset>
+      <legend>2つの日の間は何営業日？</legend>
+      <div class="row"><input type="date" id="spanFrom"> 〜 <input type="date" id="spanTo"></div>
+      <div class="row"><label><input type="checkbox" id="spanInclude" checked> 両端の日も数える</label></div>
+      <div class="big" id="spanResult"></div>
+      <p class="note" id="spanNote"></p>
+    </fieldset>
+  </div>
+  <p class="note">数え方：「5営業日後」は、その日の翌営業日を1日目として5日目の日です。「0営業日後」はその日（休みなら次の営業日）です。</p>
+</section>
+
+<!-- ===== カレンダー ===== -->
+<section class="tabpanel" id="tab-cal" hidden>
+  <div class="row noprint">
+    <button type="button" id="calPrev">◀ 前の月</button>
+    <span class="big" id="calTitle"></span>
+    <button type="button" id="calNext">次の月 ▶</button>
+    <button type="button" id="calToday">今月</button>
+    <label><input type="checkbox" id="calShowPlan" checked> 段取りの期限を表示</label>
+  </div>
+  <table class="cal">
+    <thead><tr><th class="sun">日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th class="sat">土</th></tr></thead>
+    <tbody id="calBody"></tbody>
+  </table>
+  <h3 id="yearTitle"></h3>
+  <table class="months"><thead id="monthsHead"></thead><tbody id="monthsBody"></tbody></table>
+  <p class="note">営業日数は「休みの設定」に従って数えています。</p>
+  <ul class="offlist" id="offList"></ul>
+</section>
+
+<!-- ===== 休みの設定 ===== -->
+<section class="tabpanel" id="tab-set" hidden>
+  <fieldset>
+    <legend>毎週の休み</legend>
+    <div class="row" id="weekdayChecks"></div>
+  </fieldset>
+  <fieldset>
+    <legend>祝日・年末年始</legend>
+    <div class="row"><label><input type="checkbox" id="useHolidays" checked> 国民の祝日・振替休日・国民の休日を休みにする</label></div>
+    <div class="row"><label><input type="checkbox" id="useYearEnd" checked> 年末年始を休みにする</label>
+      <input type="text" id="yearEndFrom" size="5" value="12/29"> 〜 <input type="text" id="yearEndTo" size="5" value="1/3"></div>
+    <p class="note">祝日は祝日法のルールから計算しています（2007年〜2099年）。春分・秋分の日は計算による予測で、正式には前年2月の官報で決まります。法律が変わった場合は、下の「休みにする日」「営業する日」で調整してください。</p>
+  </fieldset>
+  <div class="grid2">
+    <fieldset>
+      <legend>休みにする日（夏季休業・創立記念日など）</legend>
+      <textarea id="extraOff" placeholder="1行に1つ。例：&#10;2027/8/13〜2027/8/16 夏季休業&#10;2027/10/1 創立記念日"></textarea>
+      <p class="note" id="extraOffNote"></p>
+    </fieldset>
+    <fieldset>
+      <legend>休みでも営業する日（土曜出勤など）</legend>
+      <textarea id="extraOn" placeholder="1行に1つ。例：&#10;2027/3/6 土曜出勤日"></textarea>
+      <p class="note" id="extraOnNote"></p>
+    </fieldset>
+  </div>
+  <fieldset>
+    <legend>「○日前」（暦日）の期限が休みに当たったとき</legend>
+    <div class="row">
+      <label><input type="radio" name="roll" value="prev" checked> 前の営業日にずらす</label>
+      <label><input type="radio" name="roll" value="next"> 次の営業日にずらす</label>
+      <label><input type="radio" name="roll" value="none"> ずらさない</label>
+    </div>
+  </fieldset>
+</section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'deadline-calendar:';
+  const WD = ['日', '月', '火', '水', '木', '金', '土'];
+
+  // ---------- 日付の基本 ----------
+  const mk = (y, m, d) => new Date(y, m - 1, d);
+  const pad = (n) => String(n).padStart(2, '0');
+  const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const fromKey = (k) => { const [y, m, d] = k.split('-').map(Number); return mk(y, m, d); };
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const dayDiff = (a, b) => Math.round((mk(b.getFullYear(), b.getMonth() + 1, b.getDate()) - mk(a.getFullYear(), a.getMonth() + 1, a.getDate())) / 86400000);
+  const today = () => { const n = new Date(); return mk(n.getFullYear(), n.getMonth() + 1, n.getDate()); };
+  function fmt(d, withYear) {
+    const y = (withYear || d.getFullYear() !== today().getFullYear()) ? d.getFullYear() + '/' : '';
+    return `${y}${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`;
+  }
+  function parseDate(s) {
+    s = String(s).trim().replace(/[０-９／－]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    let m = s.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/);
+    if (m) return valid(+m[1], +m[2], +m[3]);
+    m = s.match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/);
+    if (m) return valid(today().getFullYear(), +m[1], +m[2]);
+    return null;
+  }
+  function valid(y, m, d) { const t = mk(y, m, d); return (t.getMonth() === m - 1 && t.getDate() === d) ? t : null; }
+  const inputDate = (id) => { const v = $(id).value; return v ? fromKey(v) : null; };
+
+  // ---------- 祝日（祝日法のルールから計算。2007年以降） ----------
+  const nthMonday = (y, m, n) => { const first = mk(y, m, 1).getDay(); return 1 + ((8 - first) % 7) + (n - 1) * 7; };
+  const shunbun = (y) => Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+  const shubun = (y) => Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+  const holidayCache = new Map();
+  function holidaysOf(y) {
+    if (holidayCache.has(y)) return holidayCache.get(y);
+    const h = new Map();
+    if (y < 2007 || y > 2099) { holidayCache.set(y, h); return h; }
+    const add = (m, d, name) => h.set(keyOf(mk(y, m, d)), name);
+    add(1, 1, '元日');
+    add(1, nthMonday(y, 1, 2), '成人の日');
+    add(2, 11, '建国記念の日');
+    if (y >= 2020) add(2, 23, '天皇誕生日');
+    add(3, shunbun(y), '春分の日');
+    add(4, 29, '昭和の日');
+    add(5, 3, '憲法記念日');
+    add(5, 4, 'みどりの日');
+    add(5, 5, 'こどもの日');
+    if (y === 2020) add(7, 23, '海の日'); else if (y === 2021) add(7, 22, '海の日'); else add(7, nthMonday(y, 7, 3), '海の日');
+    if (y === 2020) add(8, 10, '山の日'); else if (y === 2021) add(8, 8, '山の日'); else if (y >= 2016) add(8, 11, '山の日');
+    add(9, nthMonday(y, 9, 3), '敬老の日');
+    add(9, shubun(y), '秋分の日');
+    if (y === 2020) add(7, 24, 'スポーツの日'); else if (y === 2021) add(7, 23, 'スポーツの日');
+    else add(10, nthMonday(y, 10, 2), y >= 2020 ? 'スポーツの日' : '体育の日');
+    add(11, 3, '文化の日');
+    add(11, 23, '勤労感謝の日');
+    if (y <= 2018) add(12, 23, '天皇誕生日');
+    if (y === 2019) { add(5, 1, '天皇の即位の日'); add(10, 22, '即位礼正殿の儀'); }
+    // 国民の休日：前日と翌日が祝日で、その日が祝日でも日曜でもない日
+    const base = new Set(h.keys());
+    for (const k of base) {
+      const mid = addDays(fromKey(k), 1), next = addDays(fromKey(k), 2);
+      const mk2 = keyOf(mid);
+      if (!base.has(mk2) && base.has(keyOf(next)) && mid.getDay() !== 0) h.set(mk2, '国民の休日');
+    }
+    // 振替休日：祝日が日曜なら、その後の最初の祝日でない日
+    for (const k of base) {
+      const d = fromKey(k);
+      if (d.getDay() !== 0) continue;
+      let t = addDays(d, 1);
+      while (h.has(keyOf(t))) t = addDays(t, 1);
+      h.set(keyOf(t), '振替休日');
+    }
+    holidayCache.set(y, h);
+    return h;
+  }
+  const holidayName = (d) => holidaysOf(d.getFullYear()).get(keyOf(d)) || '';
+
+  // ---------- 休みの設定 ----------
+  const DEFAULT_SET = { off: [0, 6], useHolidays: true, useYearEnd: true, yearEndFrom: '12/29', yearEndTo: '1/3', extraOff: '', extraOn: '', roll: 'prev' };
+  let S = Object.assign({}, DEFAULT_SET, load('settings', {}));
+  let offMap = new Map(), onMap = new Map();
+  function parseList(text, noteId) {
+    const map = new Map(), bad = [];
+    for (const raw of String(text).split('\n')) {
+      const line = raw.trim();
+      if (!line) continue;
+      const m = line.match(/^(\S+?)(?:\s*[〜~～]\s*(\S+?))?(?:\s+(.*))?$/);
+      const a = m && parseDate(m[1]), b = m && m[2] ? parseDate(m[2]) : a;
+      if (!a || !b || b < a || dayDiff(a, b) > 366) { bad.push(line); continue; }
+      for (let t = a; t <= b; t = addDays(t, 1)) map.set(keyOf(t), (m[3] || '').trim() || '休み');
+    }
+    $(noteId).textContent = bad.length ? `読み取れない行があります：${bad.join(' / ')}（例：2027/8/13〜2027/8/16 夏季休業）` : (map.size ? `${map.size}日を登録しています。` : '');
+    $(noteId).className = bad.length ? 'warn' : 'note';
+    return map;
+  }
+  function md(s) { const m = String(s).replace(/[０-９／]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/); return m ? (+m[1]) * 100 + (+m[2]) : null; }
+  // 休みならその理由、営業日なら '' を返す
+  function offReason(d) {
+    const k = keyOf(d);
+    if (onMap.has(k)) return '';
+    if (offMap.has(k)) return offMap.get(k);
+    if (S.useHolidays) { const h = holidayName(d); if (h) return h; }
+    if (S.useYearEnd) {
+      const f = md(S.yearEndFrom), t = md(S.yearEndTo), x = (d.getMonth() + 1) * 100 + d.getDate();
+      if (f && t && (f <= t ? (x >= f && x <= t) : (x >= f || x <= t))) return '年末年始';
+    }
+    if (S.off.includes(d.getDay())) return WD[d.getDay()] + '曜';
+    return '';
+  }
+  const isWork = (d) => !offReason(d);
+  function stepWork(d, dir) { let t = d; do { t = addDays(t, dir); } while (!isWork(t) && Math.abs(dayDiff(d, t)) < 800); return t; }
+  // n営業日後(dir=1)・前(dir=-1)。n=0 はその日（休みなら dir の向きの営業日）
+  function addWork(d, n, dir) {
+    if (n === 0) return isWork(d) ? d : stepWork(d, dir);
+    let t = d; for (let i = 0; i < n; i++) t = stepWork(t, dir);
+    return t;
+  }
+  function countWork(a, b, include) {
+    if (b < a) [a, b] = [b, a];
+    let n = 0;
+    for (let t = a; t <= b; t = addDays(t, 1)) if (isWork(t)) n++;
+    if (!include) { if (isWork(a)) n--; if (isWork(b) && dayDiff(a, b) > 0) n--; }
+    return Math.max(0, n);
+  }
+
+  // ---------- 保存 ----------
+  function load(name, def) { try { const v = JSON.parse(localStorage.getItem(KEY + name)); return v == null ? def : v; } catch (e) { return def; } }
+  function save(name, v) { try { localStorage.setItem(KEY + name, JSON.stringify(v)); } catch (e) { /* 保存できない環境では何もしない */ } }
+
+  // ---------- ひな形 ----------
+  const SAMPLE_TPLS = [
+    { name: '会議の準備（例）', rows: [
+      { label: '案内を送る', n: 10, unit: 'b', dir: -1 },
+      { label: '出欠の締切', n: 5, unit: 'b', dir: -1 },
+      { label: '資料の提出締切', n: 3, unit: 'b', dir: -1 },
+      { label: '資料を配る', n: 1, unit: 'b', dir: -1 },
+      { label: '議事録を送る', n: 3, unit: 'b', dir: 1 } ] },
+    { name: '書類の提出（例）', rows: [
+      { label: '下書きを作る', n: 10, unit: 'b', dir: -1 },
+      { label: '上長に確認を頼む', n: 5, unit: 'b', dir: -1 },
+      { label: '修正を終える', n: 2, unit: 'b', dir: -1 },
+      { label: '提出', n: 0, unit: 'b', dir: -1 } ] },
+    { name: '研修・イベントの準備（例）', rows: [
+      { label: '会場・講師の確定', n: 2, unit: 'm', dir: -1 },
+      { label: '募集の開始', n: 30, unit: 'd', dir: -1 },
+      { label: '申込の締切', n: 14, unit: 'd', dir: -1 },
+      { label: '参加者へ最終案内', n: 3, unit: 'b', dir: -1 },
+      { label: 'アンケート集計', n: 5, unit: 'b', dir: 1 } ] },
+  ];
+  let tpls = load('templates', null) || JSON.parse(JSON.stringify(SAMPLE_TPLS));
+  let cur = Math.min(load('current', 0), tpls.length - 1);
+  function renderTplSelect() {
+    $('tplSelect').innerHTML = '';
+    tpls.forEach((t, i) => { const o = document.createElement('option'); o.value = i; o.textContent = t.name; $('tplSelect').appendChild(o); });
+    $('tplSelect').value = cur;
+  }
+  function renderSteps() {
+    const tb = $('stepRows'); tb.innerHTML = '';
+    tpls[cur].rows.forEach((r, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><input type="text" data-f="label"></td>
+        <td><input type="number" min="0" data-f="n">
+          <select data-f="unit"><option value="b">営業日</option><option value="d">日（暦日）</option><option value="w">週間</option><option value="m">か月</option></select>
+          <select data-f="dir"><option value="-1">前</option><option value="1">後</option></select></td>
+        <td><button type="button" class="small" title="この行を消す">✕</button></td>`;
+      tr.querySelector('[data-f=label]').value = r.label;
+      tr.querySelector('[data-f=n]').value = r.n === '' || r.n == null ? '' : r.n;
+      tr.querySelector('[data-f=unit]').value = r.unit;
+      tr.querySelector('[data-f=dir]').value = String(r.dir);
+      tr.addEventListener('input', () => {
+        r.label = tr.querySelector('[data-f=label]').value;
+        const nv = tr.querySelector('[data-f=n]').value; r.n = nv === '' ? '' : Math.max(0, Math.floor(+nv));
+        r.unit = tr.querySelector('[data-f=unit]').value;
+        r.dir = +tr.querySelector('[data-f=dir]').value;
+        dirty = true; renderPlan();
+      });
+      tr.querySelector('button').addEventListener('click', () => { tpls[cur].rows.splice(i, 1); dirty = true; renderSteps(); renderPlan(); });
+      tb.appendChild(tr);
+    });
+  }
+  let dirty = false;
+  const UNIT = { b: '営業日', d: '日', w: '週間', m: 'か月' };
+
+  function rollDay(d, roll) { if (isWork(d) || roll === 'none') return d; return stepWork(d, roll === 'next' ? 1 : -1); }
+  function deadlineOf(base, r) {
+    const n = +r.n, dir = +r.dir;
+    if (r.unit === 'b') return { d: addWork(base, n, dir), moved: '' };
+    let t;
+    if (r.unit === 'd') t = addDays(base, n * dir);
+    else if (r.unit === 'w') t = addDays(base, 7 * n * dir);
+    else { // か月：月末を超えるときはその月の末日
+      const y = base.getFullYear(), m0 = base.getMonth() + n * dir;
+      const last = new Date(y, m0 + 1, 0).getDate();
+      t = new Date(y, m0, Math.min(base.getDate(), last));
+    }
+    const r2 = rollDay(t, S.roll);
+    return { d: r2, moved: r2.getTime() !== t.getTime() ? `${fmt(t)}が休み（${offReason(t)}）のため${S.roll === 'next' ? '後' : '前'}にずらし` : (isWork(t) ? '' : `${offReason(t)}ですがそのまま`) };
+  }
+  let planItems = [];
+  function renderPlan() {
+    const base = inputDate('mainDate');
+    const name = $('mainName').value.trim() || '本番';
+    const tb = $('resultRows'); tb.innerHTML = '';
+    planItems = [];
+    $('mainWarn').textContent = base && !isWork(base) ? `本番の日は休み（${offReason(base)}）です。` : '';
+    if (!base) { $('resultNote').textContent = '本番の日を入れると、ここに期限日の一覧が出ます。'; return; }
+    planItems.push({ d: base, label: name, how: '本番', main: true, order: 0 });
+    tpls[cur].rows.forEach((r, i) => {
+      if (r.n === '' || r.n == null || isNaN(+r.n)) return;
+      const { d, moved } = deadlineOf(base, r);
+      const how = (+r.n === 0 && r.unit === 'b') ? '本番の当日' + (isWork(base) ? '' : '（休みのため' + (+r.dir < 0 ? '前' : '次') + 'の営業日）')
+        : `本番の${r.n}${UNIT[r.unit]}${+r.dir < 0 ? '前' : '後'}` + (moved ? `（${moved}）` : '');
+      planItems.push({ d, label: r.label || '（名前なし）', how, order: i + 1 });
+    });
+    planItems.sort((a, b) => a.d - b.d || (a.main ? 1 : 0) - (b.main ? 1 : 0) || a.order - b.order);
+    const t0 = today();
+    for (const it of planItems) {
+      const diff = dayDiff(t0, it.d);
+      let rel, cls = '';
+      if (diff < 0) { rel = `${-diff}日過ぎています`; cls = 'past'; }
+      else if (diff === 0) { rel = '今日'; cls = 'soon'; }
+      else { const w = countWork(addDays(t0, 1), it.d, true); rel = `あと${diff}日（${w}営業日）`; if (w <= 2) cls = 'soon'; }
+      it.rel = rel;
+      const tr = document.createElement('tr');
+      if (it.main) tr.className = 'main';
+      tr.innerHTML = `<td class="date"></td><td></td><td class="note"></td><td class="${cls}"></td>`;
+      tr.children[0].textContent = fmt(it.d, true);
+      tr.children[1].textContent = it.label;
+      tr.children[2].textContent = it.how;
+      tr.children[3].textContent = rel;
+      tb.appendChild(tr);
+    }
+    const past = planItems.filter((x) => dayDiff(t0, x.d) < 0 && !x.main).length;
+    $('resultNote').textContent = past ? `すでに過ぎている期限が${past}件あります。` : '';
+    $('resultNote').className = past ? 'warn' : 'note';
+    save('plan', { name: $('mainName').value, date: $('mainDate').value });
+    if (!$('tab-cal').hidden) renderCal();
+  }
+
+  // ---------- コピー・保存・印刷 ----------
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; }
+  }
+  $('copyTsv').addEventListener('click', async () => {
+    const lines = [['期限日', '作業', '決め方'].join('\t')].concat(planItems.map((x) => [fmt(x.d, true), x.label, x.how].join('\t')));
+    $('planMsg').textContent = await copy(lines.join('\n')) ? '表をコピーしました。Excelのセルに貼り付けられます。' : 'コピーできませんでした。';
+  });
+  $('copyText').addEventListener('click', async () => {
+    const title = ($('mainName').value.trim() || '本番') + ' の段取り';
+    const lines = [title].concat(planItems.map((x) => `・${fmt(x.d)} ${x.label}`));
+    $('planMsg').textContent = await copy(lines.join('\n')) ? '箇条書きでコピーしました。メールやチャットに貼り付けられます。' : 'コピーできませんでした。';
+  });
+  $('saveIcs').addEventListener('click', () => {
+    if (!planItems.length) { $('planMsg').textContent = '先に本番の日を入れてください。'; return; }
+    const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[,;]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+    const ymd = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+    const now = new Date();
+    const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+    const main = $('mainName').value.trim() || '本番';
+    const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//tools//deadline-calendar//JA', 'CALSCALE:GREGORIAN'];
+    planItems.forEach((x, i) => {
+      out.push('BEGIN:VEVENT', `UID:${stamp}-${i}-${Math.random().toString(36).slice(2)}@deadline-calendar`, `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${ymd(x.d)}`, `DTEND;VALUE=DATE:${ymd(addDays(x.d, 1))}`,
+        `SUMMARY:${esc(x.main ? x.label : `【${main}】${x.label}`)}`, `DESCRIPTION:${esc(x.how)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT');
+    });
+    out.push('END:VCALENDAR');
+    const blob = new Blob([out.join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${main.replace(/[\\/:*?"<>|]/g, '_')}_段取り.ics`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $('planMsg').textContent = '.ics ファイルを保存しました。Googleカレンダーの「インポート」やOutlookで開くと、終日の予定として入ります。';
+  });
+  $('printPlan').addEventListener('click', () => {
+    $('printTitle').textContent = ($('mainName').value.trim() || '本番') + ' の段取り' + ($('mainDate').value ? `（本番 ${fmt(fromKey($('mainDate').value), true)}）` : '');
+    $('printTitle').hidden = false; window.print(); $('printTitle').hidden = true;
+  });
+
+  // ---------- 営業日の計算 ----------
+  function renderCalc() {
+    const a = inputDate('addFrom'), n = Math.max(0, Math.floor(+$('addN').value || 0)), dir = +$('addDir').value;
+    if (a) {
+      const r = addWork(a, n, dir);
+      $('addResult').textContent = fmt(r, true);
+      $('addNote').textContent = `暦の上では${Math.abs(dayDiff(a, r))}日${dayDiff(a, r) >= 0 ? '後' : '前'}。` + (isWork(a) ? '' : `起点の日は休み（${offReason(a)}）です。`);
+    } else { $('addResult').textContent = ''; $('addNote').textContent = ''; }
+    const f = inputDate('spanFrom'), t = inputDate('spanTo');
+    if (f && t) {
+      const w = countWork(f, t, $('spanInclude').checked);
+      const cal = Math.abs(dayDiff(f, t)) + ($('spanInclude').checked ? 1 : -1);
+      $('spanResult').textContent = `${w} 営業日`;
+      const [lo, hi] = f <= t ? [f, t] : [t, f];
+      const offs = [];
+      for (let x = lo; x <= hi; x = addDays(x, 1)) { const r = offReason(x); if (r && !/曜$/.test(r)) offs.push(`${fmt(x)} ${r}`); }
+      $('spanNote').textContent = `暦日では${Math.max(0, cal)}日。` + (offs.length ? `間にある休み（土日以外）：${offs.join('、')}` : '');
+    } else { $('spanResult').textContent = ''; $('spanNote').textContent = ''; }
+  }
+
+  // ---------- カレンダー ----------
+  let calY, calM;
+  function renderCal() {
+    $('calTitle').textContent = `${calY}年${calM}月`;
+    const first = mk(calY, calM, 1), start = addDays(first, -first.getDay());
+    const marks = new Map();
+    if ($('calShowPlan').checked) for (const it of planItems) { const k = keyOf(it.d); if (!marks.has(k)) marks.set(k, []); marks.get(k).push(it.label); }
+    const tb = $('calBody'); tb.innerHTML = '';
+    const t0 = keyOf(today());
+    for (let w = 0; w < 6; w++) {
+      const tr = document.createElement('tr');
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(start, w * 7 + i), td = document.createElement('td');
+        const why = offReason(d), hol = holidayName(d);
+        if (why) td.classList.add('off');
+        if (d.getMonth() !== calM - 1) td.classList.add('out');
+        if (keyOf(d) === t0) td.classList.add('today');
+        if (hol && S.useHolidays) td.classList.add('hol');
+        const num = document.createElement('span'); num.className = 'd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''); num.textContent = d.getDate();
+        td.appendChild(num);
+        const label = hol || (why && !/曜$/.test(why) ? why : '');
+        if (label) { const s = document.createElement('span'); s.className = 'why'; s.textContent = label; td.appendChild(s); }
+        for (const m of marks.get(keyOf(d)) || []) { const c = document.createElement('span'); c.className = 'chip'; c.textContent = m; td.appendChild(c); }
+        tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+      if (addDays(start, (w + 1) * 7).getMonth() !== calM - 1 && w >= 3) break;
+    }
+    // 年間の営業日数と休み一覧
+    $('yearTitle').textContent = `${calY}年の営業日数と休み`;
+    const hr = document.createElement('tr'), br = document.createElement('tr');
+    hr.innerHTML = '<th></th>'; br.innerHTML = '<th>営業日</th>';
+    let total = 0;
+    for (let m = 1; m <= 12; m++) {
+      const n = countWork(mk(calY, m, 1), mk(calY, m + 1, 0), true); total += n;
+      const th = document.createElement('th'); th.textContent = m + '月'; hr.appendChild(th);
+      const td = document.createElement('td'); td.textContent = n; br.appendChild(td);
+    }
+    const th = document.createElement('th'); th.textContent = '年間'; hr.appendChild(th);
+    const td = document.createElement('td'); td.textContent = total; td.style.fontWeight = '700'; br.appendChild(td);
+    $('monthsHead').replaceChildren(hr); $('monthsBody').replaceChildren(br);
+    const ul = $('offList'); ul.innerHTML = '';
+    for (let d = mk(calY, 1, 1); d.getFullYear() === calY; d = addDays(d, 1)) {
+      const r = offReason(d);
+      if (r && !/曜$/.test(r)) { const li = document.createElement('li'); li.textContent = `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]}) ${r}`; ul.appendChild(li); }
+    }
+    if (calY < 2007 || calY > 2099) { const li = document.createElement('li'); li.textContent = 'この年の祝日は計算の対象外です（2007〜2099年）。'; ul.appendChild(li); }
+  }
+  $('calPrev').addEventListener('click', () => { calM--; if (calM < 1) { calM = 12; calY--; } renderCal(); });
+  $('calNext').addEventListener('click', () => { calM++; if (calM > 12) { calM = 1; calY++; } renderCal(); });
+  $('calToday').addEventListener('click', () => { const t = today(); calY = t.getFullYear(); calM = t.getMonth() + 1; renderCal(); });
+  $('calShowPlan').addEventListener('change', renderCal);
+
+  // ---------- 設定画面 ----------
+  function applySettingsToForm() {
+    const box = $('weekdayChecks'); box.innerHTML = '';
+    WD.forEach((w, i) => {
+      const l = document.createElement('label'); const c = document.createElement('input');
+      c.type = 'checkbox'; c.checked = S.off.includes(i);
+      c.addEventListener('change', () => { S.off = WD.map((_, j) => j).filter((j) => box.querySelectorAll('input')[j].checked); settingsChanged(); });
+      l.append(c, ` ${w}曜`); box.appendChild(l);
+    });
+    $('useHolidays').checked = S.useHolidays; $('useYearEnd').checked = S.useYearEnd;
+    $('yearEndFrom').value = S.yearEndFrom; $('yearEndTo').value = S.yearEndTo;
+    $('extraOff').value = S.extraOff; $('extraOn').value = S.extraOn;
+    for (const r of document.querySelectorAll('input[name=roll]')) r.checked = r.value === S.roll;
+  }
+  function readSettingsForm() {
+    S.useHolidays = $('useHolidays').checked; S.useYearEnd = $('useYearEnd').checked;
+    S.yearEndFrom = $('yearEndFrom').value; S.yearEndTo = $('yearEndTo').value;
+    S.extraOff = $('extraOff').value; S.extraOn = $('extraOn').value;
+    S.roll = (document.querySelector('input[name=roll]:checked') || {}).value || 'prev';
+    settingsChanged();
+  }
+  function settingsChanged() {
+    offMap = parseList(S.extraOff, 'extraOffNote');
+    onMap = parseList(S.extraOn, 'extraOnNote');
+    save('settings', S);
+    renderPlan(); renderCalc(); if (!$('tab-cal').hidden) renderCal();
+  }
+  for (const id of ['useHolidays', 'useYearEnd', 'yearEndFrom', 'yearEndTo', 'extraOff', 'extraOn']) $(id).addEventListener('input', readSettingsForm);
+  for (const r of document.querySelectorAll('input[name=roll]')) r.addEventListener('change', readSettingsForm);
+
+  // ---------- タブ ----------
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => {
+    for (const x of document.querySelectorAll('.tabs button')) x.setAttribute('aria-selected', String(x === b));
+    for (const p of document.querySelectorAll('.tabpanel')) { const on = p.id === 'tab-' + b.dataset.tab; p.hidden = !on; p.classList.toggle('active', on); }
+    if (b.dataset.tab === 'cal') renderCal();
+  });
+
+  // ---------- ひな形の操作 ----------
+  function persistTpls() { save('templates', tpls); save('current', cur); dirty = false; }
+  $('tplSelect').addEventListener('change', () => {
+    if (dirty && !confirm('いまのひな形の変更は保存されていません。切り替えますか？（変更は消えます）')) { $('tplSelect').value = cur; return; }
+    if (dirty) tpls = load('templates', null) || JSON.parse(JSON.stringify(SAMPLE_TPLS));
+    cur = +$('tplSelect').value; dirty = false; save('current', cur); renderTplSelect(); renderSteps(); renderPlan();
+  });
+  $('tplSave').addEventListener('click', () => { persistTpls(); $('planMsg').textContent = `「${tpls[cur].name}」を保存しました（このブラウザの中だけ）。`; });
+  $('tplSaveAs').addEventListener('click', () => {
+    const name = prompt('ひな形の名前', tpls[cur].name.replace(/（例）$/, '') + 'のコピー');
+    if (!name) return;
+    tpls.push({ name: name.trim(), rows: JSON.parse(JSON.stringify(tpls[cur].rows)) });
+    cur = tpls.length - 1; persistTpls(); renderTplSelect(); renderSteps();
+    $('planMsg').textContent = `「${name}」として保存しました。`;
+  });
+  $('tplDelete').addEventListener('click', () => {
+    if (!confirm(`ひな形「${tpls[cur].name}」を削除しますか？`)) return;
+    tpls.splice(cur, 1);
+    if (!tpls.length) tpls = JSON.parse(JSON.stringify(SAMPLE_TPLS));
+    cur = 0; persistTpls(); renderTplSelect(); renderSteps(); renderPlan();
+  });
+  $('addStep').addEventListener('click', () => { tpls[cur].rows.push({ label: '', n: 1, unit: 'b', dir: -1 }); dirty = true; renderSteps(); renderPlan(); const ins = $('stepRows').querySelectorAll('input[type=text]'); ins[ins.length - 1].focus(); });
+  window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- 初期化 ----------
+  const t = today();
+  const plan = load('plan', {});
+  $('mainName').value = plan.name || '';
+  $('mainDate').value = plan.date || keyOf(addWork(addDays(t, 28), 0, 1));
+  $('addFrom').value = keyOf(t);
+  $('spanFrom').value = keyOf(t);
+  $('spanTo').value = keyOf(mk(t.getFullYear(), t.getMonth() + 2, 0));
+  calY = t.getFullYear(); calM = t.getMonth() + 1;
+  applySettingsToForm();
+  offMap = parseList(S.extraOff, 'extraOffNote'); onMap = parseList(S.extraOn, 'extraOnNote');
+  renderTplSelect(); renderSteps(); renderPlan(); renderCalc();
+  for (const id of ['mainName', 'mainDate']) $(id).addEventListener('input', renderPlan);
+  for (const id of ['addFrom', 'addN', 'addDir', 'spanFrom', 'spanTo', 'spanInclude']) $(id).addEventListener('input', renderCalc);
+  for (const id of ['addDir', 'spanInclude']) $(id).addEventListener('change', renderCalc);
+
+  // テスト用に一部の関数を公開（画面の動作には影響しません）
+  window.__dc = { holidaysOf, addWork, countWork, offReason, keyOf, mk };
+})();
+</script>
+</body>
+</html>
