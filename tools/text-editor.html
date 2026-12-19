@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+   - connect-src 'none' : fetch / XHR / WebSocket などの送信を全面禁止
+   - form-action 'none' : フォーム送信を禁止
+   - 外部の script / css / 画像 / フォントは読み込めません（すべてHTML内に書く）
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>相棒つきメモ帳</title>
+<style>
+  :root {
+    --gb0: #e0f0b8; --gb1: #a8c060; --gb2: #4f7a3a; --gb3: #1c3a24;
+    --bg: #f6f4ee; --panel: #fffdf7; --ink: #222; --muted: #777; --line: #0002; --accent: #4f7a3a; --hit: #ffe27a;
+    --font: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    --mono: "BIZ UDGothic", "MS Gothic", "Osaka-Mono", ui-monospace, monospace;
+  }
+  :root[data-theme="night"] { --bg: #1d1f24; --panel: #25282e; --ink: #e6e6e6; --muted: #9a9a9a; --line: #fff2; --accent: #a8c060; --hit: #6b5a12; color-scheme: dark; }
+  :root[data-theme="gb"] { --bg: #a8c060; --panel: #e0f0b8; --ink: #1c3a24; --muted: #4f7a3a; --line: #1c3a2455; --accent: #1c3a24; --hit: #a8c060; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--ink); display: grid; grid-template-rows: auto 1fr auto; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .25rem .6rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--gb3); color: var(--gb0); border-color: var(--gb3); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; padding: .45rem .8rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 1rem; margin: 0 .4rem 0 0; }
+  header a.back { font-size: .85rem; color: var(--muted); }
+  header .grow { flex: 1; }
+  header .note { font-size: .75rem; color: var(--muted); }
+  main { display: grid; grid-template-columns: 210px 1fr 310px; min-height: 0; }
+  body.focus main { grid-template-columns: 0 1fr 0; }
+  body.focus #side, body.focus #panel { display: none; }
+  body.focus header > :not(.keep) { display: none; }
+  /* メモ一覧 */
+  #side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+  #side .tools { display: flex; gap: .3rem; padding: .5rem; }
+  #side input { flex: 1; min-width: 0; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+  #memos { list-style: none; margin: 0; padding: 0 .3rem .5rem; overflow: auto; flex: 1; }
+  #memos li { padding: .4rem .5rem; border-radius: 6px; cursor: pointer; font-size: .88rem; }
+  #memos li:hover { background: var(--bg); }
+  #memos li.cur { background: var(--gb3); color: var(--gb0); }
+  #memos li .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #memos li .d { font-size: .72rem; opacity: .7; }
+  /* 本文 */
+  #center { position: relative; min-height: 0; display: flex; flex-direction: column; }
+  #ed { flex: 1; width: 100%; resize: none; border: 0; outline: 0; padding: 1.2rem 1.5rem 40vh; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: var(--fs, 16px); line-height: 1.85; tab-size: 4; }
+  #ed.mono { font-family: var(--mono); }
+  #ed.nowrap { white-space: pre; overflow-x: auto; }
+  #ed::selection { background: var(--hit); color: var(--ink); }
+  #mirror { position: absolute; visibility: hidden; top: 0; left: 0; white-space: pre-wrap; overflow-wrap: break-word; }
+  #combo { position: absolute; right: 1.2rem; top: .6rem; font: bold 1rem var(--mono); color: var(--accent); opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #combo.on { opacity: .85; }
+  #combo.pop { animation: pop .25s; }
+  @keyframes pop { 50% { transform: scale(1.4); } }
+  /* 右パネル */
+  #panel { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  #buddyBox { display: grid; grid-template-columns: 72px 1fr; gap: .5rem; padding: .7rem; border-bottom: 1px solid var(--line); align-items: start; }
+  #buddy { width: 64px; height: 64px; image-rendering: pixelated; cursor: pointer; background: var(--gb0); border: 3px solid var(--gb3); border-radius: 6px; box-shadow: inset 0 0 0 2px var(--gb1); }
+  #say { position: relative; background: var(--gb0); color: var(--gb3); border: 2px solid var(--gb3); border-radius: 6px; padding: .35rem .5rem; font-size: .82rem; min-height: 2.6rem; line-height: 1.45; }
+  #say::before { content: ""; position: absolute; left: -8px; top: 14px; border: 4px solid transparent; border-right: 6px solid var(--gb3); }
+  #meter { grid-column: 1 / -1; font-size: .78rem; }
+  #meter .bar { height: 10px; background: var(--gb0); border: 2px solid var(--gb3); border-radius: 2px; overflow: hidden; margin: .2rem 0; }
+  #meter .bar i { display: block; height: 100%; width: 0; background: repeating-linear-gradient(90deg, var(--gb2) 0 6px, var(--gb3) 6px 8px); transition: width .3s; }
+  #meter .row { display: flex; justify-content: space-between; color: var(--muted); }
+  #tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: .4rem .5rem 0; border-bottom: 1px solid var(--line); }
+  #tabs button { border-radius: 6px 6px 0 0; border-bottom: 0; font-size: .82rem; padding: .25rem .5rem; }
+  .pane { padding: .7rem; overflow: auto; flex: 1; font-size: .88rem; }
+  .pane[hidden] { display: none; }
+  .pane h3 { font-size: .82rem; margin: .8rem 0 .3rem; color: var(--muted); font-weight: normal; }
+  .pane h3:first-child { margin-top: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; }
+  .grid button { text-align: left; font-size: .8rem; padding: .3rem .45rem; }
+  .hint { font-size: .75rem; color: var(--muted); margin: .4rem 0; }
+  #issues { list-style: none; padding: 0; margin: .4rem 0; }
+  #issues li { padding: .35rem .45rem; border: 1px solid var(--line); border-left: 4px solid var(--gb2); border-radius: 4px; margin-bottom: .3rem; cursor: pointer; }
+  #issues li:hover { border-color: var(--accent); }
+  #issues li b { font-size: .75rem; color: var(--accent); }
+  #issues li span { display: block; font-size: .8rem; word-break: break-all; }
+  .field { display: flex; gap: .3rem; margin: .3rem 0; align-items: center; }
+  .field input[type=text], .field input[type=number] { flex: 1; min-width: 0; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+  #snaps { list-style: none; padding: 0; margin: 0; }
+  #snaps li { display: flex; justify-content: space-between; gap: .4rem; align-items: center; padding: .3rem 0; border-bottom: 1px dashed var(--line); font-size: .8rem; }
+  #snaps li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 11px); gap: 2px; margin: .4rem 0; }
+  #heat i { width: 11px; height: 11px; border-radius: 2px; background: var(--line); }
+  #heat i.l1 { background: var(--gb1); } #heat i.l2 { background: var(--gb2); } #heat i.l3 { background: var(--gb3); }
+  #heat i.today { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .stat { display: grid; grid-template-columns: auto 1fr; gap: .15rem .8rem; font-size: .82rem; }
+  .stat dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  /* 下の帯 */
+  footer { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; padding: .3rem .8rem; border-top: 1px solid var(--line); background: var(--panel); font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  footer b { color: var(--ink); font-weight: 600; }
+  #toast { position: fixed; left: 50%; bottom: 3rem; transform: translateX(-50%); background: var(--gb3); color: var(--gb0); padding: .4rem .9rem; border-radius: 6px; font-size: .85rem; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.on { opacity: 1; }
+  body.quiet #buddyBox, body.quiet #combo { display: none; }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+    #side { max-height: 25vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    #panel { max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="../index.html">← ツール一覧へ</a>
+  <h1>相棒つきメモ帳</h1>
+  <button id="bNew" title="新しいメモ（Alt+N）">＋新規</button>
+  <button id="bOpen" title="テキストファイルを開く（UTF-8 / Shift_JIS 自動判別）">開く</button>
+  <button id="bSave" title=".txt で保存（Ctrl+S）">保存</button>
+  <button id="bCopy" title="全文をコピー">全文コピー</button>
+  <button id="bDate" title="今日の日付を入れる（Ctrl+;）">日付</button>
+  <span class="grow"></span>
+  <select id="theme" title="配色">
+    <option value="paper">紙</option><option value="night">夜</option><option value="gb">ドット緑</option>
+  </select>
+  <button id="bSmall" title="文字を小さく">A−</button>
+  <button id="bBig" title="文字を大きく">A＋</button>
+  <button id="bMono" aria-pressed="false" title="等幅フォント（表やコードの桁そろえに）">等幅</button>
+  <button id="bWrap" aria-pressed="true" title="右端で折り返す">折返し</button>
+  <button id="bQuiet" aria-pressed="false" title="相棒とコンボ表示を隠す（まじめモード）">まじめ</button>
+  <button id="bFocus" class="keep" aria-pressed="false" title="集中モード（Esc で戻る）">集中</button>
+  <input type="file" id="file" accept=".txt,.md,.csv,.tsv,.log,.json,.html,.xml,.ini,.bat,.ps1,text/*" hidden>
+</header>
+
+<main>
+  <aside id="side">
+    <div class="tools"><input id="find" type="search" placeholder="メモを検索"></div>
+    <ul id="memos"></ul>
+    <div class="tools"><button id="bDel" title="今のメモを削除">このメモを削除</button></div>
+  </aside>
+
+  <section id="center">
+    <textarea id="ed" spellcheck="false" placeholder="ここに書く。内容はこのブラウザの中だけに自動保存されます。"></textarea>
+    <div id="mirror" aria-hidden="true"></div>
+    <div id="combo" aria-hidden="true"></div>
+  </section>
+
+  <aside id="panel">
+    <div id="buddyBox">
+      <canvas id="buddy" width="16" height="16" title="つつくと何か言います"></canvas>
+      <div id="say" aria-live="polite">…</div>
+      <div id="meter">
+        <div class="row"><span>今日 <b id="mToday">0</b> 字 / 目標 <span id="mGoal">400</span> 字</span><span id="mStreak"></span></div>
+        <div class="bar"><i id="mBar"></i></div>
+      </div>
+    </div>
+    <div id="tabs" role="tablist">
+      <button data-tab="fmt" aria-pressed="true">整形</button>
+      <button data-tab="chk" aria-pressed="false">文章チェック</button>
+      <button data-tab="rep" aria-pressed="false">置換</button>
+      <button data-tab="his" aria-pressed="false">履歴</button>
+      <button data-tab="log" aria-pressed="false">記録</button>
+    </div>
+
+    <div class="pane" id="p-fmt">
+      <p class="hint">範囲を選んでいればその部分だけ、選んでいなければ全文に効きます。Ctrl+Z で元に戻せます。</p>
+      <h3>コピペの後始末</h3>
+      <div class="grid">
+        <button data-fx="joinLines" title="PDFやメールからコピーして文の途中で切れた改行をつなぐ（空行と。の後は残す）">途中の改行をつなぐ</button>
+        <button data-fx="trim">行頭・行末の空白を消す</button>
+        <button data-fx="squeezeBlank">空行を1つに詰める</button>
+        <button data-fx="removeBlank">空行をすべて消す</button>
+        <button data-fx="zen2han">全角英数→半角</button>
+        <button data-fx="kana2zen">半角カナ→全角</button>
+        <button data-fx="tab2space">タブ→空白</button>
+        <button data-fx="unquote">行頭の &gt; や ・ を外す</button>
+      </div>
+      <h3>行のならべかえ</h3>
+      <div class="grid">
+        <button data-fx="sort">あいうえお順</button>
+        <button data-fx="sortNum">数字の小さい順</button>
+        <button data-fx="reverse">逆順</button>
+        <button data-fx="uniq">重複行を消す</button>
+        <button data-fx="shuffle" title="くじ引きや順番決めに">シャッフル</button>
+        <button data-fx="countDup" title="同じ行が何回出たかを数えて多い順に">同じ行を数える</button>
+      </div>
+      <h3>行の頭につける</h3>
+      <div class="grid">
+        <button data-fx="bullet">・ 箇条書き</button>
+        <button data-fx="number">1. 番号</button>
+        <button data-fx="circled">① 丸数字</button>
+        <button data-fx="quote">&gt; 引用</button>
+        <button data-fx="indent">全角1字下げ</button>
+        <button data-fx="checkbox">□ チェック欄</button>
+      </div>
+      <h3>まとめて</h3>
+      <div class="grid">
+        <button data-fx="toTable" title="空白やタブ区切りの行を、Excelに貼れるタブ区切りにそろえる">Excel貼り付け用（タブ区切り）</button>
+        <button data-fx="oneLine" title="改行を「、」でつないで1行に">1行にまとめる（、区切り）</button>
+      </div>
+    </div>
+
+    <div class="pane" id="p-chk" hidden>
+      <div class="field"><button id="bCheck">チェックする</button><label class="hint"><input type="checkbox" id="autoChk" checked> 書くたびに自動</label></div>
+      <div class="field"><span class="hint">一文の長さの目安</span><input type="number" id="maxLen" min="30" max="300" value="80" style="max-width:5rem"><span class="hint">字</span></div>
+      <p class="hint" id="chkSum"></p>
+      <ul id="issues"></ul>
+      <p class="hint">項目を押すとその場所を選択します。機械的な目安なので、直すかどうかはお好みで。</p>
+    </div>
+
+    <div class="pane" id="p-rep" hidden>
+      <div class="field"><input type="text" id="rFrom" placeholder="探す文字"></div>
+      <div class="field"><input type="text" id="rTo" placeholder="置き換える文字（空なら削除）"></div>
+      <div class="field" style="flex-wrap:wrap">
+        <label class="hint"><input type="checkbox" id="rRe"> 正規表現</label>
+        <label class="hint"><input type="checkbox" id="rCase"> 大文字小文字を区別</label>
+        <label class="hint"><input type="checkbox" id="rWidth" checked> 全角半角を区別</label>
+      </div>
+      <div class="field"><button id="rNext">次を探す</button><button id="rOne">置換</button><button id="rAll">すべて置換</button></div>
+      <p class="hint" id="rInfo"></p>
+      <h3>よく使う置換</h3>
+      <div class="grid">
+        <button data-rp="、|，">、→，</button>
+        <button data-rp="，|、">，→、</button>
+        <button data-rp="。|．">。→．</button>
+        <button data-rp="\\n|\\t">改行→タブ</button>
+      </div>
+    </div>
+
+    <div class="pane" id="p-his" hidden>
+      <p class="hint">書いている間、数分ごとと整形の前に自動で控えを取ります（メモごとに最大30件）。押すとその時点の内容に戻します（戻す前の状態も控えに残ります）。</p>
+      <div class="field"><button id="bSnap">今の状態を控える</button></div>
+      <ul id="snaps"></ul>
+    </div>
+
+    <div class="pane" id="p-log" hidden>
+      <div class="field"><span class="hint">1日の目標</span><input type="number" id="goal" min="10" step="10" value="400" style="max-width:6rem"><span class="hint">字（400字＝原稿用紙1枚）</span></div>
+      <h3>書いた量（最近15週）</h3>
+      <div id="heat"></div>
+      <p class="hint">キーボードで打った文字だけを数えます（貼り付けは数えません）。</p>
+      <dl class="stat" id="stats"></dl>
+    </div>
+  </aside>
+</main>
+
+<footer id="status"></footer>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// 保存は localStorage のみ（この端末・このブラウザの中だけ）。キー名は "text-editor:" で始める
+const K = { data: "text-editor:data", prefs: "text-editor:prefs", log: "text-editor:log", snap: "text-editor:snap:" };
+const $ = s => document.querySelector(s);
+const ed = $("#ed");
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast("保存できませんでした（ブラウザの保存容量がいっぱいかもしれません）"); } };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const pad = n => String(n).padStart(2, "0");
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const WEEK = "日月火水木金土";
+let toastTimer;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 1800); }
+
+/* ===== データ ===== */
+const WELCOME = `相棒つきメモ帳へようこそ
+
+ここに書いたことは、このブラウザの中だけに自動保存されます。
+1行目がメモの名前になります。
+
+・右の「整形」… コピペした文章の改行つなぎ、全角半角、並べ替え、箇条書きなど
+・「文章チェック」… 長すぎる文、同じ文末の連続、二重表現、ら抜き、表記ゆれ
+・「置換」「履歴（自動の控え）」「記録（今日書いた字数）」
+・Ctrl+S で .txt 保存、Ctrl+; で今日の日付、Esc で集中モードを抜ける
+
+右上の相棒は、書いていると応援し、手を止めるとそのうち寝ます。
+つついてみてください。`;
+let data = load(K.data, null);
+if (!data || !Array.isArray(data.memos) || !data.memos.length) {
+  const id = uid(); data = { cur: id, memos: [{ id, text: WELCOME, updated: Date.now() }] };
+}
+let prefs = Object.assign({ theme: "paper", fs: 16, mono: false, wrap: true, quiet: false, goal: 400, maxLen: 80, autoChk: true }, load(K.prefs, {}));
+let log = load(K.log, {});            // { "2026-12-19": 123, ... }
+const cur = () => data.memos.find(m => m.id === data.cur) || data.memos[0];
+const titleOf = m => (m.text.split("\n").find(l => l.trim()) || "（空のメモ）").trim().slice(0, 40);
+
+let saveTimer;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+function saveNow() { clearTimeout(saveTimer); store(K.data, data); }
+window.addEventListener("beforeunload", () => { saveNow(); store(K.log, log); });
+
+/* ===== メモ一覧 ===== */
+function renderList() {
+  const w = $("#find").value.trim().toLowerCase();
+  const ul = $("#memos"); ul.replaceChildren();
+  [...data.memos].sort((a, b) => b.updated - a.updated)
+    .filter(m => !w || m.text.toLowerCase().includes(w))
+    .forEach(m => {
+      const li = document.createElement("li");
+      if (m.id === data.cur) li.className = "cur";
+      const t = document.createElement("div"); t.className = "t"; t.textContent = titleOf(m);
+      const d = document.createElement("div"); d.className = "d";
+      const u = new Date(m.updated);
+      d.textContent = `${u.getMonth() + 1}/${u.getDate()} ${pad(u.getHours())}:${pad(u.getMinutes())} ・ ${count(m.text).chars}字`;
+      li.append(t, d); li.onclick = () => openMemo(m.id); ul.append(li);
+    });
+}
+function openMemo(id) {
+  const m = cur(); m.sel = [ed.selectionStart, ed.selectionEnd]; m.scroll = ed.scrollTop;
+  data.cur = id; const n = cur();
+  ed.value = n.text; lastLen = ed.value.length;
+  if (n.sel) ed.setSelectionRange(n.sel[0], n.sel[1]);
+  ed.scrollTop = n.scroll || 0;
+  saveSoon(); renderList(); refresh(); renderSnaps(); ed.focus();
+}
+$("#find").addEventListener("input", renderList);
+$("#bNew").onclick = () => newMemo();
+function newMemo(text = "") {
+  const id = uid(); data.memos.push({ id, text, updated: Date.now() }); openMemo(id);
+}
+$("#bDel").onclick = () => {
+  const m = cur();
+  if (m.text.trim() && !confirm(`「${titleOf(m)}」を削除しますか？（履歴の控えも消えます）`)) return;
+  data.memos = data.memos.filter(x => x.id !== m.id);
+  try { localStorage.removeItem(K.snap + m.id); } catch {}
+  if (!data.memos.length) data.memos.push({ id: uid(), text: "", updated: Date.now() });
+  data.cur = data.memos.sort((a, b) => b.updated - a.updated)[0].id;
+  ed.value = cur().text; lastLen = ed.value.length; saveNow(); renderList(); refresh(); renderSnaps();
+};
+
+/* ===== 数える ===== */
+function count(t) {
+  const noSpace = t.replace(/[\s\u3000]/g, "");
+  const lines = t ? t.split("\n").length : 0;
+  // 原稿用紙（20字×20行）: 改行ごとに行を改める簡易換算
+  let rows = 0; for (const l of t.split("\n")) rows += Math.max(1, Math.ceil([...l].length / 20));
+  return { all: [...t.replace(/\n/g, "")].length, chars: [...noSpace].length, lines, sheets: t.trim() ? Math.ceil(rows / 20 * 10) / 10 : 0 };
+}
+function refresh() {
+  const t = ed.value, c = count(t);
+  const s = ed.selectionStart, e = ed.selectionEnd;
+  const line = t.slice(0, s).split("\n").length, col = s - t.lastIndexOf("\n", s - 1);
+  const selC = e > s ? count(t.slice(s, e)) : null;
+  const read = Math.max(1, Math.round(c.chars / 500));
+  $("#status").innerHTML = "";
+  const add = (label, val) => { const sp = document.createElement("span"); sp.append(label + " "); const b = document.createElement("b"); b.textContent = val; sp.append(b); $("#status").append(sp); };
+  add("文字数", c.chars.toLocaleString()); add("空白込み", c.all.toLocaleString()); add("行", c.lines.toLocaleString());
+  add("原稿用紙", c.sheets + "枚"); add("読む時間", c.chars ? `約${read}分` : "-");
+  add("位置", `${line}行 ${col}字目`);
+  if (selC) add("選択中", `${selC.chars}字 / ${selC.lines}行`);
+}
+ed.addEventListener("select", refresh);
+document.addEventListener("selectionchange", () => { if (document.activeElement === ed) refresh(); });
+
+/* ===== 入力・今日の字数 ===== */
+let lastLen = 0, combo = 0, comboTimer, lastType = 0, sinceSnap = 0;
+function addTyped(n) {
+  if (n <= 0) return;
+  const k = dayKey(), before = log[k] || 0; log[k] = before + n;
+  combo += n; lastType = Date.now(); sinceSnap += n;
+  showCombo();
+  if (before < prefs.goal && log[k] >= prefs.goal) { buddyState("happy", 4000); say(pick(LINES.goal)); }
+  else if (Math.floor(before / 1000) < Math.floor(log[k] / 1000)) { buddyState("happy", 2500); say(`今日もう ${Math.floor(log[k] / 1000) * 1000} 字！すごい`); }
+  renderMeter(); storeLogSoon();
+}
+let logTimer; function storeLogSoon() { clearTimeout(logTimer); logTimer = setTimeout(() => store(K.log, log), 1500); }
+function onChanged() {
+  const m = cur(); m.text = ed.value; m.updated = Date.now();
+  saveSoon(); refresh(); clearTimeout(listTimer); listTimer = setTimeout(renderList, 600);
+  if (prefs.autoChk && !$("#p-chk").hidden) { clearTimeout(chkTimer); chkTimer = setTimeout(runCheck, 700); }
+  if (sinceSnap > 150) { snapshot("自動"); sinceSnap = 0; }
+}
+let listTimer, chkTimer;
+ed.addEventListener("input", e => {
+  if (programmatic) return;
+  if (!e.isComposing) {
+    const typed = !/^insertFrom|^historyU|^historyR|^delete/.test(e.inputType || "") ? ed.value.length - lastLen : 0;
+    addTyped(typed); lastLen = ed.value.length;
+    if (typed > 0) buddyState("type", 900);
+  }
+  onChanged();
+});
+ed.addEventListener("compositionend", () => { addTyped(ed.value.length - lastLen); lastLen = ed.value.length; buddyState("type", 900); });
+
+function showCombo() {
+  const c = $("#combo"); if (combo < 20) return;
+  c.textContent = `${combo} combo!`; c.classList.add("on");
+  if (combo % 100 < 3) { c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); }
+  clearTimeout(comboTimer); comboTimer = setTimeout(() => { c.classList.remove("on"); if (combo >= 300) say(`${combo}字いっき書き。おつかれさま`); combo = 0; }, 3000);
+}
+
+/* ===== 編集の土台（Ctrl+Z で戻せるように execCommand を使う）===== */
+let programmatic = false;
+function replaceRange(s, e, text) {
+  ed.focus(); ed.setSelectionRange(s, e);
+  programmatic = true;
+  try { if (!document.execCommand("insertText", false, text)) ed.setRangeText(text, s, e, "end"); } finally { programmatic = false; }
+  lastLen = ed.value.length; onChanged();
+}
+function insertAtCaret(text) { replaceRange(ed.selectionStart, ed.selectionEnd, text); }
+
+/* ===== 整形 ===== */
+const zen2han = s => s.replace(/[Ａ-Ｚａ-ｚ０-９！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, " ");
+const HK = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝｧｨｩｪｫｯｬｭｮｰ｡｢｣､･";
+const ZK = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンァィゥェォッャュョー。「」、・";
+function kana2zen(s) {
+  return s.replace(/([ｳｶ-ﾄﾊ-ﾎ])ﾞ|([ﾊ-ﾎ])ﾟ|[ｦ-ﾟ｡-･]/g, (m, d, p) => {
+    if (d) return d === "ｳ" ? "ヴ" : String.fromCharCode(ZK.charCodeAt(HK.indexOf(d)) + 1);
+    if (p) return String.fromCharCode(ZK.charCodeAt(HK.indexOf(p)) + 2);
+    const i = HK.indexOf(m); return i >= 0 ? ZK[i] : m === "ﾞ" ? "゛" : m === "ﾟ" ? "゜" : m;
+  });
+}
+const CIRC = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓㉔㉕㉖㉗㉘㉙㉚㉛㉜㉝㉞㉟㊱㊲㊳㊴㊵㊶㊷㊸㊹㊺㊻㊼㊽㊾㊿";
+const collator = new Intl.Collator("ja", { numeric: true });
+const byLines = f => t => { const tail = t.endsWith("\n"); const ls = (tail ? t.slice(0, -1) : t).split("\n"); return f(ls).join("\n") + (tail ? "\n" : ""); };
+const eachLine = f => byLines(ls => { let n = 0; return ls.map(l => l.trim() ? f(l, n++) : l); });
+const FX = {
+  joinLines: t => t.replace(/\r/g, "").replace(/([^\n。．！？!?」』）)：:])\n(?=[^\n\s・●○■□◆◇※＊*\-－―─①-⑳0-9０-９])/g, (m, a) => /[A-Za-z0-9,]$/.test(a) ? a + " " : a).replace(/([a-z])- (?=[a-z])/g, "$1"),
+  trim: byLines(ls => ls.map(l => l.replace(/^[ \t\u3000]+|[ \t\u3000]+$/g, ""))),
+  squeezeBlank: t => t.replace(/\n[ \t\u3000]*(\n[ \t\u3000]*)+\n/g, "\n\n"),
+  removeBlank: byLines(ls => ls.filter(l => l.trim())),
+  zen2han, kana2zen,
+  tab2space: t => t.replace(/\t/g, "    "),
+  unquote: byLines(ls => ls.map(l => l.replace(/^(\s*)(>+ ?|[・●○■□◆◇☐☑✓\-*]\s?|[①-⑳㉑-㊿]\s?|\d+[.．)）]\s?)/, "$1"))),
+  sort: byLines(ls => [...ls].sort(collator.compare)),
+  sortNum: byLines(ls => { const n = l => { const m = zen2han(l).replace(/,/g, "").match(/-?\d+(\.\d+)?/); return m ? +m[0] : Infinity; }; return [...ls].sort((a, b) => n(a) - n(b) || collator.compare(a, b)); }),
+  reverse: byLines(ls => [...ls].reverse()),
+  uniq: byLines(ls => { const seen = new Set(); return ls.filter(l => { const k = l.trim(); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); }),
+  shuffle: byLines(ls => { const a = [...ls]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }),
+  countDup: byLines(ls => { const m = new Map(); ls.forEach(l => { const k = l.trim(); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}\t${v}`); }),
+  bullet: eachLine(l => "・" + l), number: eachLine((l, i) => `${i + 1}. ${l}`),
+  circled: eachLine((l, i) => (CIRC[i] || `(${i + 1})`) + l), quote: eachLine(l => "> " + l),
+  indent: eachLine(l => "\u3000" + l), checkbox: eachLine(l => "□ " + l),
+  toTable: byLines(ls => ls.map(l => l.trim().split(/\t| {2,}|\u3000+|\s*,\s*/).join("\t"))),
+  oneLine: t => t.split("\n").map(l => l.trim()).filter(Boolean).join("、"),
+};
+document.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => {
+  let s = ed.selectionStart, e = ed.selectionEnd;
+  if (s === e) { s = 0; e = ed.value.length; }
+  const before = ed.value.slice(s, e), after = FX[b.dataset.fx](before);
+  if (after === before) { toast("変わるところはありませんでした"); return; }
+  snapshot("整形前"); replaceRange(s, e, after); ed.setSelectionRange(s, s + after.length);
+  toast(`「${b.textContent}」をしました（Ctrl+Z で戻せます）`); buddyState("happy", 1200);
+});
+
+/* ===== 文章チェック ===== */
+const DOUBLE = ["まず最初に", "一番最初", "一番最後", "後で後悔", "頭痛が痛い", "馬から落馬", "違和感を感じ", "被害を被", "あらかじめ予", "過半数を超え", "射程距離", "今現在", "従来から", "従来より", "約.{1,6}ほど", "およそ.{1,6}くらい", "各.{1,4}ごと", "すべて全部", "返事を返", "製造メーカー", "日本に来日", "第.{1,3}回目", "炎天下の下", "思いがけないハプニング", "連日連夜", "犯罪を犯", "まだ未", "元旦の朝", "挙式を挙げ", "被害を受け"];
+const RANUKI = /(見|来|寝|着|居|似|煮|出|得|経|食べ|考え|決め|入れ|受け|続け|調べ|答え|起き|生き|信じ|感じ|覚え|変え|考え|投げ|逃げ|止め|辞め|集め|始め|教え|見せ|借り)れ(る|ます|ない|た|れば|て)/g;
+function runCheck() {
+  const t = ed.value, out = [], max = prefs.maxLen;
+  // 文ごと
+  const re = /[^。．！？!?\n]+[。．！？!?]?/g; let m; const ends = [];
+  while ((m = re.exec(t))) {
+    const s = m[0].replace(/^[\s\u3000]+/, ""), off = m.index + (m[0].length - s.length);
+    if (!s.trim()) continue;
+    const len = [...s.replace(/\s/g, "")].length;
+    if (len > max) out.push({ k: "長い文", s: off, e: off + s.length, msg: `${len}字。どこかで区切れるかも` });
+    const commas = (s.match(/[、，,]/g) || []).length;
+    if (commas >= 4) out.push({ k: "読点が多い", s: off, e: off + s.length, msg: `「、」が${commas}個` });
+    const end = (s.match(/(です|ます|でした|ました|ません|である|だ|した|ている|と思います|ください)[。．！？!?]?$/) || [])[1];
+    ends.push({ end, s: off, e: off + s.length });
+  }
+  for (let i = 2; i < ends.length; i++) {
+    const [a, b, c] = [ends[i - 2], ends[i - 1], ends[i]];
+    if (a.end && a.end === b.end && b.end === c.end && !(i > 2 && ends[i - 3].end === a.end))
+      out.push({ k: "同じ文末", s: a.s, e: c.e, msg: `「〜${a.end}」が続いています` });
+  }
+  // です・ます と だ・である
+  const desu = (t.match(/(です|ます)[。．]/g) || []).length, dearu = (t.match(/(である|だ)[。．]/g) || []).length;
+  if (desu && dearu) { const i = t.search(desu >= dearu ? /(である|だ)[。．]/ : /(です|ます)[。．]/); out.push({ k: "文体の混在", s: i, e: i + 4, msg: `です・ます ${desu}か所／だ・である ${dearu}か所` }); }
+  for (const w of DOUBLE) { const r = new RegExp(w, "g"); let x; while ((x = r.exec(t))) out.push({ k: "二重表現", s: x.index, e: x.index + x[0].length, msg: x[0] }); }
+  let x; RANUKI.lastIndex = 0;
+  while ((x = RANUKI.exec(t))) out.push({ k: "ら抜き？", s: x.index, e: x.index + x[0].length, msg: `${x[0]} → ${x[1]}られ${x[2]}` });
+  // 表記ゆれ: カタカナ語の長音の有無
+  const kata = new Map(); const kr = /[ァ-ヴー]{3,}/g;
+  while ((x = kr.exec(t))) { const w = x[0]; if (!kata.has(w)) kata.set(w, x.index); }
+  for (const [w, i] of kata) if (w.endsWith("ー") && kata.has(w.slice(0, -1))) out.push({ k: "表記ゆれ", s: i, e: i + w.length, msg: `「${w}」と「${w.slice(0, -1)}」` });
+  // 全角と半角の英数字が混ざっている
+  const zh = t.match(/[Ａ-Ｚａ-ｚ０-９]/); if (zh && /[A-Za-z0-9]/.test(t)) { const i = t.indexOf(zh[0]); out.push({ k: "全角半角", s: i, e: i + 1, msg: "全角の英数字と半角の英数字が混在" }); }
+  const dsp = /[^\n]  +[^\n ]/g; while ((x = dsp.exec(t)) && out.length < 300) { if (/\S {2,}\S/.test(x[0]) && !/^\s/.test(t.slice(t.lastIndexOf("\n", x.index) + 1, x.index + 1))) out.push({ k: "連続した空白", s: x.index + 1, e: x.index + x[0].length - 1, msg: "空白が2つ以上" }); }
+  out.sort((a, b) => a.s - b.s);
+  const ul = $("#issues"); ul.replaceChildren();
+  out.slice(0, 200).forEach(o => {
+    const li = document.createElement("li"); const b = document.createElement("b"); b.textContent = o.k;
+    const sp = document.createElement("span"); sp.textContent = o.msg + "：" + snippet(t, o.s, o.e);
+    li.append(b, sp); li.onclick = () => jump(o.s, o.e); ul.append(li);
+  });
+  $("#chkSum").textContent = out.length ? `${out.length}件見つかりました` : (t.trim() ? "気になるところは見つかりませんでした" : "");
+  if (out.length >= 8 && !prefs.quiet) { buddyState("worry", 2500); }
+  return out.length;
+}
+const snippet = (t, s, e) => { const x = t.slice(s, e).replace(/\n/g, "⏎"); return x.length > 34 ? x.slice(0, 16) + "…" + x.slice(-14) : x; };
+$("#bCheck").onclick = () => { const n = runCheck(); say(n ? pick(LINES.check) : "きれいな文章だね！"); if (!n) buddyState("happy", 2000); };
+$("#autoChk").onchange = e => { prefs.autoChk = e.target.checked; savePrefs(); };
+$("#maxLen").onchange = e => { prefs.maxLen = Math.max(30, +e.target.value || 80); savePrefs(); runCheck(); };
+
+/* カーソル位置へスクロール（折り返しを考慮して見えない複製で高さを測る）*/
+function jump(s, e) {
+  ed.focus(); ed.setSelectionRange(s, e);
+  const mi = $("#mirror"), cs = getComputedStyle(ed);
+  for (const p of ["font", "lineHeight", "padding", "letterSpacing", "tabSize", "whiteSpace", "wordBreak", "overflowWrap"]) mi.style[p] = cs[p];
+  mi.style.width = ed.clientWidth + "px"; if (ed.classList.contains("nowrap")) mi.style.whiteSpace = "pre";
+  mi.textContent = ed.value.slice(0, s) + "\u200b";
+  ed.scrollTop = Math.max(0, mi.scrollHeight - ed.clientHeight / 3);
+}
+
+/* ===== 置換 ===== */
+function makeRe(g = true) {
+  let src = $("#rFrom").value; if (!src) return null;
+  const reMode = $("#rRe").checked;
+  if (!reMode) src = src.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!$("#rWidth").checked) src = [...src].map(c => { const h = zen2han(c), z = c.replace(/[!-~]/, x => String.fromCharCode(x.charCodeAt(0) + 0xFEE0)); return !reMode && h !== z ? `[${h.replace(/[\]\\^-]/g, "\\$&")}${z}]` : c; }).join("");
+  try { return new RegExp(src, (g ? "g" : "") + ($("#rCase").checked ? "" : "i") + "u"); } catch (err) { $("#rInfo").textContent = "正規表現の書き方に誤りがあります：" + err.message; return null; }
+}
+const unesc = s => s.replace(/\\n/g, "\n").replace(/\\t/g, "\t");
+function findNext() {
+  const re = makeRe(); if (!re) return false;
+  re.lastIndex = ed.selectionEnd; let m = re.exec(ed.value);
+  if (!m) { re.lastIndex = 0; m = re.exec(ed.value); }
+  if (!m || !m[0]) { $("#rInfo").textContent = "見つかりません"; return false; }
+  jump(m.index, m.index + m[0].length); $("#rFrom").focus();
+  const total = (ed.value.match(re) || []).length; $("#rInfo").textContent = `${total}件中`; return true;
+}
+$("#rNext").onclick = findNext;
+$("#rFrom").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); findNext(); } });
+$("#rOne").onclick = () => {
+  const re = makeRe(false); const sel = ed.value.slice(ed.selectionStart, ed.selectionEnd);
+  if (re && sel && new RegExp("^(?:" + re.source + ")$", re.flags).test(sel)) replaceRange(ed.selectionStart, ed.selectionEnd, sel.replace(re, $("#rRe").checked ? unesc($("#rTo").value) : $("#rTo").value));
+  findNext();
+};
+$("#rAll").onclick = () => {
+  const re = makeRe(); if (!re) return;
+  const n = (ed.value.match(re) || []).length; if (!n) { $("#rInfo").textContent = "見つかりません"; return; }
+  snapshot("置換前");
+  const to = $("#rRe").checked ? unesc($("#rTo").value) : $("#rTo").value;
+  replaceRange(0, ed.value.length, $("#rRe").checked ? ed.value.replace(re, to) : ed.value.replace(re, () => to));
+  $("#rInfo").textContent = `${n}件置換しました（Ctrl+Z で戻せます）`;
+};
+document.querySelectorAll("[data-rp]").forEach(b => b.onclick = () => {
+  const [f, t] = b.dataset.rp.split("|"); const esc = f.startsWith("\\");
+  $("#rFrom").value = f; $("#rTo").value = t; $("#rRe").checked = esc; $("#rInfo").textContent = "「すべて置換」で実行します";
+});
+
+/* ===== 履歴（控え）===== */
+function snapshot(why) {
+  const m = cur(); const list = load(K.snap + m.id, []);
+  if (list.length && list[0].text === m.text) return;
+  list.unshift({ t: Date.now(), why, text: m.text });
+  store(K.snap + m.id, list.slice(0, 30)); renderSnaps();
+}
+function renderSnaps() {
+  const ul = $("#snaps"); ul.replaceChildren();
+  const list = load(K.snap + cur().id, []);
+  if (!list.length) { const li = document.createElement("li"); li.textContent = "まだ控えはありません"; ul.append(li); return; }
+  list.forEach(s => {
+    const li = document.createElement("li"); const d = new Date(s.t);
+    const sp = document.createElement("span");
+    sp.textContent = `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} ${s.why}・${count(s.text).chars}字`;
+    sp.title = s.text.slice(0, 200);
+    const b = document.createElement("button"); b.textContent = "戻す";
+    b.onclick = () => { snapshot("戻す前"); replaceRange(0, ed.value.length, s.text); toast("その時点の内容に戻しました"); };
+    li.append(sp, b); ul.append(li);
+  });
+}
+$("#bSnap").onclick = () => { snapshot("手動"); toast("控えを取りました"); };
+setInterval(() => { if (sinceSnap > 0 && Date.now() - lastType > 5000) { snapshot("自動"); sinceSnap = 0; } }, 3 * 60 * 1000);
+
+/* ===== 記録 ===== */
+function streak() {
+  let n = 0; const d = new Date();
+  if (!(log[dayKey(d)] > 0)) d.setDate(d.getDate() - 1);
+  while (log[dayKey(d)] > 0) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function renderMeter() {
+  const today = log[dayKey()] || 0;
+  $("#mToday").textContent = today.toLocaleString(); $("#mGoal").textContent = prefs.goal.toLocaleString();
+  $("#mBar").style.width = Math.min(100, today / prefs.goal * 100) + "%";
+  const st = streak(); $("#mStreak").textContent = st > 1 ? `${st}日連続` : "";
+  if (!$("#p-log").hidden) renderLog();
+}
+function renderLog() {
+  const h = $("#heat"); h.replaceChildren();
+  const end = new Date(); const start = new Date(end); start.setDate(end.getDate() - end.getDay() - 7 * 14);
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const v = log[dayKey(d)] || 0, i = document.createElement("i");
+    i.className = v === 0 ? "" : v < prefs.goal / 4 ? "l1" : v < prefs.goal ? "l2" : "l3";
+    if (dayKey(d) === dayKey()) i.classList.add("today");
+    i.title = `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]}) ${v}字`; h.append(i);
+  }
+  const vals = Object.entries(log), total = vals.reduce((a, [, v]) => a + v, 0);
+  const best = vals.sort((a, b) => b[1] - a[1])[0];
+  const dl = $("#stats"); dl.replaceChildren();
+  [["今日", (log[dayKey()] || 0) + "字"], ["連続", streak() + "日"], ["書いた日", vals.filter(v => v[1] > 0).length + "日"], ["これまでの合計", total.toLocaleString() + "字"],
+   ["いちばん書いた日", best ? `${best[0].slice(5).replace("-", "/")} ${best[1].toLocaleString()}字` : "-"], ["メモの数", data.memos.length + "件"]]
+    .forEach(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); });
+}
+$("#goal").onchange = e => { prefs.goal = Math.max(10, +e.target.value || 400); savePrefs(); renderMeter(); };
+
+/* ===== タブ ===== */
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll(".pane").forEach(p => p.hidden = p.id !== "p-" + b.dataset.tab);
+  if (b.dataset.tab === "chk") runCheck(); if (b.dataset.tab === "his") renderSnaps(); if (b.dataset.tab === "log") renderLog();
+});
+
+/* ===== ファイル ===== */
+$("#bOpen").onclick = () => $("#file").click();
+$("#file").onchange = async e => { const f = e.target.files[0]; if (f) await openFile(f); e.target.value = ""; };
+async function openFile(f) {
+  if (f.size > 5e6) { toast("5MBより大きいファイルは開けません"); return; }
+  const buf = await f.arrayBuffer(); let text;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { text = new TextDecoder("shift_jis").decode(buf); }
+  newMemo(text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")); toast(`「${f.name}」を開きました`); say("新しいの来た！読むの楽しみ");
+}
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); openFile(f); } });
+function saveFile() {
+  const name = titleOf(cur()).replace(/[\\/:*?"<>|]/g, "").slice(0, 30) || "メモ";
+  const blob = new Blob([ed.value.replace(/\n/g, "\r\n")], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name + ".txt"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(`${name}.txt を保存しました`);
+}
+$("#bSave").onclick = saveFile;
+$("#bCopy").onclick = async () => { try { await navigator.clipboard.writeText(ed.value); toast("全文をコピーしました"); } catch { ed.select(); document.execCommand("copy"); toast("全文をコピーしました"); } };
+const today = () => { const d = new Date(); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]})`; };
+$("#bDate").onclick = () => insertAtCaret(today());
+
+/* ===== キー操作 ===== */
+document.addEventListener("keydown", e => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key === "s") { e.preventDefault(); saveFile(); }
+  else if (mod && (e.key === ";" || e.key === "+")) { e.preventDefault(); insertAtCaret(today()); }
+  else if (e.altKey && e.key === "n") { e.preventDefault(); newMemo(); }
+  else if (mod && e.key === "h") { e.preventDefault(); $('[data-tab="rep"]').click(); const s = ed.value.slice(ed.selectionStart, ed.selectionEnd); if (s && !s.includes("\n")) $("#rFrom").value = s; $("#rFrom").focus(); $("#rFrom").select(); }
+  else if (e.key === "Escape" && document.body.classList.contains("focus")) setFocus(false);
+});
+ed.addEventListener("keydown", e => {
+  if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    const s = ed.selectionStart, en = ed.selectionEnd, v = ed.value;
+    if (s === en && !e.shiftKey) { e.preventDefault(); insertAtCaret("\t"); return; }
+    if (s !== en) { // 選んだ行をまとめて字下げ／字上げ
+      e.preventDefault();
+      const ls = v.lastIndexOf("\n", s - 1) + 1, block = v.slice(ls, en);
+      const out = e.shiftKey ? block.replace(/^(\t|\u3000| {1,4})/gm, "") : block.replace(/^/gm, "\t");
+      replaceRange(ls, en, out); ed.setSelectionRange(ls, ls + out.length);
+    }
+  }
+});
+
+/* ===== 見た目の設定 ===== */
+function savePrefs() { store(K.prefs, prefs); }
+function applyPrefs() {
+  document.documentElement.dataset.theme = prefs.theme; $("#theme").value = prefs.theme;
+  ed.style.setProperty("--fs", prefs.fs + "px");
+  ed.classList.toggle("mono", prefs.mono); $("#bMono").setAttribute("aria-pressed", prefs.mono);
+  ed.classList.toggle("nowrap", !prefs.wrap); $("#bWrap").setAttribute("aria-pressed", prefs.wrap);
+  document.body.classList.toggle("quiet", prefs.quiet); $("#bQuiet").setAttribute("aria-pressed", prefs.quiet);
+  $("#goal").value = prefs.goal; $("#maxLen").value = prefs.maxLen; $("#autoChk").checked = prefs.autoChk;
+  savePrefs(); drawBuddy();
+}
+$("#theme").onchange = e => { prefs.theme = e.target.value; applyPrefs(); };
+$("#bSmall").onclick = () => { prefs.fs = Math.max(11, prefs.fs - 1); applyPrefs(); };
+$("#bBig").onclick = () => { prefs.fs = Math.min(32, prefs.fs + 1); applyPrefs(); };
+$("#bMono").onclick = () => { prefs.mono = !prefs.mono; applyPrefs(); };
+$("#bWrap").onclick = () => { prefs.wrap = !prefs.wrap; applyPrefs(); };
+$("#bQuiet").onclick = () => { prefs.quiet = !prefs.quiet; applyPrefs(); };
+function setFocus(on) { document.body.classList.toggle("focus", on); $("#bFocus").setAttribute("aria-pressed", on); if (on) toast("集中モード（Esc で戻る）"); ed.focus(); }
+$("#bFocus").onclick = () => setFocus(!document.body.classList.contains("focus"));
+
+/* ===== 相棒（オリジナルのドット絵キャラ「インク」）=====
+   16×16、文字の意味: 空白=透明 / 0=明るい〜3=暗い（ゲームボーイ風4階調）*/
+const BODY = [
+  "                ",
+  "     333333     ",
+  "     322223     ",
+  "     333333     ",
+  "      3003      ",
+  "   3330000333   ",
+  "  300000000003  ",
+  " 30000000000003 ",
+  " 30033000033003 ",
+  " 30033000033003 ",
+  " 30000000000003 ",
+  " 30110000001103 ",
+  " 30000033000003 ",
+  "  322222222223  ",
+  "   3222222223   ",
+  "    33333333    ",
+];
+const FACE = {
+  open:  { 8: " 30033000033003 ", 9: " 30033000033003 " },
+  blink: { 8: " 30000000000003 ", 9: " 30333000033303 " },
+  sleep: { 8: " 30000000000003 ", 9: " 30333000033303 ", 11: " 30110000001103 ", 12: " 30000003000003 " },
+  happy: { 8: " 30030000003003 ", 9: " 30303000030303 ", 12: " 30000322300003 " },
+  type:  { 12: " 30000322300003 " },
+  worry: { 8: " 30033000033003 ", 9: " 30033000033023 ", 10: " 30000000000023 ", 12: " 30000333300003 " },
+};
+const cv = $("#buddy"), cx = cv.getContext("2d");
+let mood = "idle", moodUntil = 0, frame = 0, bob = 0;
+function drawBuddy() {
+  const cs = getComputedStyle(document.documentElement);
+  const col = [0, 1, 2, 3].map(i => cs.getPropertyValue("--gb" + i).trim());
+  cx.clearRect(0, 0, 16, 16);
+  const sleeping = mood === "sleep";
+  let face = mood === "happy" ? FACE.happy : mood === "worry" ? FACE.worry : sleeping ? FACE.sleep : mood === "type" ? { ...FACE.open, ...(frame % 2 ? FACE.type : {}) } : (frame % 24 === 0 ? FACE.blink : FACE.open);
+  const dy = mood === "happy" ? (frame % 2 ? -2 : 0) : mood === "type" ? (frame % 2 ? -1 : 0) : sleeping ? (frame % 4 < 2 ? 0 : 1) : 0;
+  BODY.forEach((row0, y) => {
+    const row = face[y] || row0;
+    for (let x = 0; x < 16; x++) { const c = row[x]; if (c !== " ") { cx.fillStyle = col[+c]; cx.fillRect(x, y + dy, 1, 1); } }
+  });
+  if (sleeping) { cx.fillStyle = col[3]; const z = frame % 6; cx.fillRect(13, 2 - (z > 2 ? 1 : 0), 2, 1); cx.fillRect(14, 3 - (z > 2 ? 1 : 0), 1, 1); cx.fillRect(13, 4 - (z > 2 ? 1 : 0), 2, 1); }
+}
+function buddyState(m, ms) { mood = m; moodUntil = Date.now() + ms; }
+setInterval(() => {
+  frame++;
+  if (Date.now() > moodUntil) {
+    const idle = Date.now() - Math.max(lastType, lastPoke);
+    if (idle > 90 * 1000) { if (mood !== "sleep") say("すや…（つつくと起きます）"); mood = "sleep"; }
+    else mood = "idle";
+  }
+  drawBuddy();
+}, 250);
+let lastPoke = Date.now(), sayTimer;
+function say(msg) { $("#say").textContent = msg; }
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const LINES = {
+  goal: ["目標達成！今日はもう花丸", "目標クリア！ここから先はおまけ", "やったね、目標の字数こえた！"],
+  check: ["ちょっと気になるところを並べたよ", "見直しポイント見つけた", "下のリストを押すと、その場所に飛ぶよ"],
+  tips: [
+    "PDFからコピーした文は「途中の改行をつなぐ」で読みやすくなるよ",
+    "範囲を選んでから整形すると、そこだけ変わるよ",
+    "Ctrl+; で今日の日付が入るよ",
+    "Ctrl+H で置換。全角半角を区別しない検索もできる",
+    "行を選んで Tab で字下げ、Shift+Tab で戻せるよ",
+    "「同じ行を数える」はアンケートの集計に便利",
+    "「シャッフル」で発表順も決められる",
+    "履歴タブには、整形の前の状態が控えてあるよ",
+    "まじめボタンで、ぼくは隠れるよ。さみしいけど",
+    "テキストファイルはドラッグして開けるよ",
+    "等幅にすると表の桁がそろって見やすいよ",
+  ],
+  poke: ["なになに？", "インクはまだたっぷりあるよ", "つつかれるとこぼれちゃう", "よし、もうひと息！"],
+};
+cv.onclick = () => {
+  const wasSleep = mood === "sleep"; lastPoke = Date.now(); buddyState("happy", 1200);
+  say(wasSleep ? "はっ…寝てないよ" : Math.random() < .7 ? pick(LINES.tips) : pick(LINES.poke));
+};
+function greet() {
+  const h = new Date().getHours(), t = log[dayKey()] || 0, st = streak();
+  if (t >= prefs.goal) return say("今日の目標はもう達成してるよ。のんびりいこう");
+  if (st >= 2 && !t) return say(`${st}日連続で書いてるよ。今日もちょっとだけ書こう`);
+  say(h < 5 ? "夜ふかしだね。無理しないでね" : h < 11 ? "おはよう。今日は何を書く？" : h < 17 ? "こんにちは。メモの準備はできてるよ" : "おつかれさま。今日のことをメモしとく？");
+}
+
+/* ===== 起動 ===== */
+ed.value = cur().text; lastLen = ed.value.length;
+applyPrefs(); renderList(); refresh(); renderMeter(); renderSnaps(); greet(); saveNow();
+ed.focus();
+</script>
+</body>
+</html>
