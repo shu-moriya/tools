@@ -14,7 +14,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- ===== ここまで安全設定 ===== -->
-<title>相棒つきメモ帳</title>
+<title>エディタ1号</title>
 <style>
   :root {
     --gb0: #e0f0b8; --gb1: #a8c060; --gb2: #4f7a3a; --gb3: #1c3a24;
@@ -112,7 +112,7 @@
 <body>
 <header>
   <a class="back" href="../index.html">← ツール一覧へ</a>
-  <h1>相棒つきメモ帳</h1>
+  <h1>エディタ1号</h1>
   <button id="bNew" title="新しいメモ（Alt+N）">＋新規</button>
   <button id="bOpen" title="テキストファイルを開く（UTF-8 / Shift_JIS 自動判別）">開く</button>
   <button id="bSave" title=".txt で保存（Ctrl+S）">保存</button>
@@ -261,7 +261,7 @@ let toastTimer;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 1800); }
 
 /* ===== データ ===== */
-const WELCOME = `相棒つきメモ帳へようこそ
+const WELCOME = `エディタ1号へようこそ
 
 ここに書いたことは、このブラウザの中だけに自動保存されます。
 1行目がメモの名前になります。
@@ -271,8 +271,7 @@ const WELCOME = `相棒つきメモ帳へようこそ
 ・「置換」「履歴（自動の控え）」「記録（今日書いた字数）」
 ・Ctrl+S で .txt 保存、Ctrl+; で今日の日付、Esc で集中モードを抜ける
 
-右上の相棒は、書いていると応援し、手を止めるとそのうち寝ます。
-つついてみてください。`;
+右上の相棒はヒントを表示します。`;
 let data = load(K.data, null);
 if (!data || !Array.isArray(data.memos) || !data.memos.length) {
   const id = uid(); data = { cur: id, memos: [{ id, text: WELCOME, updated: Date.now() }] };
