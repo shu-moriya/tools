@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+   - connect-src 'none' : fetch / XHR / WebSocket などの送信を全面禁止
+   - form-action 'none' : フォーム送信を禁止
+   - 外部の script / css / 画像 / フォントは読み込めません（すべてHTML内に書く）
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>リスト照合（過不足チェック）</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1;
+    --ok: #d8f0d0; --only: #ffd9d6; --var: #fff3b0; --dup: #e6dcff; --sus: #ffe7c2; --fg-mark: #222; }
+  @media (prefers-color-scheme: dark) { :root { --ok: #1f4a24; --only: #5c2420; --var: #5a4d00; --dup: #3d2f66; --sus: #5a3a10; --fg-mark: #fff; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1200px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  h2 { font-size: 1.1rem; margin: 1.4rem 0 .4rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  .pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: .6rem; align-items: start; }
+  @media (max-width: 760px) { .pair { grid-template-columns: 1fr; } .swap { justify-self: center; } }
+  .side { min-width: 0; }
+  .sidehead { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin-bottom: .3rem; }
+  .sidehead input[type=text] { font: inherit; font-weight: 600; width: 11em; padding: .15rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  .sidehead .tag { font-size: .75rem; padding: 0 .4rem; border-radius: 4px; background: var(--line); }
+  .cnt { font-size: .8rem; color: var(--muted); margin-left: auto; }
+  textarea { width: 100%; height: 260px; resize: vertical; font: 13px/1.5 ui-monospace, "BIZ UDGothic", Consolas, monospace; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; }
+  textarea.drag { outline: 3px dashed var(--accent); }
+  .swap { margin-top: 2rem; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .9rem .7rem; margin: .8rem 0; }
+  legend { font-weight: 600; padding: 0 .3rem; }
+  .opts { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; align-items: center; }
+  .opts + .opts { margin-top: .4rem; }
+  .sub { font-size: .85rem; color: var(--muted); }
+  label { cursor: pointer; }
+  select, input[type=number], input.re { font: inherit; padding: .2rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  select option { background: Canvas; color: CanvasText; }
+  select { max-width: 100%; }
+  input.re { font-family: ui-monospace, Consolas, monospace; width: min(28em, 100%); }
+  input[type=number] { width: 4.5em; }
+  button { font: inherit; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.small { font-size: .8rem; padding: .1rem .5rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0; }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .err { color: #d33; }
+  .verdict { font-size: 1.15rem; font-weight: 700; padding: .6rem 1rem; border-radius: 8px; margin: 1rem 0 .5rem; }
+  .verdict.good { background: var(--ok); color: var(--fg-mark); }
+  .verdict.bad { background: var(--only); color: var(--fg-mark); }
+  .verdict.none { background: var(--line); }
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0 .8rem; }
+  .chip { border: 1px solid var(--line); border-radius: 8px; padding: .3rem .7rem; font-size: .9rem; cursor: pointer; background: transparent; color: inherit; text-align: left; }
+  .chip b { font-size: 1.15rem; font-variant-numeric: tabular-nums; margin-left: .2rem; }
+  .chip.zero { opacity: .55; }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: .3rem .8rem .6rem; margin: .7rem 0; }
+  .box > .head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .box > .head h3 { margin: .3rem 0; font-size: 1rem; }
+  .box > .head .note { font-size: .8rem; color: var(--muted); }
+  .box > .head .btns { margin-left: auto; display: flex; gap: .3rem; }
+  .tablewrap { overflow: auto; max-height: 50vh; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  th, td { border-bottom: 1px solid var(--line); padding: 3px 7px; vertical-align: top; text-align: left; }
+  thead th { position: sticky; top: 0; background: Canvas; font-weight: 600; font-size: 12px; color: var(--muted); }
+  td.v { font-family: ui-monospace, "BIZ UDGothic", Consolas, monospace; word-break: break-all; }
+  td.ln { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  a.jump { color: var(--accent); cursor: pointer; text-decoration: underline dotted; }
+  .hint { font-size: 12px; }
+  .hint mark, td.v mark { background: var(--var); color: var(--fg-mark); border-radius: 2px; }
+  .empty { color: var(--muted); font-size: .9rem; padding: .3rem 0; }
+  .legend span { display: inline-block; padding: 0 .5rem; border-radius: 4px; margin-right: .4rem; font-size: .8rem; color: var(--fg-mark); }
+  .orig { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  @media (max-width: 760px) { .orig { grid-template-columns: 1fr; } }
+  .origcol { border: 1px solid var(--line); border-radius: 6px; overflow: auto; max-height: 60vh; font: 12.5px/1.55 ui-monospace, "BIZ UDGothic", Consolas, monospace; }
+  .origcol .t { position: sticky; top: 0; background: Canvas; font-family: system-ui, sans-serif; font-weight: 600; padding: .2rem .5rem; border-bottom: 1px solid var(--line); }
+  .ol { display: flex; gap: .5rem; padding: 0 .4rem; white-space: pre-wrap; word-break: break-all; }
+  .ol .no { color: var(--muted); min-width: 2.6em; text-align: right; flex: none; user-select: none; }
+  .ol.nohit .tx { opacity: .45; }
+  .ol.sus { background: var(--sus); }
+  .ol.sus .no::before { content: "⚠"; }
+  .ol.flash { outline: 2px solid var(--accent); }
+  .m { border-radius: 2px; color: var(--fg-mark); }
+  .m.both { background: var(--ok); } .m.only { background: var(--only); } .m.var { background: var(--var); } .m.dup { box-shadow: inset 0 -3px 0 #8a6bd1; }
+  body.hide-nohit .ol.nohit { display: none; }
+  details { font-size: .9rem; margin-top: 1rem; }
+  details li { margin: .2rem 0; }
+  code { font-family: ui-monospace, Consolas, monospace; background: var(--line); padding: 0 .25rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>リスト照合（過不足チェック）</h1>
+<p class="lead">左右に文章やリストを貼ると、メールアドレスなどの項目を取り出して、順番・書き方・まわりのコメントに関係なく「左にあって右に無いもの」「右にあって左に無いもの」を一覧にします。このツールはブラウザ内だけで動作し、入力内容はどこにも送信・保存されません（保存するのは設定だけです）。</p>
+
+<div class="pair">
+  <div class="side">
+    <div class="sidehead">
+      <span class="tag">左</span><input type="text" id="nameL" value="元のリスト" aria-label="左の名前">
+      <button type="button" class="small openBtn" data-side="L">ファイルを開く</button>
+      <button type="button" class="small clrBtn" data-side="L">消す</button>
+      <span class="cnt" id="cntL"></span>
+    </div>
+    <textarea id="textL" spellcheck="false" placeholder="ここに貼り付け（Ctrl+V）。ファイルをドラッグしてもOK。&#10;名前やコメントが混ざっていても、項目だけを取り出して比べます。"></textarea>
+  </div>
+  <button type="button" class="swap" id="swapBtn" title="左右を入れ替え">⇄</button>
+  <div class="side">
+    <div class="sidehead">
+      <span class="tag">右</span><input type="text" id="nameR" value="照合先" aria-label="右の名前">
+      <button type="button" class="small openBtn" data-side="R">ファイルを開く</button>
+      <button type="button" class="small clrBtn" data-side="R">消す</button>
+      <span class="cnt" id="cntR"></span>
+    </div>
+    <textarea id="textR" spellcheck="false" placeholder="比べたい相手のリストを貼り付け。"></textarea>
+  </div>
+</div>
+<input type="file" id="fileInput" accept=".txt,.csv,.tsv,.text,.log,.md,.eml,.vcf,.docx,.xlsx,text/*" hidden>
+<div class="row">
+  <button type="button" id="sampleBtn">サンプルを入れる</button>
+  <span class="msg" id="fileMsg"></span>
+</div>
+
+<fieldset>
+  <legend>何を比べるか</legend>
+  <div class="opts">
+    <label>取り出す項目：
+      <select id="mode">
+        <option value="email">メールアドレス</option>
+        <option value="phone">電話番号</option>
+        <option value="url">URL</option>
+        <option value="number">数字の並び（社員番号・伝票番号など）</option>
+        <option value="line">1行＝1項目</option>
+        <option value="split">区切り文字で分ける（カンマ・タブなど）</option>
+        <option value="regex">自分で指定（正規表現）</option>
+      </select>
+    </label>
+    <span id="numberOpts" hidden><label><input type="number" id="minDigits" min="1" max="30" value="4"> 桁以上の数字</label></span>
+    <span id="splitOpts" hidden class="opts" style="gap:.2rem 1rem">
+      <span class="sub">改行のほかに：</span>
+      <label><input type="checkbox" id="sepComma" checked> カンマ・読点</label>
+      <label><input type="checkbox" id="sepTab" checked> タブ</label>
+      <label><input type="checkbox" id="sepSemi" checked> ; と |</label>
+      <label><input type="checkbox" id="sepSpace"> 空白</label>
+    </span>
+    <span id="regexOpts" hidden><input type="text" class="re" id="regex" placeholder="例: [A-Z]{2}-\d{4}" spellcheck="false" aria-label="正規表現"> <span class="sub">（ ）があればその中だけを項目にします</span></span>
+  </div>
+  <div class="opts" id="lineOpts" hidden>
+    <label><input type="checkbox" id="stripBullet" checked> 行頭の番号・記号（1. ・ - など）を無視</label>
+    <label><input type="checkbox" id="stripParen"> かっこ内（（）【】[]）を無視</label>
+  </div>
+  <div class="opts"><span class="msg err" id="modeErr"></span></div>
+</fieldset>
+
+<fieldset>
+  <legend>同じとみなす範囲</legend>
+  <div class="opts">
+    <label><input type="checkbox" id="optCase" checked> 大文字・小文字を区別しない</label>
+    <label><input type="checkbox" id="optWidth" checked> 全角・半角を区別しない（＠や全角英数も拾う）</label>
+    <label><input type="checkbox" id="optSpace" checked> 空白の有無を区別しない</label>
+    <label><input type="checkbox" id="optKana"> ひらがな・カタカナを区別しない</label>
+    <label><input type="checkbox" id="optSymbol"> 記号（- _ . など）の有無を区別しない</label>
+    <label><input type="checkbox" id="optComment"> # や // で始まる行は飛ばす</label>
+  </div>
+  <div class="opts sub" id="modeNote"></div>
+</fieldset>
+
+<div id="result" hidden>
+  <div class="verdict" id="verdict"></div>
+  <div class="chips" id="chips"></div>
+  <div id="boxes"></div>
+
+  <h2>原文で確認</h2>
+  <div class="row">
+    <span class="legend"><span class="m both">両方にある</span><span class="m only">片方だけ</span><span class="m var">表記違いで一致</span><span class="m dup" style="color:inherit">重複（下線）</span><span style="background:var(--sus)">⚠ 取り出せなかったかも</span></span>
+    <label><input type="checkbox" id="hideNohit"> 項目の無い行を隠す</label>
+  </div>
+  <div class="orig">
+    <div class="origcol" id="origL"></div>
+    <div class="origcol" id="origR"></div>
+  </div>
+  <div class="row">
+    <button type="button" id="copyAllBtn">結果をすべてExcel用にコピー</button>
+    <span class="msg" id="copyMsg"></span>
+  </div>
+</div>
+
+<details>
+  <summary>使い方のコツ</summary>
+  <ul>
+    <li>左に「正しいリスト（名簿など）」、右に「実際に使ったリスト（送信先など）」を貼ると、<b>左だけ</b>＝漏れ、<b>右だけ</b>＝余分 になります。</li>
+    <li>「もしかして」は、片方にしか無い項目どうしで似ているものです。打ち間違い（- と _、1文字抜けなど）の発見に使えます。</li>
+    <li>原文の ⚠ の行は、@ があるのにメールアドレスとして取り出せなかった行です（「＠」の前後の空白、ドメインの書き間違いなど）。</li>
+    <li>Excelの列をそのままコピーして貼れます。ファイルは .txt / .csv、Word(.docx)、Excel(.xlsx・全シートの文字) を開けます。</li>
+    <li>項目が決まった形の文字（例: 2文字の英字＋4桁の数字）なら「自分で指定（正規表現）」を使います。例: <code>[A-Z]{2}-\d{4}</code>、<code>No\.(\d+)</code>（かっこ内の数字だけを比べる）。</li>
+    <li>貼った文章は保存されません。ページを閉じると消えます。</li>
+  </ul>
+</details>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const PREF_KEY = 'list-compare:settings';
+  const CHECKS = ['optCase', 'optWidth', 'optKana', 'optSpace', 'optSymbol', 'optComment', 'stripBullet', 'stripParen', 'sepComma', 'sepTab', 'sepSemi', 'sepSpace', 'hideNohit'];
+  const VALUES = ['mode', 'minDigits', 'regex', 'nameL', 'nameR'];
+  const MODE_NOTES = {
+    email: '名前・かっこ・「mailto:」・コメントが混ざっていても、メールアドレスだけを取り出します。',
+    phone: '数字だけにして比べます（03-1234-5678 と (03)1234-5678、+81 3… は同じ扱い）。10〜11桁のものを拾います。',
+    url: '末尾の「/」と、文末の句読点・かっこは無視します。',
+    number: '指定した桁数以上の連続した数字を拾います。日付や金額も拾うので、桁数で調整してください。',
+    line: '空の行は無視します。Excelの1列をそのまま貼るときに向いています。',
+    split: 'Excelの複数列を貼ると、すべてのセルが1項目ずつになります。',
+    regex: 'JavaScriptの正規表現です。（ ）でくくった部分があれば、その中だけを比べます。',
+  };
+
+  // ---------- 設定の保存（入力した文章は保存しない） ----------
+  function savePrefs() {
+    const p = {};
+    for (const id of CHECKS) p[id] = $(id).checked;
+    for (const id of VALUES) p[id] = $(id).value;
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch (_) {}
+  }
+  function loadPrefs() {
+    let p;
+    try { p = JSON.parse(localStorage.getItem(PREF_KEY) || 'null'); } catch (_) {}
+    if (!p) return;
+    for (const id of CHECKS) if (typeof p[id] === 'boolean') $(id).checked = p[id];
+    for (const id of VALUES) if (typeof p[id] === 'string') $(id).value = p[id];
+    if (!$('mode').value) $('mode').value = 'email';
+  }
+
+  // ---------- 取り出し ----------
+  // 1行を（必要なら）全角→半角にしつつ、元の行の位置との対応表を作る
+  function normLine(raw, nfkc) {
+    if (!nfkc) return { s: raw, map: null };
+    let s = '';
+    const map = [];
+    let i = 0;
+    for (const ch of raw) {
+      const n = ch.normalize('NFKC');
+      for (let k = 0; k < n.length; k++) map.push(i);
+      s += n;
+      i += ch.length;
+    }
+    map.push(raw.length);
+    return { s, map };
+  }
+  const RE_EMAIL = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g;
+  const RE_PHONE = /(?<![\d+])(?:\+81[-\s(]{0,2}\d{1,4}|\(?0\d{1,4}\)?)[-\s()]{0,2}\d{1,4}[-\s()]{0,2}\d{3,4}(?!\d)/g;
+  const RE_URL = /https?:\/\/[^\s<>"'`（）「」『』【】、。，]+/g;
+  const RE_BULLET = /^\s*(?:[(（]?\d{1,4}[)）.．、:：]|[・●○■□◆◇▪•*※-]|\d{1,4}\s)\s*/;
+  const RE_PAREN = /（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^[\]]*\]/g;
+
+  function buildFinder(o) {
+    const mode = o.mode;
+    if (mode === 'email' || mode === 'phone' || mode === 'url' || mode === 'number' || mode === 'regex') {
+      let re;
+      if (mode === 'email') re = RE_EMAIL;
+      else if (mode === 'phone') re = RE_PHONE;
+      else if (mode === 'url') re = RE_URL;
+      else if (mode === 'number') re = new RegExp(`(?<!\\d)\\d{${Math.max(1, Math.min(30, parseInt(o.minDigits, 10) || 1))},}(?!\\d)`, 'g');
+      else {
+        if (!o.regex) throw new Error('正規表現を入れてください。');
+        try { re = new RegExp(o.regex, 'gdu' + (o.optCase ? 'i' : '')); }
+        catch (e) {
+          try { re = new RegExp(o.regex, 'gd' + (o.optCase ? 'i' : '')); }
+          catch (e2) { throw new Error('正規表現の書き方に誤りがあります：' + e2.message); }
+        }
+      }
+      return (s) => {
+        const out = [];
+        re.lastIndex = 0;
+        let m;
+        while ((m = re.exec(s))) {
+          if (m[0] === '') { re.lastIndex++; continue; }
+          let st = m.index, txt = m[0];
+          if (mode === 'regex' && m.length > 1) {
+            const gi = m.findIndex((g, k) => k > 0 && g !== undefined);
+            if (gi < 0 || m[gi] === '') continue;
+            txt = m[gi]; st = m.indices[gi][0];
+          }
+          if (mode === 'email') { // 先頭・@直前のドットは前の文の句読点とみなして外す
+            const lead = txt.match(/^[.]+/);
+            if (lead) { st += lead[0].length; txt = txt.slice(lead[0].length); }
+            if (txt.startsWith('@')) continue;
+          }
+          if (mode === 'url') {
+            const t2 = txt.replace(/[.,;:!?)\]}'"]+$/, '');
+            txt = t2;
+          }
+          if (mode === 'phone') {
+            const d = txt.replace(/\D/g, '');
+            const ok = txt.startsWith('+') ? (d.length >= 11 && d.length <= 12) : (d.length >= 10 && d.length <= 11);
+            if (!ok) continue;
+            if (txt.startsWith('(') && !txt.includes(')')) { txt = txt.slice(1); st++; }
+            if (txt.endsWith(')') && !txt.includes('(')) txt = txt.slice(0, -1);
+          }
+          out.push({ s: st, e: st + txt.length, text: txt });
+        }
+        return out;
+      };
+    }
+    if (mode === 'line') {
+      return (s) => {
+        let t = s;
+        let off = 0;
+        if (o.stripBullet) { const b = t.match(RE_BULLET); if (b) { off = b[0].length; t = t.slice(off); } }
+        const body = t;
+        if (o.stripParen) t = t.replace(RE_PAREN, ' ');
+        t = t.trim();
+        if (!t) return [];
+        const lead = body.length - body.trimStart().length;
+        return [{ s: off + lead, e: off + body.trimEnd().length, text: t }];
+      };
+    }
+    // split
+    let cls = '\\n';
+    if (o.sepComma) cls += ',、，';
+    if (o.sepTab) cls += '\\t';
+    if (o.sepSemi) cls += ';；|｜';
+    if (o.sepSpace) cls += ' 　';
+    const re = new RegExp(`[^${cls}]+`, 'g');
+    return (s) => {
+      const out = [];
+      let m;
+      re.lastIndex = 0;
+      while ((m = re.exec(s))) {
+        let piece = m[0], st = m.index;
+        const lead = piece.length - piece.trimStart().length;
+        st += lead; piece = piece.trim();
+        if (o.stripBullet) { const b = piece.match(RE_BULLET); if (b) { st += b[0].length; piece = piece.slice(b[0].length); } }
+        let txt = piece.replace(/^["']|["']$/g, '');
+        if (o.stripParen) txt = txt.replace(RE_PAREN, ' ').trim();
+        if (txt) out.push({ s: st, e: st + piece.length, text: txt });
+      }
+      return out;
+    };
+  }
+
+  function makeKey(text, o) {
+    let k = text;
+    if (o.optWidth) k = k.normalize('NFKC');
+    if (o.mode === 'phone') {
+      let d = k.replace(/\D/g, '');
+      if (/^\s*\+/.test(k) && d.startsWith('81')) d = '0' + d.slice(2);
+      return d;
+    }
+    if (o.optCase) k = k.toLowerCase();
+    if (o.optKana) k = k.replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+    if (o.optSpace) k = k.replace(/\s+/g, '');
+    else k = k.replace(/\s+/g, ' ').trim();
+    if (o.mode === 'url') k = k.replace(/\/+$/, '');
+    if (o.optSymbol) k = k.replace(/[^\p{L}\p{N}]/gu, '');
+    return k;
+  }
+
+  function extract(text, o, find) {
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    const items = [];
+    const rows = [];
+    lines.forEach((raw, li) => {
+      const row = { raw, spans: [], sus: false };
+      rows.push(row);
+      if (o.optComment && /^\s*(#|\/\/)/.test(raw)) { row.skipped = true; return; }
+      const { s, map } = normLine(raw, o.optWidth);
+      for (const h of find(s)) {
+        const key = makeKey(h.text, o);
+        if (!key) continue;
+        const rs = map ? map[h.s] : h.s, re = map ? map[h.e] : h.e;
+        // 表示は原文のまま（全角などの書き方の違いが見えるように）。行・区切りモードは整えた後の文字
+        const disp = (o.mode === 'line' || o.mode === 'split') ? h.text.trim() : raw.slice(rs, re).trim();
+        const it = { disp, key, line: li + 1, idx: items.length };
+        items.push(it);
+        row.spans.push({ s: rs, e: re, it });
+      }
+      if (o.mode === 'email' && !row.spans.length && /[@＠]/.test(raw)) row.sus = true;
+    });
+    return { items, rows };
+  }
+
+  // ---------- 似ている候補 ----------
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let best = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < best) best = cur[j];
+      }
+      if (best > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function findSimilar(keysA, keysB) {
+    const res = new Map();
+    if (!keysA.length || !keysB.length || keysA.length * keysB.length > 400000) return res;
+    for (const a of keysA) {
+      let best = null;
+      for (const b of keysB) {
+        const len = Math.max(a.length, b.length);
+        const max = Math.max(1, Math.min(3, Math.floor(len * 0.2)));
+        const d = lev(a, b, max);
+        if (d <= max && (!best || d < best.d)) best = { key: b, d };
+      }
+      if (best) res.set(a, best);
+    }
+    return res;
+  }
+  // 違う部分に印を付ける（共通の先頭・末尾以外）
+  function markDiff(a, b) {
+    let p = 0;
+    while (p < a.length && p < b.length && a[p] === b[p]) p++;
+    let q = 0;
+    while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+    const f = (s) => esc(s.slice(0, p)) + (s.length - p - q > 0 ? '<mark>' + esc(s.slice(p, s.length - q)) + '</mark>' : '<mark>&#8203;</mark>') + esc(s.slice(s.length - q));
+    return [f(a), f(b)];
+  }
+
+  // ---------- 照合 ----------
+  let last = null;
+  function opts() {
+    const o = {};
+    for (const id of CHECKS) o[id] = $(id).checked;
+    for (const id of VALUES) o[id] = $(id).value;
+    return o;
+  }
+  function group(items) {
+    const m = new Map();
+    for (const it of items) { if (!m.has(it.key)) m.set(it.key, []); m.get(it.key).push(it); }
+    return m;
+  }
+  function run() {
+    const o = opts();
+    $('modeErr').textContent = '';
+    const tL = $('textL').value, tR = $('textR').value;
+    if (!tL.trim() && !tR.trim()) { $('result').hidden = true; $('cntL').textContent = $('cntR').textContent = ''; last = null; return; }
+    let find;
+    try { find = buildFinder(o); } catch (e) { $('modeErr').textContent = e.message; $('result').hidden = true; return; }
+    const L = extract(tL, o, find), R = extract(tR, o, find);
+    const gL = group(L.items), gR = group(R.items);
+    const onlyL = [], onlyR = [], both = [], variants = [], dups = [];
+    for (const [k, arr] of gL) {
+      if (gR.has(k)) {
+        const r = gR.get(k);
+        both.push({ key: k, L: arr, R: r });
+        const forms = new Set(arr.map((x) => x.disp).concat(r.map((x) => x.disp)));
+        if (forms.size > 1) variants.push({ key: k, L: arr, R: r });
+      } else onlyL.push({ key: k, L: arr });
+    }
+    for (const [k, arr] of gR) if (!gL.has(k)) onlyR.push({ key: k, R: arr });
+    for (const [side, g] of [['L', gL], ['R', gR]]) for (const [k, arr] of g) if (arr.length > 1) dups.push({ side, key: k, arr });
+    const simL = findSimilar(onlyL.map((x) => x.key), onlyR.map((x) => x.key));
+    const simR = findSimilar(onlyR.map((x) => x.key), onlyL.map((x) => x.key));
+    const status = new Map(); // item -> class
+    for (const x of both) for (const it of x.L.concat(x.R)) status.set(it, 'both');
+    for (const x of variants) for (const it of x.L.concat(x.R)) status.set(it, 'var');
+    for (const x of onlyL) for (const it of x.L) status.set(it, 'only');
+    for (const x of onlyR) for (const it of x.R) status.set(it, 'only');
+    const dupSet = new Set(dups.flatMap((d) => d.arr));
+    last = { o, L, R, gL, gR, onlyL, onlyR, both, variants, dups, simL, simR, status, dupSet };
+    render();
+  }
+
+  function render() {
+    const { o, L, R, gL, gR, onlyL, onlyR, both, variants, dups, simL, simR, status, dupSet } = last;
+    const nL = esc(o.nameL || '左'), nR = esc(o.nameR || '右');
+    const susL = L.rows.filter((r) => r.sus).length, susR = R.rows.filter((r) => r.sus).length;
+    $('cntL').textContent = `${L.items.length}件（${gL.size}種類）` + (susL ? ` ⚠${susL}行` : '');
+    $('cntR').textContent = `${R.items.length}件（${gR.size}種類）` + (susR ? ` ⚠${susR}行` : '');
+    $('result').hidden = false;
+
+    const v = $('verdict');
+    if (!L.items.length || !R.items.length) {
+      v.className = 'verdict none';
+      v.textContent = !L.items.length && !R.items.length ? '項目が見つかりません。「取り出す項目」を確認してください。' : `${!L.items.length ? '左' : '右'}から項目が見つかりません。`;
+    } else if (!onlyL.length && !onlyR.length) {
+      v.className = 'verdict good';
+      v.textContent = `✓ 過不足なし：${both.length}種類すべてが両方にあります` + (variants.length ? `（うち${variants.length}件は書き方が違います）` : '') + (susL + susR ? `　※⚠の行を確認してください` : '');
+    } else {
+      v.className = 'verdict bad';
+      v.textContent = `✗ 違いあり：${o.nameL || '左'}だけ ${onlyL.length}件 ／ ${o.nameR || '右'}だけ ${onlyR.length}件`;
+    }
+
+    const chipDefs = [
+      ['bxOnlyL', `${o.nameL || '左'}だけ（右に無い）`, onlyL.length],
+      ['bxOnlyR', `${o.nameR || '右'}だけ（左に無い）`, onlyR.length],
+      ['bxVar', '表記違いで一致', variants.length],
+      ['bxDup', '重複', dups.length],
+      ['bxBoth', '両方にある', both.length],
+    ];
+    $('chips').innerHTML = chipDefs.map(([id, label, n]) => `<button type="button" class="chip${n ? '' : ' zero'}" data-go="${id}">${esc(label)}<b>${n}</b></button>`).join('');
+
+    const lines = (arr, side) => arr.map((it) => `<a class="jump" data-side="${side}" data-line="${it.line}">${it.line}</a>`).join(', ');
+    const forms = (arr) => [...new Set(arr.map((x) => x.disp))].map(esc).join('<br>');
+    const box = (id, title, note, head, rows, emptyMsg) => `<div class="box" id="${id}"><div class="head"><h3>${title}</h3><span class="note">${note}</span><span class="btns">${rows.length ? `<button type="button" class="small" data-copy="${id}">値をコピー</button>` : ''}</span></div>` +
+      (rows.length ? `<div class="tablewrap"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<div class="empty">${emptyMsg}</div>`) + '</div>';
+
+    const rowOnly = (x, side, sims, gOther, otherSide) => {
+      const arr = x[side];
+      const s = sims.get(x.key);
+      let hint = '';
+      let val = forms(arr);
+      if (s) {
+        const other = gOther.get(s.key);
+        const [ma, mb] = markDiff(arr[0].disp, other[0].disp);
+        val = ma;
+        hint = `<span class="hint">${mb}（${s.d}文字違い・${otherSide === 'L' ? nL : nR} ${lines(other, otherSide)}行目）</span>`;
+      }
+      return `<tr><td class="v">${val}</td><td class="ln">${lines(arr, side)}</td><td>${hint}</td></tr>`;
+    };
+    let html = '';
+    html += box('bxOnlyL', `${nL}にあって ${nR}に無い`, '漏れの候補', ['値', `${nL}の行`, 'もしかして'], onlyL.map((x) => rowOnly(x, 'L', simL, gR, 'R')), 'ありません。');
+    html += box('bxOnlyR', `${nR}にあって ${nL}に無い`, '余分・追加の候補', ['値', `${nR}の行`, 'もしかして'], onlyR.map((x) => rowOnly(x, 'R', simR, gL, 'L')), 'ありません。');
+    html += box('bxVar', '表記違いで一致したもの', '「同じとみなす範囲」の設定で同じと判定。念のため確認を', [`${nL}の書き方`, '行', `${nR}の書き方`, '行'],
+      variants.map((x) => `<tr><td class="v">${forms(x.L)}</td><td class="ln">${lines(x.L, 'L')}</td><td class="v">${forms(x.R)}</td><td class="ln">${lines(x.R, 'R')}</td></tr>`), 'ありません。');
+    html += box('bxDup', '重複', '同じ側に2回以上出てくるもの', ['値', 'どちら', '回数', '行'],
+      dups.map((d) => `<tr><td class="v">${forms(d.arr)}</td><td>${d.side === 'L' ? nL : nR}</td><td class="ln">${d.arr.length}</td><td class="ln">${lines(d.arr, d.side)}</td></tr>`), 'ありません。');
+    html += `<details class="box" id="bxBothWrap"><summary style="cursor:pointer;font-weight:600;padding:.3rem 0">両方にあるもの（${both.length}種類）</summary>` +
+      box('bxBoth', '', '', ['値', `${nL}の行`, `${nR}の行`], both.map((x) => `<tr><td class="v">${forms(x.L)}</td><td class="ln">${lines(x.L, 'L')}</td><td class="ln">${lines(x.R, 'R')}</td></tr>`), 'ありません。') + '</details>';
+    $('boxes').innerHTML = html;
+
+    // 原文
+    for (const [side, X, name] of [['L', L, nL], ['R', R, nR]]) {
+      const out = [`<div class="t">${side === 'L' ? '左' : '右'}：${name}</div>`];
+      X.rows.forEach((row, i) => {
+        let tx = '', p = 0;
+        const sp = row.spans.slice().sort((a, b) => a.s - b.s);
+        for (const s of sp) {
+          if (s.s < p) continue;
+          tx += esc(row.raw.slice(p, s.s));
+          const cls = status.get(s.it) || 'both';
+          tx += `<span class="m ${cls}${dupSet.has(s.it) ? ' dup' : ''}">${esc(row.raw.slice(s.s, s.e))}</span>`;
+          p = s.e;
+        }
+        tx += esc(row.raw.slice(p));
+        out.push(`<div class="ol${row.spans.length ? '' : ' nohit'}${row.sus ? ' sus' : ''}" id="ol${side}${i + 1}"><span class="no">${i + 1}</span><span class="tx">${tx || ' '}</span></div>`);
+      });
+      $('orig' + side).innerHTML = out.join('');
+    }
+  }
+
+  // ---------- コピー ----------
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (_) { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; }
+  }
+  const first = (arr) => arr[0].disp;
+  function valuesOf(id) {
+    const x = last;
+    if (id === 'bxOnlyL') return x.onlyL.map((y) => first(y.L));
+    if (id === 'bxOnlyR') return x.onlyR.map((y) => first(y.R));
+    if (id === 'bxVar') return x.variants.map((y) => first(y.L) + '\t' + first(y.R));
+    if (id === 'bxDup') return x.dups.map((d) => first(d.arr));
+    if (id === 'bxBoth') return x.both.map((y) => first(y.L));
+    return [];
+  }
+  $('boxes').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]');
+    if (b) { const vals = valuesOf(b.dataset.copy); const ok = await copyText(vals.join('\n')); b.textContent = ok ? `${vals.length}件コピーしました` : 'コピーできませんでした'; setTimeout(() => { b.textContent = '値をコピー'; }, 1800); }
+  });
+  $('copyAllBtn').addEventListener('click', async () => {
+    if (!last) return;
+    const x = last, nl = x.o.nameL || '左', nr = x.o.nameR || '右';
+    const ln = (arr) => (arr || []).map((i) => i.line).join(',');
+    const rows = [['区分', `${nl}の値`, `${nl}の行`, `${nr}の値`, `${nr}の行`, '備考'].join('\t')];
+    for (const y of x.onlyL) { const s = x.simL.get(y.key); rows.push([`${nl}だけ`, first(y.L), ln(y.L), '', '', s ? `もしかして ${first(x.gR.get(s.key))}` : ''].join('\t')); }
+    for (const y of x.onlyR) { const s = x.simR.get(y.key); rows.push([`${nr}だけ`, '', '', first(y.R), ln(y.R), s ? `もしかして ${first(x.gL.get(s.key))}` : ''].join('\t')); }
+    for (const y of x.both) {
+      const isVar = x.variants.includes(y);
+      const dl = y.L.length > 1 ? `${nl}で${y.L.length}回` : '', dr = y.R.length > 1 ? `${nr}で${y.R.length}回` : '';
+      rows.push([isVar ? '表記違いで一致' : '一致', first(y.L), ln(y.L), first(y.R), ln(y.R), [dl, dr].filter(Boolean).join('・')].join('\t'));
+    }
+    $('copyMsg').textContent = (await copyText(rows.join('\n'))) ? `${rows.length - 1}行をコピーしました。Excelに貼り付けできます。` : 'コピーできませんでした。';
+  });
+
+  // ---------- 移動 ----------
+  document.addEventListener('click', (e) => {
+    const j = e.target.closest('a.jump');
+    if (j) {
+      const el = $('ol' + j.dataset.side + j.dataset.line);
+      if (el) {
+        if (el.classList.contains('nohit')) document.body.classList.remove('hide-nohit');
+        const col = el.parentElement;
+        col.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        col.scrollTop = el.offsetTop - col.clientHeight / 3;
+        el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600);
+      }
+      return;
+    }
+    const c = e.target.closest('[data-go]');
+    if (c) {
+      const id = c.dataset.go;
+      if (id === 'bxBoth') $('bxBothWrap').open = true;
+      $(id === 'bxBoth' ? 'bxBothWrap' : id).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  // ---------- ファイルを開く（ブラウザ内で読むだけ） ----------
+  function decodeText(buf) {
+    const u8 = new Uint8Array(buf);
+    if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
+    if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); }
+    catch (e) { return new TextDecoder('shift_jis').decode(u8); }
+  }
+  async function unzip(buf, want) { // want(name) が true のファイルを { name: text } で返す
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) { if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
+    if (eocd < 0) throw new Error('zip');
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const out = {};
+    for (let k = 0; k < count; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      const off = dv.getUint32(p + 42, true);
+      const fname = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+      if (want(fname)) {
+        const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+        const data = u8.subarray(start, start + csize);
+        if (method === 0) out[fname] = new TextDecoder().decode(data);
+        else if (method === 8) out[fname] = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      }
+      p += 46 + nlen + xlen + clen;
+    }
+    return out;
+  }
+  const xml = (s) => new DOMParser().parseFromString(s, 'application/xml');
+  function docxText(s) {
+    const lines = [];
+    for (const p of xml(s).getElementsByTagNameNS('*', 'p')) {
+      let t = '';
+      const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType !== 1) continue; if (c.localName === 't') t += c.textContent; else if (c.localName === 'tab') t += '\t'; else if (c.localName === 'br') t += '\n'; else if (c.localName !== 'del' && c.localName !== 'instrText' && c.localName !== 'p') walk(c); } };
+      walk(p);
+      lines.push(t);
+    }
+    return lines.join('\n');
+  }
+  function xlsxText(files) {
+    const ss = [];
+    if (files['xl/sharedStrings.xml']) for (const si of xml(files['xl/sharedStrings.xml']).getElementsByTagNameNS('*', 'si')) ss.push([...si.getElementsByTagNameNS('*', 't')].map((t) => t.textContent).join(''));
+    const sheets = Object.keys(files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
+    const out = [];
+    for (const n of sheets) {
+      if (sheets.length > 1) out.push(`---- シート${n.match(/sheet(\d+)/)[1]} ----`);
+      for (const row of xml(files[n]).getElementsByTagNameNS('*', 'row')) {
+        const cells = [];
+        for (const c of row.getElementsByTagNameNS('*', 'c')) {
+          const t = c.getAttribute('t'), v = c.getElementsByTagNameNS('*', 'v')[0];
+          if (t === 's' && v) cells.push(ss[parseInt(v.textContent, 10)] || '');
+          else if (t === 'inlineStr') cells.push([...c.getElementsByTagNameNS('*', 't')].map((x) => x.textContent).join(''));
+          else cells.push(v ? v.textContent : '');
+        }
+        out.push(cells.join('\t').replace(/\t+$/, ''));
+      }
+    }
+    return out.join('\n');
+  }
+  async function loadFile(file, side) {
+    const name = file.name || '';
+    const ext = (name.match(/\.([^.]+)$/) || [, ''])[1].toLowerCase();
+    const msg = $('fileMsg');
+    try {
+      const buf = await file.arrayBuffer();
+      const isZip = buf.byteLength > 4 && new DataView(buf).getUint32(0, true) === 0x04034b50;
+      let text;
+      if (ext === 'xlsx' || (isZip && ext !== 'docx')) {
+        const f = await unzip(buf, (n) => n === 'xl/sharedStrings.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n) || n === 'word/document.xml');
+        text = f['word/document.xml'] ? docxText(f['word/document.xml']) : xlsxText(f);
+      } else if (ext === 'docx') {
+        text = docxText((await unzip(buf, (n) => n === 'word/document.xml'))['word/document.xml'] || '');
+      } else if (['xls', 'doc', 'pdf', 'msg'].includes(ext)) {
+        msg.textContent = `「${name}」の形式は開けません。.txt / .csv / .docx / .xlsx に保存し直すか、中身をコピーして貼ってください。`;
+        return;
+      } else text = decodeText(buf);
+      $('text' + side).value = text.replace(/\r\n?/g, '\n');
+      msg.textContent = `「${name}」を${side === 'L' ? '左' : '右'}に読み込みました。`;
+      run();
+    } catch (e) {
+      msg.textContent = `「${name}」を読み込めませんでした。中身をコピーして貼ってください。`;
+    }
+  }
+  let openSide = 'L';
+  for (const b of document.querySelectorAll('.openBtn')) b.addEventListener('click', () => { openSide = b.dataset.side; $('fileInput').value = ''; $('fileInput').click(); });
+  $('fileInput').addEventListener('change', () => { const f = $('fileInput').files[0]; if (f) loadFile(f, openSide); });
+  for (const side of ['L', 'R']) {
+    const ta = $('text' + side);
+    ta.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); ta.classList.add('drag'); } });
+    ta.addEventListener('dragleave', () => ta.classList.remove('drag'));
+    ta.addEventListener('drop', (e) => { ta.classList.remove('drag'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) { e.preventDefault(); loadFile(f, side); } });
+  }
+
+  // ---------- 操作 ----------
+  function syncMode() {
+    const m = $('mode').value;
+    $('numberOpts').hidden = m !== 'number';
+    $('splitOpts').hidden = m !== 'split';
+    $('regexOpts').hidden = m !== 'regex';
+    $('lineOpts').hidden = !(m === 'line' || m === 'split');
+    $('modeNote').textContent = MODE_NOTES[m] || '';
+    document.body.classList.toggle('hide-nohit', $('hideNohit').checked);
+  }
+  let timer = 0;
+  const later = () => { clearTimeout(timer); timer = setTimeout(run, 250); };
+  $('textL').addEventListener('input', later);
+  $('textR').addEventListener('input', later);
+  for (const id of CHECKS.concat(VALUES)) {
+    $(id).addEventListener('change', () => { syncMode(); savePrefs(); if (id === 'hideNohit') return; run(); });
+    if (id === 'regex' || id === 'minDigits' || id === 'nameL' || id === 'nameR') $(id).addEventListener('input', () => { savePrefs(); later(); });
+  }
+  for (const b of document.querySelectorAll('.clrBtn')) b.addEventListener('click', () => { $('text' + b.dataset.side).value = ''; $('fileMsg').textContent = ''; run(); });
+  $('swapBtn').addEventListener('click', () => {
+    const t = $('textL').value; $('textL').value = $('textR').value; $('textR').value = t;
+    const n = $('nameL').value; $('nameL').value = $('nameR').value; $('nameR').value = n;
+    savePrefs(); run();
+  });
+  $('sampleBtn').addEventListener('click', () => {
+    const at = '@';
+    $('mode').value = 'email';
+    $('nameL').value = '参加者名簿'; $('nameR').value = '送信先リスト';
+    $('textL').value = [
+      '# 研修 参加者名簿（12月）',
+      '1. 山田 太郎 <yamada.taro{at}example.com>',
+      '2. 佐藤 花子 sato.hanako{at}example.com（欠席連絡あり）',
+      '3. 鈴木 一郎 suzuki-ichiro{at}example.net',
+      '4. 高橋 美咲 takahashi.m{at}example.org',
+      '5. 田中 健　 tanaka.ken{at}example.com',
+      '6. 伊藤 さくら ito.sakura{at}example.com',
+      '7. 渡辺 誠　 watanabe.makoto {at} example.net ← 空白入り',
+    ].join('\n').replaceAll('{at}', at);
+    $('textR').value = [
+      '氏名,メール,備考',
+      '伊藤さくら,ITO.Sakura{at}example.com,',
+      '田中健,tanaka.ken{at}example.com,',
+      '山田太郎,"山田 太郎" <yamada.taro{at}example.com>,',
+      '鈴木一郎,suzuki_ichiro{at}example.net,',
+      '高橋美咲,takahashi.m＠ｅｘａｍｐｌｅ.org,全角で入力',
+      '中村翔,nakamura.sho{at}example.com,追加分',
+      '田中健,tanaka.ken{at}example.com,二重登録',
+    ].join('\n').replaceAll('{at}', at);
+    syncMode(); savePrefs(); run();
+  });
+
+  loadPrefs();
+  syncMode();
+  run();
+})();
+</script>
+</body>
+</html>
