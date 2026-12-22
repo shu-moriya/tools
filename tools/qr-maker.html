@@ -45,11 +45,46 @@
   pre.raw { text-align: left; white-space: pre-wrap; word-break: break-all; font-size: .8rem; background: #8881; padding: .4rem; border-radius: 6px; max-height: 8em; overflow: auto; margin: .3rem 0 0; }
   details summary { cursor: pointer; font-size: .85rem; text-align: left; }
   #printSheet { display: none; }
+  /* ---- 名刺の体裁（画面表示・印刷 共通） ---- */
+  .bcard { background: #fff; color: #222; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 4%; align-items: center; font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif; }
+  .bcard .org { font-weight: 600; }
+  .bcard .sub, .bcard .kana, .bcard .lines { color: #444; }
+  .bcard .name { font-weight: 700; letter-spacing: .08em; color: #111; }
+  .bcard .lines div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bcard .qrbox svg { display: block; width: 100%; height: 100%; }
+  .bcard .hint { color: #666; text-align: center; }
+  /* ---- スマホ名刺表示 ---- */
+  #cardView { position: fixed; inset: 0; z-index: 10; background: #f2f2f2; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3vmin; color-scheme: light; --cw: min(92vw, calc((100vh - 3.5rem) * 91 / 55)); }
+  #cardView[hidden] { display: none; }
+  #cardView .bcard { width: var(--cw); height: calc(var(--cw) * 55 / 91); border-radius: 2vmin; box-shadow: 0 1vmin 4vmin #0003; padding: calc(var(--cw) * .05) calc(var(--cw) * .055); font-size: calc(var(--cw) * .028); overflow: hidden; }
+  #cardView .bcard .name { font-size: 2.3em; margin: .25em 0 .05em; }
+  #cardView .bcard .org { font-size: 1.15em; }
+  #cardView .bcard .sub, #cardView .bcard .kana { font-size: .9em; }
+  #cardView .bcard .lines { font-size: .85em; margin-top: .7em; line-height: 1.55; }
+  #cardView .bcard .qrbox { width: calc(var(--cw) * 55 / 91 * .74); }
+  #cardView .bcard .hint { font-size: .7em; margin-top: .3em; }
+  @media (orientation: portrait) {
+    #cardView .bcard { width: 92vw; height: auto; max-height: calc(100vh - 6rem); grid-template-columns: 1fr; text-align: center; font-size: 4.2vw; padding: 7vw 6vw; }
+    #cardView .bcard .qrbox { width: min(72vw, calc(100vh - 26rem)); min-width: 50vw; margin: 4vw auto 0; }
+  }
+  #cardView .bar { margin-top: .8rem; display: flex; gap: .6rem; }
+  #cardView .bar button { background: #fff; color: #222; border-color: #bbb; font-size: 1rem; padding: .4rem 1.1rem; }
+  @media (orientation: landscape) { #cardView .note { display: none; } }
+  #cardView .note { color: #666; font-size: .8rem; margin-top: .4rem; text-align: center; }
   @media print {
-    @page { size: A4 portrait; margin: 10mm; }
+    @page { size: A4 portrait; margin: 0; }
     body { margin: 0; max-width: none; }
     body > *:not(#printSheet) { display: none !important; }
-    #printSheet { display: grid !important; width: 190mm; height: 277mm; }
+    #printSheet { display: grid !important; width: 210mm; height: 296mm; padding: 10mm; box-sizing: border-box; }
+    #printSheet.cards { padding: 0; position: relative; display: block !important; }
+    #printSheet.cards .bcard { position: absolute; width: 91mm; height: 55mm; padding: 4mm 3.5mm 4mm 6mm; font-size: 2.45mm; box-sizing: border-box; }
+    #printSheet.cards.cut .bcard { outline: .2mm dashed #bbb; outline-offset: -.1mm; }
+    #printSheet.cards .bcard .name { font-size: 5.6mm; margin: 1.6mm 0 .3mm; }
+    #printSheet.cards .bcard .org { font-size: 2.9mm; }
+    #printSheet.cards .bcard .sub, #printSheet.cards .bcard .kana { font-size: 2.3mm; }
+    #printSheet.cards .bcard .lines { margin-top: 2mm; line-height: 1.45; font-size: 2.3mm; }
+    #printSheet.cards .bcard .qrbox { width: 33mm; height: 33mm; }
+    #printSheet.cards .bcard .hint { font-size: 1.7mm; margin-top: .8mm; }
     #printSheet .cell { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; color: #000; }
     #printSheet.cut .cell { outline: .2mm dashed #999; outline-offset: -.1mm; }
     #printSheet svg { display: block; }
@@ -105,6 +140,8 @@
       <label for="vAdr">住所</label><input type="text" id="vAdr">
     </div>
     <p class="info">名刺や署名に。読み取るとスマホの連絡先に登録できます（vCard 3.0形式）。</p>
+    <label class="info" style="display:block"><input type="checkbox" id="vSave"> この連絡先をこの端末に保存する（次に開いたとき自動で入ります。ブラウザの中だけに保存され、どこにも送信されません）</label>
+    <p class="info">「名刺として全画面表示」で、スマホの画面を名刺のように相手へ差し出せます。保存しておけば、このページのURLの末尾に <code>#card</code> を付けたもの（…/qr-maker.html#card）をホーム画面に追加して、1タップで名刺を出せます。</p>
   </div>
   <div class="kindform" data-for="mail" hidden>
     <div class="form">
@@ -154,9 +191,14 @@
         <option value="3x4">12枚（3×4）</option>
         <option value="4x6">24枚（4×6）</option>
         <option value="5x8">40枚（5×8）</option>
+        <option value="card">名刺サイズ 10面（91×55mm）</option>
       </select></label>
       <label><input type="checkbox" id="cutLines" checked> 切り取り線</label>
       <button type="button" id="printBtn">印刷</button>
+    </div>
+    <div class="row" id="cardAdjust" hidden>
+      <label>位置の補正 右へ <input type="number" id="offX" value="0" step="0.5" style="width:4.5em"> mm</label>
+      <label>下へ <input type="number" id="offY" value="0" step="0.5" style="width:4.5em"> mm</label>
     </div>
     <p class="info" id="printInfo"></p>
   </fieldset>
@@ -168,6 +210,7 @@
     <button type="button" class="primary" id="savePng">PNGで保存</button>
     <button type="button" id="saveSvg">SVGで保存</button>
     <button type="button" id="copyImg">画像をコピー</button>
+    <button type="button" id="showCard">名刺として全画面表示</button>
   </div>
   <p class="msg" id="msg"></p>
   <p class="info" id="info"></p>
@@ -177,6 +220,12 @@
 </div>
 
 <div id="printSheet"></div>
+
+<div id="cardView" hidden role="dialog" aria-label="名刺の表示">
+  <div class="bcard" id="cardFace"></div>
+  <div class="bar"><button type="button" id="closeCard">閉じる</button></div>
+  <p class="note" id="cardNote">画面を相手に向けて、QRを読み取ってもらってください。</p>
+</div>
 
 <script>
 (() => {
@@ -373,7 +422,7 @@
         const fields = [ln, fn, v('vOrg'), v('vTel'), v('vMobile'), v('vMail')];
         if (!fields.some(Boolean)) return '';
         const L = ['BEGIN:VCARD', 'VERSION:3.0', `N:${escV(ln)};${escV(fn)};;;`, `FN:${escV([ln, fn].filter(Boolean).join(' ') || v('vOrg'))}`];
-        if (v('vLastK') || v('vFirstK')) L.push(`X-PHONETIC-LAST-NAME:${escV(v('vLastK'))}`, `X-PHONETIC-FIRST-NAME:${escV(v('vFirstK'))}`, `SORT-STRING:${escV(v('vLastK') + v('vFirstK'))}`);
+        if (v('vLastK') || v('vFirstK')) L.push(`X-PHONETIC-LAST-NAME:${escV(v('vLastK'))}`, `X-PHONETIC-FIRST-NAME:${escV(v('vFirstK'))}`);
         if (v('vOrg') || v('vDept')) L.push(`ORG:${escV(v('vOrg'))}` + (v('vDept') ? `;${escV(v('vDept'))}` : ''));
         if (v('vTitle')) L.push(`TITLE:${escV(v('vTitle'))}`);
         if (v('vTel')) L.push(`TEL;TYPE=WORK,VOICE:${v('vTel')}`);
@@ -509,11 +558,63 @@
     }, 'image/png');
   });
 
+  // ---------- 名刺の体裁 ----------
+  function cardFace(el, svg) {
+    el.replaceChildren();
+    const add = (parent, cls, text) => { if (!text) return null; const d = document.createElement('div'); d.className = cls; d.textContent = text; parent.appendChild(d); return d; };
+    const left = document.createElement('div'); left.className = 'txt';
+    if (kind === 'vcard') {
+      add(left, 'org', v('vOrg'));
+      add(left, 'sub', [v('vDept'), v('vTitle')].filter(Boolean).join('　'));
+      add(left, 'name', [v('vLast'), v('vFirst')].filter(Boolean).join(' '));
+      add(left, 'kana', [v('vLastK'), v('vFirstK')].filter(Boolean).join(' '));
+      const lines = document.createElement('div'); lines.className = 'lines';
+      for (const [label, id] of [['TEL', 'vTel'], ['携帯', 'vMobile'], ['Mail', 'vMail'], ['Web', 'vUrl'], ['', 'vAdr']]) if (v(id)) add(lines, '', (label ? label + '  ' : '') + v(id));
+      if (lines.childNodes.length) left.appendChild(lines);
+    } else {
+      add(left, 'name', $('caption').value.trim() || { url: 'URL', text: '', wifi: 'Wi-Fi', mail: 'メール', tel: '電話' }[kind]);
+      if (kind === 'wifi') add(left, 'sub', 'ネットワーク：' + $('ssid').value);
+      if (kind === 'url') add(left, 'sub', v('url'));
+    }
+    const right = document.createElement('div'); right.className = 'qrside';
+    const box = document.createElement('div'); box.className = 'qrbox'; box.innerHTML = svg; right.appendChild(box);
+    add(right, 'hint', kind === 'vcard' ? '読み取ると連絡先に登録できます' : '');
+    el.append(left, right);
+  }
+
+  // ---------- スマホ名刺表示 ----------
+  let wakeLock = null;
+  async function openCard() {
+    if (!need()) return;
+    const old = $('margin').value; $('margin').value = 2; // 画面表示は余白を少し詰める（白背景なので読み取りに支障なし）
+    cardFace($('cardFace'), svgOf(qr, { forPrint: true }));
+    $('margin').value = old;
+    $('cardView').hidden = false;
+    try { if (document.documentElement.requestFullscreen) await $('cardView').requestFullscreen(); } catch (e) { /* 全画面にできなくても表示は続ける */ }
+    try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { wakeLock = null; }
+  }
+  function closeCard() {
+    $('cardView').hidden = true;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    if (location.hash === '#card') history.replaceState(null, '', location.pathname + location.search);
+  }
+  $('showCard').addEventListener('click', openCard);
+  $('closeCard').addEventListener('click', closeCard);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('cardView').hidden) closeCard(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !$('cardView').hidden && !$('cardView').dataset.keep) closeCard(); });
+
   // ---------- 印刷 ----------
   function updatePrintInfo() {
+    $('cardAdjust').hidden = $('layout').value !== 'card';
     if (!qr) { $('printInfo').textContent = ''; return; }
+    if ($('layout').value === 'card') {
+      const modMm = 33 / (qr.size + 4);
+      $('printInfo').textContent = `A4の名刺用紙（10面・91×55mm、上下11mm・左右14mm）に合わせて印刷します。QRは約33mm角（1マス約${modMm.toFixed(2)}mm）。印刷の設定で「倍率100%（実際のサイズ）」を選んでください。` + (kind !== 'vcard' ? '名刺の体裁は「連絡先」で入力した内容から作ります。' : '') + (modMm < 0.4 ? '中身が多くQRが細かいため、読み取れないおそれがあります。項目（住所・ホームページなど）を減らすか、誤り訂正を「L」にしてください。' : '');
+      return null;
+    }
     const [c, r] = $('layout').value.split('x').map(Number);
-    const cellW = 190 / c, cellH = 277 / r;
+    const cellW = 190 / c, cellH = 276 / r;
     const capLines = $('caption').value.trim() ? $('caption').value.trim().split('\n').length : 0;
     const fontMm = Math.max(2.5, Math.min(cellW, cellH) * (+$('capSize').value) * 0.8);
     const side = Math.min(cellW * 0.86, cellH * 0.86 - (capLines ? capLines * fontMm * 1.3 + 1.5 : 0));
@@ -521,9 +622,27 @@
     $('printInfo').textContent = `1枚あたりのQRは約${side.toFixed(0)}mm角（1マス約${modMm.toFixed(2)}mm）。` + (modMm < 0.35 ? '細かすぎて読み取れないおそれがあります。枚数を減らしてください。' : modMm < 0.5 ? 'やや細かめです。印刷後に読み取りを確認してください。' : '');
     return { c, r, cellW, cellH, side, fontMm };
   }
+  function printCards() {
+    const sheet = $('printSheet');
+    sheet.className = 'cards' + ($('cutLines').checked ? ' cut' : '');
+    sheet.style.gridTemplateColumns = sheet.style.gridTemplateRows = '';
+    const ox = +$('offX').value || 0, oy = +$('offY').value || 0;
+    const old = $('margin').value; $('margin').value = 2; // 名刺の白地があるので余白は2マスに詰めてQRを大きくする
+    const svg = svgOf(qr, { forPrint: true });
+    $('margin').value = old;
+    const cards = [];
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 2; c++) {
+      const el = document.createElement('div'); el.className = 'bcard';
+      el.style.left = (14 + c * 91 + ox) + 'mm'; el.style.top = (11 + r * 55 + oy) + 'mm';
+      cardFace(el, svg); cards.push(el);
+    }
+    sheet.replaceChildren(...cards);
+    window.print();
+  }
   $('printBtn').addEventListener('click', () => {
     if (!need()) return;
     const p = updatePrintInfo();
+    if (!p) { printCards(); return; }
     const sheet = $('printSheet');
     sheet.className = $('cutLines').checked ? 'cut' : '';
     sheet.style.gridTemplateColumns = `repeat(${p.c}, ${p.cellW}mm)`;
@@ -563,12 +682,34 @@
     if (o.kind) { const b = document.querySelector(`.kinds button[data-kind="${o.kind}"]`); if (b) b.click(); }
   }
   // 入力内容（URL・パスワードなど）は保存しません。保存するのは見た目の設定だけです。
+  // 例外：連絡先は「この端末に保存する」にチェックしたときだけ保存します。
+  const VC_IDS = ['vLast', 'vFirst', 'vLastK', 'vFirstK', 'vOrg', 'vDept', 'vTitle', 'vTel', 'vMobile', 'vMail', 'vUrl', 'vAdr'];
+  function saveContact() {
+    try {
+      if ($('vSave').checked) { const o = {}; for (const id of VC_IDS) o[id] = $(id).value; localStorage.setItem(KEY + 'contact', JSON.stringify(o)); }
+      else localStorage.removeItem(KEY + 'contact');
+    } catch (e) { /* 保存できない環境では何もしない */ }
+  }
+  (function loadContact() {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(KEY + 'contact')); } catch (e) { o = null; }
+    if (!o) return;
+    for (const id of VC_IDS) if (o[id] != null) $(id).value = o[id];
+    $('vSave').checked = true;
+  })();
+  document.addEventListener('input', (e) => { if (e.target.closest('[data-for=vcard]')) saveContact(); });
+  $('vSave').addEventListener('change', saveContact);
   document.addEventListener('input', (e) => { if (e.target.closest('.layout')) render(); });
   document.addEventListener('change', (e) => { if (e.target.closest('.layout')) render(); });
   $('url').addEventListener('blur', () => { $('url').value = $('url').value.trim(); });
 
   loadPrefs();
   render();
+  // ホーム画面のブックマークなどで「…/qr-maker.html#card」を開くと、保存した連絡先の名刺をすぐ表示
+  if (location.hash === '#card' && $('vSave').checked) {
+    document.querySelector('.kinds button[data-kind="vcard"]').click();
+    if (qr) { $('cardView').dataset.keep = '1'; openCard().then(() => { delete $('cardView').dataset.keep; }); }
+  }
   window.__qr = { encodeQR, capacityBytes };
 })();
 </script>
