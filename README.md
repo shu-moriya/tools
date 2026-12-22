@@ -11,6 +11,7 @@ GitHub Pages で公開しています（URLを知っている人だけがアク�
 | `tools/` | 各ツールのHTML（1ツール1ファイル） |
 | `templates/tool-template.html` | 新しいツールを作るときのひな形（安全設定入り） |
 | `scripts/check_tools.py` | 公開前の安全チェック（GitHub上で自動実行） |
+| `scripts/pdf-libs/` | 「PDFで資料づくりツール」に埋め込む部品（PDF.js・jsPDF）の版の記録と入れ替え用の道具。`package.json` の版を変えて `npm ci --ignore-scripts && npm run build` |
 | `scripts/update_security_news.py` | セキュリティ情報まとめの記事収集（GitHub Actions「セキュリティ情報の自動更新」が1日4回実行。新着があるときだけコミット。情報源は先頭の `FEEDS` で増減） |
 | `scripts/test_url_checker.mjs` / `tests/url-checker-cases.json` | URL危険サインチェッカーの判定テスト（GitHub上で自動実行。例を足すときはJSONに1件追加） |
 

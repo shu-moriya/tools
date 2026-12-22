@@ -10,3 +10,5 @@ sstoo@gmail.com
 steven@twelvetone.tv
 u-jussi@suomi24.fi
 youssef.beddad@gmail.com
+# pdf.js に含まれる圧縮用の辞書データの一部が、たまたまメールアドレスの形に見えるもの（実在の宛先ではない）
+jm@kbswfq.pkbgltMlwbaof
