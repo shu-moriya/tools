@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>QRコードメーカー</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1; --warn: #c33; }
+  @media (prefers-color-scheme: dark) { :root { --warn: #ff7b7b; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1000px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  button { font: inherit; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: .25rem .45rem; }
+  input[type=color] { padding: 0; width: 2.4rem; height: 1.9rem; }
+  textarea { width: 100%; min-height: 5.5em; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.2rem; align-items: start; }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+  .kinds { display: flex; gap: .3rem; flex-wrap: wrap; margin-bottom: .6rem; }
+  .kinds button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .45rem .7rem; align-items: center; }
+  .form label { font-size: .9rem; }
+  .form input[type=text], .form input[type=password], .form input[type=email], .form input[type=tel], .form input[type=url] { width: 100%; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .9rem .7rem; margin: .8rem 0; }
+  legend { font-weight: 600; padding: 0 .3rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .45rem 0; }
+  .preview { position: sticky; top: 1rem; border: 1px solid var(--line); border-radius: 10px; padding: .8rem; text-align: center; }
+  .preview .stage { background: repeating-conic-gradient(#8882 0% 25%, transparent 0% 50%) 50% / 16px 16px; border-radius: 6px; padding: .5rem; }
+  #qrCanvas { max-width: 100%; height: auto; image-rendering: pixelated; }
+  .info { font-size: .85rem; color: var(--muted); margin: .4rem 0; text-align: left; }
+  .warn { font-size: .85rem; color: var(--warn); text-align: left; }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .btns { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; margin-top: .5rem; }
+  pre.raw { text-align: left; white-space: pre-wrap; word-break: break-all; font-size: .8rem; background: #8881; padding: .4rem; border-radius: 6px; max-height: 8em; overflow: auto; margin: .3rem 0 0; }
+  details summary { cursor: pointer; font-size: .85rem; text-align: left; }
+  #printSheet { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    body { margin: 0; max-width: none; }
+    body > *:not(#printSheet) { display: none !important; }
+    #printSheet { display: grid !important; width: 190mm; height: 277mm; }
+    #printSheet .cell { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; color: #000; }
+    #printSheet.cut .cell { outline: .2mm dashed #999; outline-offset: -.1mm; }
+    #printSheet svg { display: block; }
+    #printSheet .cap { text-align: center; line-height: 1.3; margin-top: 1.5mm; white-space: pre-wrap; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>QRコードメーカー</h1>
+<p class="lead">URL・文章・Wi-Fi・連絡先からQRコードを作ります。PNG・SVGで保存、画像としてコピー、説明文付きでA4に並べて印刷できます。このツールはブラウザ内だけで動作し、入力内容はどこにも送信されません（一般的なQR作成サイトと違い、URLやパスワードが外部のサーバーに渡りません）。</p>
+
+<div class="layout">
+<div>
+  <div class="kinds" role="group" aria-label="QRコードの中身">
+    <button type="button" data-kind="url" aria-pressed="true">URL</button>
+    <button type="button" data-kind="text" aria-pressed="false">文章</button>
+    <button type="button" data-kind="wifi" aria-pressed="false">Wi-Fi</button>
+    <button type="button" data-kind="vcard" aria-pressed="false">連絡先</button>
+    <button type="button" data-kind="mail" aria-pressed="false">メール</button>
+    <button type="button" data-kind="tel" aria-pressed="false">電話</button>
+  </div>
+
+  <div class="kindform" data-for="url">
+    <div class="form">
+      <label for="url">URL</label><input type="url" id="url" placeholder="https://example.com/form" spellcheck="false">
+    </div>
+    <p class="info">アンケートやオンライン会議のURLなど。貼り付けると前後の空白は自動で取り除きます。</p>
+  </div>
+  <div class="kindform" data-for="text" hidden>
+    <textarea id="text" placeholder="読み取ると表示される文章"></textarea>
+  </div>
+  <div class="kindform" data-for="wifi" hidden>
+    <div class="form">
+      <label for="ssid">ネットワーク名（SSID）</label><input type="text" id="ssid" spellcheck="false" autocomplete="off">
+      <label for="wpass">パスワード</label><input type="text" id="wpass" spellcheck="false" autocomplete="off">
+      <label for="wsec">暗号化</label><select id="wsec"><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">なし</option></select>
+      <span></span><label><input type="checkbox" id="whidden"> ステルス（SSIDを隠している）</label>
+    </div>
+    <p class="warn">このQRを読み取った人は誰でもパスワードがわかります。来客用のネットワークに使い、掲示する場所に注意してください。</p>
+  </div>
+  <div class="kindform" data-for="vcard" hidden>
+    <div class="form">
+      <label for="vLast">氏名</label><span class="row" style="margin:0"><input type="text" id="vLast" placeholder="姓" size="8"><input type="text" id="vFirst" placeholder="名" size="8"></span>
+      <label for="vLastK">ふりがな</label><span class="row" style="margin:0"><input type="text" id="vLastK" placeholder="せい" size="8"><input type="text" id="vFirstK" placeholder="めい" size="8"></span>
+      <label for="vOrg">会社・団体</label><input type="text" id="vOrg">
+      <label for="vDept">部署</label><input type="text" id="vDept">
+      <label for="vTitle">役職</label><input type="text" id="vTitle">
+      <label for="vTel">電話</label><input type="tel" id="vTel">
+      <label for="vMobile">携帯</label><input type="tel" id="vMobile">
+      <label for="vMail">メール</label><input type="email" id="vMail" spellcheck="false">
+      <label for="vUrl">ホームページ</label><input type="url" id="vUrl" spellcheck="false">
+      <label for="vAdr">住所</label><input type="text" id="vAdr">
+    </div>
+    <p class="info">名刺や署名に。読み取るとスマホの連絡先に登録できます（vCard 3.0形式）。</p>
+  </div>
+  <div class="kindform" data-for="mail" hidden>
+    <div class="form">
+      <label for="mTo">宛先</label><input type="email" id="mTo" spellcheck="false">
+      <label for="mSub">件名</label><input type="text" id="mSub">
+      <label for="mBody">本文</label><textarea id="mBody" style="min-height:3.5em"></textarea>
+    </div>
+    <p class="info">読み取るとメール作成画面が開きます（申込・問い合わせ用など）。</p>
+  </div>
+  <div class="kindform" data-for="tel" hidden>
+    <div class="form"><label for="tNum">電話番号</label><input type="tel" id="tNum"></div>
+    <p class="info">読み取ると電話をかける画面が開きます。</p>
+  </div>
+
+  <fieldset>
+    <legend>見た目</legend>
+    <div class="row">
+      <label>誤り訂正
+        <select id="ecl">
+          <option value="L">L（7%・小さく）</option>
+          <option value="M" selected>M（15%・標準）</option>
+          <option value="Q">Q（25%）</option>
+          <option value="H">H（30%・汚れに強い）</option>
+        </select></label>
+      <label>1マス <input type="number" id="scale" value="10" min="2" max="40" style="width:4em"> px</label>
+      <label>余白 <input type="number" id="margin" value="4" min="0" max="10" style="width:3.5em"> マス</label>
+    </div>
+    <div class="row">
+      <label>色 <input type="color" id="fg" value="#000000"></label>
+      <label>背景 <input type="color" id="bg" value="#ffffff"></label>
+      <label><input type="checkbox" id="transparent"> 背景を透明に（PNG・SVG）</label>
+    </div>
+    <div class="row">
+      <label style="flex:1">QRの下の説明文 <input type="text" id="caption" placeholder="例：アンケートはこちら" style="width:100%"></label>
+      <label>文字 <select id="capSize"><option value="0.07">小</option><option value="0.09" selected>中</option><option value="0.12">大</option></select></label>
+    </div>
+    <p class="info">余白（クワイエットゾーン）は4マスが規格の推奨です。薄い色や背景より暗い色を「背景」にすると読めないことがあります。</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>A4に並べて印刷</legend>
+    <div class="row">
+      <label>枚数 <select id="layout">
+        <option value="1x1">1枚（大きく）</option>
+        <option value="2x2">4枚（2×2）</option>
+        <option value="2x3" selected>6枚（2×3）</option>
+        <option value="3x4">12枚（3×4）</option>
+        <option value="4x6">24枚（4×6）</option>
+        <option value="5x8">40枚（5×8）</option>
+      </select></label>
+      <label><input type="checkbox" id="cutLines" checked> 切り取り線</label>
+      <button type="button" id="printBtn">印刷</button>
+    </div>
+    <p class="info" id="printInfo"></p>
+  </fieldset>
+</div>
+
+<div class="preview">
+  <div class="stage"><canvas id="qrCanvas" width="1" height="1" aria-label="QRコードのプレビュー"></canvas></div>
+  <div class="btns">
+    <button type="button" class="primary" id="savePng">PNGで保存</button>
+    <button type="button" id="saveSvg">SVGで保存</button>
+    <button type="button" id="copyImg">画像をコピー</button>
+  </div>
+  <p class="msg" id="msg"></p>
+  <p class="info" id="info"></p>
+  <div id="warns"></div>
+  <details><summary>QRに入る文字列を見る</summary><pre class="raw" id="raw"></pre></details>
+</div>
+</div>
+
+<div id="printSheet"></div>
+
+<script>
+(() => {
+  'use strict';
+  // =====================================================================
+  //  QRコード生成（JIS X 0510 / ISO/IEC 18004 のバイトモード。外部ライブラリなし）
+  // =====================================================================
+  const ECL = { L: { ord: 0, bits: 1 }, M: { ord: 1, bits: 0 }, Q: { ord: 2, bits: 3 }, H: { ord: 3, bits: 2 } };
+  const ECC_PER_BLOCK = [
+    [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+    [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+  ];
+  const NUM_BLOCKS = [
+    [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+    [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
+    [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
+    [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
+  ];
+  function rawModules(ver) {
+    let r = (16 * ver + 128) * ver + 64;
+    if (ver >= 2) { const na = Math.floor(ver / 7) + 2; r -= (25 * na - 10) * na - 55; if (ver >= 7) r -= 36; }
+    return r;
+  }
+  const dataCodewords = (ver, ecl) => Math.floor(rawModules(ver) / 8) - ECC_PER_BLOCK[ECL[ecl].ord][ver] * NUM_BLOCKS[ECL[ecl].ord][ver];
+  const capacityBytes = (ver, ecl) => Math.floor((dataCodewords(ver, ecl) * 8 - 4 - (ver < 10 ? 8 : 16)) / 8);
+
+  // GF(2^8) 上のリード・ソロモン符号
+  function gfMul(x, y) { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z & 0xFF; }
+  function rsDivisor(degree) {
+    const r = new Array(degree).fill(0); r[degree - 1] = 1;
+    let root = 1;
+    for (let i = 0; i < degree; i++) {
+      for (let j = 0; j < r.length; j++) { r[j] = gfMul(r[j], root); if (j + 1 < r.length) r[j] ^= r[j + 1]; }
+      root = gfMul(root, 0x02);
+    }
+    return r;
+  }
+  function rsRemainder(data, divisor) {
+    const r = divisor.map(() => 0);
+    for (const b of data) {
+      const f = b ^ r.shift(); r.push(0);
+      divisor.forEach((c, i) => { r[i] ^= gfMul(c, f); });
+    }
+    return r;
+  }
+
+  function encodeQR(bytes, eclName) {
+    let ver = 1;
+    for (; ver <= 40; ver++) if (bytes.length <= capacityBytes(ver, eclName)) break;
+    if (ver > 40) return null;
+    const ecl = eclName;
+    // ---- ビット列 ----
+    const bits = [];
+    const push = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    push(0x4, 4); push(bytes.length, ver < 10 ? 8 : 16);
+    for (const b of bytes) push(b, 8);
+    const cap = dataCodewords(ver, ecl) * 8;
+    push(0, Math.min(4, cap - bits.length));
+    push(0, (8 - bits.length % 8) % 8);
+    for (let pad = 0xEC; bits.length < cap; pad ^= 0xEC ^ 0x11) push(pad, 8);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) { let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j]; data.push(v); }
+    // ---- ブロック分割と誤り訂正 ----
+    const o = ECL[ecl].ord, nb = NUM_BLOCKS[o][ver], eccLen = ECC_PER_BLOCK[o][ver];
+    const rawCw = Math.floor(rawModules(ver) / 8), numShort = nb - rawCw % nb, shortLen = Math.floor(rawCw / nb);
+    const div = rsDivisor(eccLen), blocks = [];
+    for (let i = 0, k = 0; i < nb; i++) {
+      const dat = data.slice(k, k + shortLen - eccLen + (i < numShort ? 0 : 1)); k += dat.length;
+      const ecc = rsRemainder(dat, div);
+      if (i < numShort) dat.push(0);
+      blocks.push(dat.concat(ecc));
+    }
+    const cw = [];
+    for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - eccLen || j >= numShort) cw.push(b[i]); });
+    // ---- 配置 ----
+    const size = ver * 4 + 17;
+    const mods = Array.from({ length: size }, () => new Array(size).fill(false));
+    const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+    const set = (x, y, v) => { mods[y][x] = v; fn[y][x] = true; };
+    for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    const finder = (cx, cy) => {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4);
+      }
+    };
+    finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+    if (ver > 1) {
+      const na = Math.floor(ver / 7) + 2, step = Math.floor((ver * 8 + na * 3 + 5) / (na * 4 - 4)) * 2;
+      const pos = [6]; for (let p = size - 7; pos.length < na; p -= step) pos.splice(1, 0, p);
+      for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) {
+        if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) continue;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(pos[i] + dx, pos[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+      }
+    }
+    const drawFormat = (mask) => {
+      const d = (ECL[ecl].bits << 3) | mask;
+      let rem = d; for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      const b = ((d << 10) | rem) ^ 0x5412, bit = (i) => ((b >>> i) & 1) !== 0;
+      for (let i = 0; i <= 5; i++) set(8, i, bit(i));
+      set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+      for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+      for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i));
+      for (let i = 8; i < 15; i++) set(8, size - 15 + i, bit(i));
+      set(8, size - 8, true);
+    };
+    drawFormat(0);
+    if (ver >= 7) {
+      let rem = ver; for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+      const b = (ver << 12) | rem;
+      for (let i = 0; i < 18; i++) { const v = ((b >>> i) & 1) !== 0, a = size - 11 + i % 3, c = Math.floor(i / 3); set(a, c, v); set(c, a, v); }
+    }
+    let idx = 0;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
+        const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert;
+        if (!fn[y][x] && idx < cw.length * 8) { mods[y][x] = ((cw[idx >>> 3] >>> (7 - (idx & 7))) & 1) !== 0; idx++; }
+      }
+    }
+    // ---- マスク選択 ----
+    const maskFn = [
+      (x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+      (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
+      (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0,
+    ];
+    const applyMask = (m) => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fn[y][x] && maskFn[m](x, y)) mods[y][x] = !mods[y][x]; };
+    let best = 0, bestScore = Infinity;
+    for (let m = 0; m < 8; m++) {
+      applyMask(m); drawFormat(m);
+      const s = penalty(mods, size);
+      if (s < bestScore) { best = m; bestScore = s; }
+      applyMask(m);
+    }
+    applyMask(best); drawFormat(best);
+    return { size, mods, ver, ecl, mask: best };
+  }
+  function penalty(m, size) {
+    let r = 0;
+    const lineScore = (get) => {
+      let s = 0;
+      for (let a = 0; a < size; a++) {
+        let run = 1;
+        for (let b = 1; b <= size; b++) {
+          if (b < size && get(a, b) === get(a, b - 1)) run++;
+          else { if (run >= 5) s += run - 2; run = 1; }
+        }
+        for (let b = 0; b + 6 < size; b++) {
+          if (get(a, b) && !get(a, b + 1) && get(a, b + 2) && get(a, b + 3) && get(a, b + 4) && !get(a, b + 5) && get(a, b + 6)) {
+            const before = b >= 4 && [1, 2, 3, 4].every((k) => !get(a, b - k));
+            const after = b + 10 < size && [7, 8, 9, 10].every((k) => !get(a, b + k));
+            const edgeB = b < 4 && [1, 2, 3, 4].every((k) => b - k < 0 || !get(a, b - k));
+            const edgeA = b + 10 >= size && [7, 8, 9, 10].every((k) => b + k >= size || !get(a, b + k));
+            if (before || after || edgeB || edgeA) s += 40;
+          }
+        }
+      }
+      return s;
+    };
+    r += lineScore((a, b) => m[a][b]) + lineScore((a, b) => m[b][a]);
+    let dark = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      if (m[y][x]) dark++;
+      if (x + 1 < size && y + 1 < size && m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] && m[y][x] === m[y + 1][x + 1]) r += 3;
+    }
+    const total = size * size;
+    r += Math.ceil(Math.abs(dark * 20 - total * 10) / total - 1) * 10;
+    return r;
+  }
+
+  // =====================================================================
+  //  画面
+  // =====================================================================
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'qr-maker:';
+  let kind = 'url', qr = null, payload = '';
+
+  const escWifi = (s) => String(s).replace(/([\\;,:"])/g, '\\$1');
+  const escV = (s) => String(s).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  const v = (id) => $(id).value.trim();
+  function buildPayload() {
+    switch (kind) {
+      case 'url': return v('url');
+      case 'text': return $('text').value;
+      case 'wifi': {
+        if (!v('ssid')) return '';
+        const sec = $('wsec').value;
+        return `WIFI:T:${sec};S:${escWifi($('ssid').value)};` + (sec !== 'nopass' ? `P:${escWifi($('wpass').value)};` : '') + ($('whidden').checked ? 'H:true;' : '') + ';';
+      }
+      case 'vcard': {
+        const ln = v('vLast'), fn = v('vFirst');
+        const fields = [ln, fn, v('vOrg'), v('vTel'), v('vMobile'), v('vMail')];
+        if (!fields.some(Boolean)) return '';
+        const L = ['BEGIN:VCARD', 'VERSION:3.0', `N:${escV(ln)};${escV(fn)};;;`, `FN:${escV([ln, fn].filter(Boolean).join(' ') || v('vOrg'))}`];
+        if (v('vLastK') || v('vFirstK')) L.push(`X-PHONETIC-LAST-NAME:${escV(v('vLastK'))}`, `X-PHONETIC-FIRST-NAME:${escV(v('vFirstK'))}`, `SORT-STRING:${escV(v('vLastK') + v('vFirstK'))}`);
+        if (v('vOrg') || v('vDept')) L.push(`ORG:${escV(v('vOrg'))}` + (v('vDept') ? `;${escV(v('vDept'))}` : ''));
+        if (v('vTitle')) L.push(`TITLE:${escV(v('vTitle'))}`);
+        if (v('vTel')) L.push(`TEL;TYPE=WORK,VOICE:${v('vTel')}`);
+        if (v('vMobile')) L.push(`TEL;TYPE=CELL:${v('vMobile')}`);
+        if (v('vMail')) L.push(`EMAIL;TYPE=INTERNET:${v('vMail')}`);
+        if (v('vUrl')) L.push(`URL:${v('vUrl')}`);
+        if (v('vAdr')) L.push(`ADR;TYPE=WORK:;;${escV(v('vAdr'))};;;;`);
+        L.push('END:VCARD');
+        return L.join('\r\n');
+      }
+      case 'mail': {
+        if (!v('mTo')) return '';
+        const q = [];
+        if (v('mSub')) q.push('subject=' + encodeURIComponent(v('mSub')));
+        if ($('mBody').value.trim()) q.push('body=' + encodeURIComponent($('mBody').value.trim()));
+        return `mailto:${v('mTo')}` + (q.length ? '?' + q.join('&') : '');
+      }
+      case 'tel': { const n = v('tNum').replace(/[^\d+]/g, ''); return n ? `tel:${n}` : ''; }
+    }
+    return '';
+  }
+
+  function warnings(p) {
+    const w = [];
+    if (kind === 'url' && p) {
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(p)) w.push('「https://」で始まっていません。スマホによってはURLとして開けず、文字として表示されます。');
+      else if (/^http:/i.test(p)) w.push('「http://」（暗号化なし）のURLです。「https://」が使えるならそちらがおすすめです。');
+      if (/\s/.test(p)) w.push('URLの途中に空白や改行が入っています。');
+      if (/^javascript:/i.test(p)) w.push('「javascript:」で始まる文字列は危険なため、URLとしての利用はおすすめしません。');
+    }
+    if (kind === 'wifi' && $('wsec').value !== 'nopass' && !$('wpass').value) w.push('パスワードが空です。');
+    const fg = hex($('fg').value), bg = hex($('bg').value);
+    const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    if (!$('transparent').checked && lum(fg) >= lum(bg)) w.push('色が背景より明るくなっています。読み取れないスマホが多いので、濃い色＋明るい背景にしてください。');
+    else if (Math.abs(lum(fg) - lum(bg)) < 110) w.push('色と背景の明るさの差が小さく、読み取りにくい可能性があります。');
+    if (+$('margin').value < 2) w.push('余白が狭いと、周りの模様に邪魔されて読み取れないことがあります。');
+    return w;
+  }
+  const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+
+  function render() {
+    payload = buildPayload();
+    const bytes = new TextEncoder().encode(payload);
+    const canvas = $('qrCanvas'), ctx = canvas.getContext('2d');
+    $('raw').textContent = payload;
+    const ws = [];
+    if (!payload) {
+      qr = null; canvas.width = canvas.height = 1; ctx.clearRect(0, 0, 1, 1);
+      $('info').textContent = '左の欄に入力すると、ここにQRコードが出ます。';
+      $('warns').innerHTML = ''; savePrefs(); return;
+    }
+    qr = encodeQR(bytes, $('ecl').value);
+    if (!qr) {
+      canvas.width = canvas.height = 1;
+      $('info').textContent = '';
+      const max = capacityBytes(40, $('ecl').value);
+      ws.push(`長すぎてQRコードに入りません（${bytes.length}バイト／この誤り訂正レベルの上限は${max}バイト）。誤り訂正を下げるか、文章を短くしてください。`);
+    } else {
+      drawCanvas(canvas, qr);
+      $('info').textContent = `${qr.size}×${qr.size}マス（バージョン${qr.ver}・誤り訂正${qr.ecl}）／${bytes.length}バイト／画像 ${canvas.width}×${canvas.height}px`;
+      if (qr.ver >= 15) ws.push('中身が多いため細かいQRになっています。印刷するなら大きめに（1辺3cm以上を目安に）してください。URLなら短いものにすると読み取りやすくなります。');
+    }
+    ws.push(...warnings(payload));
+    $('warns').replaceChildren(...ws.map((t) => { const p = document.createElement('p'); p.className = 'warn'; p.textContent = '⚠ ' + t; return p; }));
+    updatePrintInfo();
+    savePrefs();
+  }
+
+  function layoutOf(q, scale) {
+    const margin = Math.max(0, Math.min(10, Math.floor(+$('margin').value || 0)));
+    const qrPx = (q.size + margin * 2) * scale;
+    const cap = $('caption').value.trim();
+    const fontPx = Math.max(12, Math.round(qrPx * +$('capSize').value));
+    const lines = cap ? cap.split(/\n/) : [];
+    const capH = lines.length ? Math.round(fontPx * 1.35 * lines.length + fontPx * 0.4) : 0;
+    return { margin, qrPx, cap, lines, fontPx, capH, w: qrPx, h: qrPx + capH };
+  }
+  function drawCanvas(canvas, q) {
+    const scale = Math.max(2, Math.min(40, Math.floor(+$('scale').value || 10)));
+    const L = layoutOf(q, scale);
+    const ctx = canvas.getContext('2d');
+    ctx.font = `${L.fontPx}px system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif`;
+    const textW = Math.max(0, ...L.lines.map((s) => ctx.measureText(s).width));
+    canvas.width = Math.max(L.w, Math.ceil(textW + L.fontPx));
+    canvas.height = L.h;
+    const ox = Math.floor((canvas.width - L.qrPx) / 2);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!$('transparent').checked) { ctx.fillStyle = $('bg').value; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    ctx.fillStyle = $('fg').value;
+    for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.mods[y][x]) ctx.fillRect(ox + (x + L.margin) * scale, (y + L.margin) * scale, scale, scale);
+    if (L.lines.length) {
+      ctx.font = `${L.fontPx}px system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      L.lines.forEach((s, i) => ctx.fillText(s, canvas.width / 2, L.qrPx + i * L.fontPx * 1.35));
+    }
+  }
+  function svgOf(q, opts = {}) {
+    const margin = Math.max(0, Math.min(10, Math.floor(+$('margin').value || 0)));
+    const n = q.size + margin * 2;
+    let path = '';
+    for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.mods[y][x]) path += `M${x + margin},${y + margin}h1v1h-1z`;
+    const bg = $('transparent').checked && !opts.forPrint ? '' : `<rect width="${n}" height="${n}" fill="${opts.forPrint ? '#fff' : $('bg').value}"/>`;
+    const size = opts.size ? ` width="${opts.size}" height="${opts.size}"` : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}"${size} shape-rendering="crispEdges">${bg}<path d="${path}" fill="${opts.forPrint ? '#000' : $('fg').value}"/></svg>`;
+  }
+
+  // ---------- 保存・コピー ----------
+  function fileBase() {
+    const cap = $('caption').value.trim();
+    const base = cap || { url: 'QR_URL', text: 'QR_文章', wifi: 'QR_WiFi', vcard: 'QR_連絡先', mail: 'QR_メール', tel: 'QR_電話' }[kind];
+    return base.replace(/[\\/:*?"<>|\n]/g, '_').slice(0, 40);
+  }
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  const need = () => { if (!qr) { $('msg').textContent = '先にQRコードにする内容を入れてください。'; return false; } return true; };
+  $('savePng').addEventListener('click', () => { if (!need()) return; $('qrCanvas').toBlob((b) => { download(b, fileBase() + '.png'); $('msg').textContent = 'PNGを保存しました。'; }, 'image/png'); });
+  $('saveSvg').addEventListener('click', () => {
+    if (!need()) return;
+    let svg = svgOf(qr);
+    if ($('caption').value.trim()) $('msg').textContent = 'SVGを保存しました（説明文はSVGには入りません。説明文込みならPNGを使ってください）。';
+    else $('msg').textContent = 'SVGを保存しました。拡大しても劣化しない形式で、印刷物やPowerPointに向いています。';
+    download(new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svg], { type: 'image/svg+xml' }), fileBase() + '.svg');
+  });
+  $('copyImg').addEventListener('click', () => {
+    if (!need()) return;
+    $('qrCanvas').toBlob(async (b) => {
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); $('msg').textContent = '画像をコピーしました。Word・Excel・PowerPoint・メールに貼り付けられます。'; }
+      catch (e) { $('msg').textContent = 'このブラウザでは画像のコピーができませんでした。PNGで保存するか、画像を右クリックして「画像をコピー」を使ってください。'; }
+    }, 'image/png');
+  });
+
+  // ---------- 印刷 ----------
+  function updatePrintInfo() {
+    if (!qr) { $('printInfo').textContent = ''; return; }
+    const [c, r] = $('layout').value.split('x').map(Number);
+    const cellW = 190 / c, cellH = 277 / r;
+    const capLines = $('caption').value.trim() ? $('caption').value.trim().split('\n').length : 0;
+    const fontMm = Math.max(2.5, Math.min(cellW, cellH) * (+$('capSize').value) * 0.8);
+    const side = Math.min(cellW * 0.86, cellH * 0.86 - (capLines ? capLines * fontMm * 1.3 + 1.5 : 0));
+    const modMm = side / (qr.size + 2 * Math.max(0, Math.min(10, Math.floor(+$('margin').value || 0))));
+    $('printInfo').textContent = `1枚あたりのQRは約${side.toFixed(0)}mm角（1マス約${modMm.toFixed(2)}mm）。` + (modMm < 0.35 ? '細かすぎて読み取れないおそれがあります。枚数を減らしてください。' : modMm < 0.5 ? 'やや細かめです。印刷後に読み取りを確認してください。' : '');
+    return { c, r, cellW, cellH, side, fontMm };
+  }
+  $('printBtn').addEventListener('click', () => {
+    if (!need()) return;
+    const p = updatePrintInfo();
+    const sheet = $('printSheet');
+    sheet.className = $('cutLines').checked ? 'cut' : '';
+    sheet.style.gridTemplateColumns = `repeat(${p.c}, ${p.cellW}mm)`;
+    sheet.style.gridTemplateRows = `repeat(${p.r}, ${p.cellH}mm)`;
+    const svg = svgOf(qr, { forPrint: true });
+    const cap = $('caption').value.trim();
+    const cells = [];
+    for (let i = 0; i < p.c * p.r; i++) {
+      const cell = document.createElement('div'); cell.className = 'cell';
+      const box = document.createElement('div'); box.style.width = box.style.height = p.side + 'mm';
+      box.innerHTML = svg; box.firstChild.setAttribute('width', '100%'); box.firstChild.setAttribute('height', '100%');
+      cell.appendChild(box);
+      if (cap) { const t = document.createElement('div'); t.className = 'cap'; t.style.fontSize = p.fontMm + 'mm'; t.textContent = cap; cell.appendChild(t); }
+      cells.push(cell);
+    }
+    sheet.replaceChildren(...cells);
+    window.print();
+  });
+
+  // ---------- 種類の切り替え・設定の保存 ----------
+  for (const b of document.querySelectorAll('.kinds button')) b.addEventListener('click', () => {
+    kind = b.dataset.kind;
+    for (const x of document.querySelectorAll('.kinds button')) x.setAttribute('aria-pressed', String(x === b));
+    for (const f of document.querySelectorAll('.kindform')) f.hidden = f.dataset.for !== kind;
+    render();
+  });
+  const PREF_IDS = ['ecl', 'scale', 'margin', 'fg', 'bg', 'transparent', 'capSize', 'layout', 'cutLines'];
+  function savePrefs() {
+    const o = { kind };
+    for (const id of PREF_IDS) o[id] = $(id).type === 'checkbox' ? $(id).checked : $(id).value;
+    try { localStorage.setItem(KEY + 'prefs', JSON.stringify(o)); } catch (e) { /* 保存できない環境では何もしない */ }
+  }
+  function loadPrefs() {
+    let o = {};
+    try { o = JSON.parse(localStorage.getItem(KEY + 'prefs')) || {}; } catch (e) { o = {}; }
+    for (const id of PREF_IDS) if (id in o) { if ($(id).type === 'checkbox') $(id).checked = !!o[id]; else $(id).value = o[id]; }
+    if (o.kind) { const b = document.querySelector(`.kinds button[data-kind="${o.kind}"]`); if (b) b.click(); }
+  }
+  // 入力内容（URL・パスワードなど）は保存しません。保存するのは見た目の設定だけです。
+  document.addEventListener('input', (e) => { if (e.target.closest('.layout')) render(); });
+  document.addEventListener('change', (e) => { if (e.target.closest('.layout')) render(); });
+  $('url').addEventListener('blur', () => { $('url').value = $('url').value.trim(); });
+
+  loadPrefs();
+  render();
+  window.__qr = { encodeQR, capacityBytes };
+})();
+</script>
+</body>
+</html>
