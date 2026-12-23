@@ -23,11 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # 判定スクリプトは常に main のものを使う（PR側で判定スクリプトを書き換えても、その版では判定されない）
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: 人間の確認が必要な変更を探す

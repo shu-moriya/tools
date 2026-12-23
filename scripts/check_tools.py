@@ -29,7 +29,8 @@ EXTERNAL_PATTERNS = [
     re.compile(r"""\bsrc\s*=\s*["']?\s*(https?:)?//""", re.I),
     re.compile(r"""<link[^>]+href\s*=\s*["']?\s*(https?:)?//""", re.I),
     re.compile(r"""@import\s+(url\()?\s*["']?\s*(https?:)?//""", re.I),
-    re.compile(r"""url\(\s*["']?\s*(https?:)?//""", re.I),
+    # CSSの url(...)。JavaScriptの new URL("https://…") は文字列の解析だけで読み込みはしないので除く
+    re.compile(r"""(?<!\bnew )\burl\(\s*["']?\s*(https?:)?//""", re.I),
 ]
 
 

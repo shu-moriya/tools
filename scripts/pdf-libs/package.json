@@ -1,0 +1,16 @@
+{
+  "name": "pdf-libs",
+  "private": true,
+  "description": "tools/pdf-document-tool.html に埋め込む部品の版の記録と、組み立て用の道具",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "jspdf": "4.2.1",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
