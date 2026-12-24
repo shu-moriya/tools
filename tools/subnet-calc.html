@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>IPアドレス・サブネット計算機</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1; --warn: #c33; --ok: #1b7f3b; --net: #2f6fd133; --host: #f0a03033; }
+  @media (prefers-color-scheme: dark) { :root { --warn: #ff7b7b; --ok: #5fd27f; --net: #2f6fd166; --host: #f0a03055; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1050px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  button { font: inherit; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.small { padding: .1rem .55rem; font-size: .85rem; }
+  input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: .25rem .45rem; }
+  .mono, input.mono, textarea.mono, td.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, "BIZ UDGothic", monospace; }
+  textarea { width: 100%; min-height: 9em; }
+  .tabs { display: flex; gap: .3rem; border-bottom: 2px solid var(--accent); margin: 1rem 0 .8rem; flex-wrap: wrap; }
+  .tabs button { border-radius: 8px 8px 0 0; border-bottom: none; }
+  .tabs button[aria-selected=true] { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .5rem 0; }
+  table { border-collapse: collapse; width: 100%; margin: .4rem 0; }
+  th, td { border: 1px solid var(--line); padding: .25rem .5rem; text-align: left; vertical-align: top; }
+  th { background: #8881; font-weight: 600; font-size: .9rem; white-space: nowrap; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .kv th { width: 13em; }
+  .note { font-size: .85rem; color: var(--muted); }
+  .warn { color: var(--warn); font-size: .9rem; }
+  .ok { color: var(--ok); font-size: .9rem; }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .bin span.n { background: var(--net); }
+  .bin span.h { background: var(--host); }
+  .badge { display: inline-block; font-size: .8rem; padding: 0 .45rem; border-radius: 999px; background: #8882; margin-right: .3rem; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  tr.bad td { background: #c331; }
+  tr.free td { color: var(--muted); }
+  details summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>IPアドレス・サブネット計算機</h1>
+<p class="lead">IPv4のサブネット計算、必要台数からのVLAN・セグメント分割、拠点ごとのセグメント一覧の重なりチェックと逆引きができます。このツールはブラウザ内だけで動作し、入力したアドレス構成はどこにも送信されません（前回の入力はこのブラウザの中だけに残ります）。IPv6には対応していません。</p>
+
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="calc" aria-selected="true">サブネット計算</button>
+  <button type="button" role="tab" data-tab="split" aria-selected="false">台数から分割</button>
+  <button type="button" role="tab" data-tab="check" aria-selected="false">重なりチェック・逆引き</button>
+</div>
+
+<!-- ===== サブネット計算 ===== -->
+<section class="tabpanel" id="tab-calc">
+  <div class="row">
+    <label>アドレス <input type="text" id="cIn" class="mono" size="34" value="192.168.10.25/22" spellcheck="false"></label>
+    <span class="note">例：192.168.10.25/22 ／ 192.168.10.25 255.255.252.0 ／ 10.0.0.0 0.0.3.255（ワイルドカード）</span>
+  </div>
+  <p id="cErr" class="warn"></p>
+  <table class="kv" id="cTable"></table>
+  <div class="row"><button type="button" class="small" id="cCopy">表をコピー（Excel用）</button><span class="msg" id="cMsg"></span></div>
+  <h3>2進表示</h3>
+  <table class="bin mono" id="cBin"></table>
+  <p class="note"><span class="badge" style="background:var(--net)">ネットワーク部</span><span class="badge" style="background:var(--host)">ホスト部</span></p>
+  <details>
+    <summary>マスク早見表（/8〜/32）</summary>
+    <table id="maskTable"></table>
+  </details>
+</section>
+
+<!-- ===== 台数から分割 ===== -->
+<section class="tabpanel" id="tab-split" hidden>
+  <div class="row">
+    <label>分割するネットワーク <input type="text" id="sBase" class="mono" size="20" value="10.20.0.0/20" spellcheck="false"></label>
+    <label>VLAN番号 <input type="number" id="sVlanStart" value="10" min="1" max="4094" style="width:5em"> から <input type="number" id="sVlanStep" value="10" min="1" max="1000" style="width:4.5em"> おき</label>
+  </div>
+  <div class="row">
+    <label>将来の増加分 <select id="sMargin"><option value="0">なし</option><option value="0.2" selected>+20%</option><option value="0.5">+50%</option><option value="1">2倍</option></select></label>
+    <label><input type="checkbox" id="sGw" checked> ゲートウェイ（ルーター）の1台分を含める</label>
+    <label>並べ方 <select id="sOrder"><option value="size">大きい順に詰める（無駄が少ない）</option><option value="input">入力した順</option></select></label>
+  </div>
+  <label class="note" for="sList">1行に「名前 台数」。例：職員PC 300</label>
+  <textarea id="sList" class="mono" spellcheck="false">職員PC 300
+来客用Wi-Fi 120
+業務用Wi-Fi 200
+プリンター・複合機 30
+サーバー 40
+ネットワーク機器管理 20
+防犯カメラ 60</textarea>
+  <p id="sErr" class="warn"></p>
+  <table id="sTable"></table>
+  <p id="sSummary" class="note"></p>
+  <div class="row"><button type="button" class="small" id="sCopy">表をコピー（Excel用）</button><span class="msg" id="sMsg"></span></div>
+  <p class="note">各セグメントは、そのサイズの区切り（境界）にそろえて割り当てます。ゲートウェイの候補は、各セグメントで使えるアドレスの先頭にしています。</p>
+</section>
+
+<!-- ===== 重なりチェック・逆引き ===== -->
+<section class="tabpanel" id="tab-check" hidden>
+  <label class="note" for="kList">セグメント一覧を貼り付け（1行に1つ。行の中のアドレス以外の文字は名前として扱います。Excelからのコピーも可）</label>
+  <textarea id="kList" class="mono" spellcheck="false">拠点A 職員 192.168.10.0/24
+拠点A 来客 192.168.20.0/24
+拠点B 職員 192.168.10.0/23
+拠点B 機器 172.16.5.0 255.255.255.0
+拠点C 職員 10.30.0.0/16
+拠点C 監視 10.30.8.0/22
+拠点D 職員 192.168.30.5/24</textarea>
+  <div id="kResult"></div>
+  <div class="row"><button type="button" class="small" id="kCopy">重なりの表をコピー（Excel用）</button><span class="msg" id="kMsg"></span></div>
+  <h3>このIPはどのセグメント？（逆引き）</h3>
+  <div class="grid2">
+    <div>
+      <label class="note" for="rList">IPアドレスを1行に1つ</label>
+      <textarea id="rList" class="mono" spellcheck="false" style="min-height:6em">192.168.11.40
+10.30.9.1
+172.16.6.1</textarea>
+    </div>
+    <div><table id="rTable"></table></div>
+  </div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'subnet-calc:';
+
+  // ---------- IPv4 の基本 ----------
+  const toHalf = (s) => String(s).replace(/[０-９．／：]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' ');
+  function parseIP(s) {
+    const m = String(s).trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!m) return null;
+    const p = m.slice(1).map(Number);
+    if (p.some((x) => x > 255)) return null;
+    if (m.slice(1).some((x) => x.length > 1 && x[0] === '0')) return null; // 先頭0（8進数と誤解されやすい）は受け付けない
+    return ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3];
+  }
+  const ipStr = (n) => [24, 16, 8, 0].map((s) => (n >>> s) & 255).join('.');
+  const maskOf = (pfx) => pfx === 0 ? 0 : (0xFFFFFFFF << (32 - pfx)) >>> 0;
+  const sizeOf = (pfx) => 2 ** (32 - pfx);
+  function prefixFromMask(m) { // 連続した1のマスクなら prefix、そうでなければ -1
+    for (let p = 0; p <= 32; p++) if (maskOf(p) === m) return p;
+    return -1;
+  }
+  // 「a.b.c.d/nn」「a.b.c.d マスク」「a.b.c.d ワイルドカード」を読む
+  function parseCidr(text) {
+    const t = toHalf(text).trim();
+    let m = t.match(/^(\d{1,3}(?:\.\d{1,3}){3})\s*\/\s*(\d{1,2})$/);
+    if (m) {
+      const ip = parseIP(m[1]), pfx = +m[2];
+      if (ip == null) return { err: 'IPアドレスの書き方が正しくありません（0〜255の4つの数字を「.」でつなぎます）。' };
+      if (pfx > 32) return { err: '「/」の後ろは0〜32です。' };
+      return { ip, pfx };
+    }
+    m = t.match(/^(\d{1,3}(?:\.\d{1,3}){3})(?:\s+|\s*\/\s*)(\d{1,3}(?:\.\d{1,3}){3})$/);
+    if (m) {
+      const ip = parseIP(m[1]), mk = parseIP(m[2]);
+      if (ip == null || mk == null) return { err: 'アドレスかマスクの書き方が正しくありません。' };
+      let pfx = prefixFromMask(mk), wild = false;
+      if (pfx < 0) { pfx = prefixFromMask((~mk) >>> 0); wild = pfx >= 0; }
+      if (pfx < 0) return { err: `${m[2]} は、1が左から連続していないためサブネットマスクとして使えません。` };
+      return { ip, pfx, wild };
+    }
+    m = t.match(/^(\d{1,3}(?:\.\d{1,3}){3})$/);
+    if (m) { const ip = parseIP(m[1]); if (ip == null) return { err: 'IPアドレスの書き方が正しくありません。' }; return { ip, pfx: 32, single: true }; }
+    return { err: '「192.168.1.0/24」または「192.168.1.0 255.255.255.0」の形で入力してください。' };
+  }
+  function info(ip, pfx) {
+    const mask = maskOf(pfx), net = (ip & mask) >>> 0, size = sizeOf(pfx), bc = (net + size - 1) >>> 0;
+    let first, last, usable;
+    if (pfx === 32) { first = last = net; usable = 1; }
+    else if (pfx === 31) { first = net; last = bc; usable = 2; }
+    else { first = net + 1; last = bc - 1; usable = size - 2; }
+    return { ip, pfx, mask, wild: (~mask) >>> 0, net, bc, size, first, last, usable };
+  }
+  // 特殊用途アドレス（RFC 6890 などの主なもの）
+  const SPECIAL = [
+    ['0.0.0.0/8', '「このネットワーク」（通常は使わない）'],
+    ['10.0.0.0/8', 'プライベートアドレス（社内・院内用）'],
+    ['100.64.0.0/10', 'キャリアグレードNAT用（通信事業者の共有アドレス）'],
+    ['127.0.0.0/8', 'ループバック（自分自身）'],
+    ['169.254.0.0/16', 'リンクローカル（DHCPで取得できなかったときの自動割当）'],
+    ['172.16.0.0/12', 'プライベートアドレス（社内・院内用）'],
+    ['192.0.0.0/24', 'IETFプロトコル用（予約）'],
+    ['192.0.2.0/24', '説明・資料用（TEST-NET-1）'],
+    ['192.88.99.0/24', '予約（旧6to4中継）'],
+    ['192.168.0.0/16', 'プライベートアドレス（社内・院内用）'],
+    ['198.18.0.0/15', '機器の性能試験用'],
+    ['198.51.100.0/24', '説明・資料用（TEST-NET-2）'],
+    ['203.0.113.0/24', '説明・資料用（TEST-NET-3）'],
+    ['224.0.0.0/4', 'マルチキャスト'],
+    ['240.0.0.0/4', '予約（将来用）'],
+    ['255.255.255.255/32', 'ブロードキャスト（全体）'],
+  ].map(([c, label]) => { const p = parseCidr(c); return { net: (p.ip & maskOf(p.pfx)) >>> 0, pfx: p.pfx, label }; });
+  function kindOf(net, pfx) {
+    let best = null;
+    for (const s of SPECIAL) {
+      const inside = s.pfx <= pfx && ((net & maskOf(s.pfx)) >>> 0) === s.net;
+      if (inside && (!best || s.pfx > best.pfx)) best = s;
+    }
+    if (best) return best.label;
+    for (const s of SPECIAL) if (pfx < s.pfx && ((s.net & maskOf(pfx)) >>> 0) === net) return 'グローバルアドレスを含む範囲（一部に特殊用途の範囲を含みます）';
+    return 'グローバルアドレス（インターネット上で一意）';
+  }
+  const classOf = (ip) => { const a = ip >>> 24; return a < 128 ? 'A' : a < 192 ? 'B' : a < 224 ? 'C' : a < 240 ? 'D（マルチキャスト）' : 'E（予約）'; };
+  const fmtN = (n) => n.toLocaleString('ja-JP');
+  const cidrStr = (net, pfx) => `${ipStr(net)}/${pfx}`;
+  const rangeStr = (a, b) => `${ipStr(a)} 〜 ${ipStr(b)}`;
+
+  // ---------- 共通：表を作る・コピー ----------
+  function fillTable(table, head, rows, opts = {}) {
+    table.replaceChildren();
+    if (head) { const tr = document.createElement('tr'); for (const h of head) { const th = document.createElement('th'); th.textContent = h; tr.appendChild(th); } table.appendChild(tr); }
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      if (r.cls) tr.className = r.cls;
+      (r.cells || r).forEach((c, i) => {
+        const el = document.createElement(opts.thFirst && i === 0 ? 'th' : 'td');
+        if (c && typeof c === 'object' && 'html' in c) el.append(...c.html); else el.textContent = c;
+        if (opts.mono && opts.mono.includes(i)) el.classList.add('mono');
+        if (opts.num && opts.num.includes(i)) el.classList.add('num');
+        tr.appendChild(el);
+      });
+      table.appendChild(tr);
+    }
+  }
+  const tsvOf = (table) => [...table.querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => c.textContent.replace(/\t|\n/g, ' ')).join('\t')).join('\n');
+  async function copy(text, msgEl) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); }
+    msgEl.textContent = ok ? 'コピーしました。Excelのセルに貼り付けられます。' : 'コピーできませんでした。';
+  }
+
+  // ---------- サブネット計算 ----------
+  function renderCalc() {
+    const p = parseCidr($('cIn').value);
+    $('cErr').textContent = p.err || '';
+    if (p.err) { $('cTable').replaceChildren(); $('cBin').replaceChildren(); return; }
+    const r = info(p.ip, p.pfx);
+    const rows = [
+      ['入力したアドレス', ipStr(r.ip) + (p.single ? '（マスクの指定がないため /32 として計算）' : '') + (p.wild ? '（2つ目はワイルドカードマスクとして解釈）' : '')],
+      ['ネットワーク（CIDR）', cidrStr(r.net, r.pfx)],
+      ['サブネットマスク', ipStr(r.mask) + `（/${r.pfx}）`],
+      ['ワイルドカードマスク', ipStr(r.wild) + '（ACL・OSPFなどで使う形）'],
+      ['ネットワークアドレス', ipStr(r.net)],
+      ['ブロードキャストアドレス', r.pfx >= 31 ? 'なし（/31・/32）' : ipStr(r.bc)],
+      ['使えるアドレスの範囲', rangeStr(r.first, r.last)],
+      ['使える台数', fmtN(r.usable) + '台' + (r.pfx === 31 ? '（/31は機器どうしを直結する区間用。2つとも使えます）' : r.pfx === 32 ? '（1台だけを表す指定）' : '')],
+      ['アドレスの総数', fmtN(r.size)],
+      ['ゲートウェイの候補', r.pfx >= 31 ? '—' : `${ipStr(r.first)}（先頭） または ${ipStr(r.last)}（末尾）`],
+      ['種類', kindOf(r.net, r.pfx)],
+      ['クラス（参考・旧方式）', classOf(r.net)],
+    ];
+    if (r.ip !== r.net && !p.single) rows.splice(1, 0, ['メモ', r.ip === r.bc && r.pfx < 31 ? 'このアドレスはブロードキャストアドレスです（機器には設定できません）。' : `このアドレスは ${cidrStr(r.net, r.pfx)} の中の1台分のアドレスです。`]);
+    if (r.ip === r.net && r.pfx < 31 && !p.single && r.pfx !== 0) rows.splice(1, 0, ['メモ', 'このアドレスはネットワークアドレスです（機器には設定できません）。']);
+    fillTable($('cTable'), null, rows, { thFirst: true, mono: [1] });
+    // 2進表示
+    const binRow = (label, n) => {
+      const bits = n.toString(2).padStart(32, '0');
+      const frag = [];
+      for (let o = 0; o < 4; o++) {
+        for (let b = 0; b < 8; b++) { const i = o * 8 + b; const s = document.createElement('span'); s.className = i < r.pfx ? 'n' : 'h'; s.textContent = bits[i]; frag.push(s); }
+        if (o < 3) frag.push(document.createTextNode('.'));
+      }
+      return [label, { html: frag }, ipStr(n)];
+    };
+    fillTable($('cBin'), null, [binRow('アドレス', r.ip), binRow('マスク', r.mask), binRow('ネットワーク', r.net), binRow('ブロードキャスト', r.bc)], { thFirst: true, mono: [1, 2] });
+    try { localStorage.setItem(KEY + 'calc', $('cIn').value); } catch (e) { /* 保存できなくても動作は続ける */ }
+  }
+  function renderMaskTable() {
+    const rows = [];
+    for (let p = 8; p <= 32; p++) { const r = info(0, p); rows.push([`/${p}`, ipStr(r.mask), ipStr(r.wild), fmtN(r.size), fmtN(r.usable)]); }
+    fillTable($('maskTable'), ['プレフィックス', 'サブネットマスク', 'ワイルドカード', 'アドレス数', '使える台数'], rows, { mono: [0, 1, 2], num: [3, 4] });
+  }
+
+  // ---------- 台数から分割（VLSM） ----------
+  function prefixForHosts(n) { // n 台を収める最小のセグメント（ネットワーク・ブロードキャスト分を引く）
+    for (let p = 30; p >= 0; p--) if (sizeOf(p) - 2 >= n) return p;
+    return -1;
+  }
+  function planSplit(baseNet, basePfx, reqs, order) {
+    // reqs: [{name, need, idx}] → 割当
+    const items = reqs.map((r) => ({ ...r, pfx: prefixForHosts(r.need) }));
+    const list = order === 'size' ? [...items].sort((a, b) => a.pfx - b.pfx || a.idx - b.idx) : items;
+    let free = [{ net: baseNet, pfx: basePfx }];
+    const out = [];
+    for (const it of list) {
+      if (it.pfx < 0 || it.pfx < basePfx) { out.push({ ...it, fail: true }); continue; }
+      // 空き領域のうち、収まる最小のものを先頭から選ぶ（アドレスの小さい順）
+      free.sort((a, b) => a.net - b.net);
+      const i = free.findIndex((f) => f.pfx <= it.pfx);
+      if (i < 0) { out.push({ ...it, fail: true }); continue; }
+      let f = free.splice(i, 1)[0];
+      // 必要な大きさになるまで半分に割り、後半を空きに戻す
+      while (f.pfx < it.pfx) { const np = f.pfx + 1; free.push({ net: (f.net + sizeOf(np)) >>> 0, pfx: np }); f = { net: f.net, pfx: np }; }
+      out.push({ ...it, net: f.net, pfx: f.pfx });
+    }
+    free.sort((a, b) => a.net - b.net);
+    // 隣り合う空きをまとめる
+    let merged = true;
+    while (merged) {
+      merged = false;
+      for (let i = 0; i + 1 < free.length; i++) {
+        const a = free[i], b = free[i + 1];
+        if (a.pfx === b.pfx && a.pfx > 0 && (a.net & maskOf(a.pfx - 1)) >>> 0 === a.net && (a.net + sizeOf(a.pfx)) >>> 0 === b.net) { free.splice(i, 2, { net: a.net, pfx: a.pfx - 1 }); merged = true; break; }
+      }
+    }
+    return { out, free };
+  }
+  function renderSplit() {
+    const b = parseCidr($('sBase').value);
+    const err = [];
+    if (b.err) { $('sErr').textContent = '分割するネットワーク：' + b.err; $('sTable').replaceChildren(); $('sSummary').textContent = ''; return; }
+    const baseNet = (b.ip & maskOf(b.pfx)) >>> 0;
+    if (baseNet !== b.ip) err.push(`分割するネットワークは ${cidrStr(baseNet, b.pfx)} として扱います（ホスト部が0ではなかったため）。`);
+    const margin = +$('sMargin').value, gw = $('sGw').checked;
+    const reqs = [], bad = [];
+    toHalf($('sList').value).split('\n').forEach((line, idx) => {
+      const l = line.trim(); if (!l) return;
+      const m = l.match(/^(.*?)[\s\t,:：]*(\d[\d,]*)\s*台?$/);
+      if (!m) { bad.push(l); return; }
+      const n = +m[2].replace(/,/g, '');
+      if (!n) { bad.push(l); return; }
+      const need = Math.ceil(n * (1 + margin)) + (gw ? 1 : 0);
+      reqs.push({ name: m[1].trim() || `セグメント${reqs.length + 1}`, raw: n, need, idx });
+    });
+    if (bad.length) err.push(`読み取れない行：${bad.join(' / ')}（「名前 台数」の形にしてください）`);
+    const { out, free } = planSplit(baseNet, b.pfx, reqs, $('sOrder').value);
+    const vs = Math.max(1, Math.floor(+$('sVlanStart').value || 1)), step = Math.max(1, Math.floor(+$('sVlanStep').value || 1));
+    // VLAN番号は入力した順に振る
+    const vlanOf = new Map(reqs.map((r, i) => [r.idx, vs + i * step]));
+    const rows = [];
+    const sorted = [...out].sort((a, c) => (a.fail ? 1 : 0) - (c.fail ? 1 : 0) || (a.net ?? 0) - (c.net ?? 0));
+    for (const o of sorted) {
+      if (o.fail) { rows.push({ cls: 'bad', cells: [String(vlanOf.get(o.idx)), o.name, fmtN(o.raw), fmtN(o.need), '入りません', '', '', '', '', ''] }); continue; }
+      const r = info(o.net, o.pfx);
+      rows.push([String(vlanOf.get(o.idx)), o.name, fmtN(o.raw), fmtN(o.need), cidrStr(r.net, r.pfx), ipStr(r.mask), rangeStr(r.first, r.last), fmtN(r.usable), fmtN(r.usable - o.need), ipStr(r.first)]);
+    }
+    for (const f of free) { const r = info(f.net, f.pfx); rows.push({ cls: 'free', cells: ['', '（空き）', '', '', cidrStr(r.net, r.pfx), ipStr(r.mask), rangeStr(r.net, r.bc), fmtN(r.size), '', ''] }); }
+    fillTable($('sTable'), ['VLAN', '名前', '台数', '必要数', '割り当て', 'マスク', '使える範囲', '使える台数', '余り', 'ゲートウェイ候補'], rows, { mono: [4, 5, 6, 9], num: [0, 2, 3, 7, 8] });
+    const fails = out.filter((o) => o.fail);
+    if (fails.length) err.push(`${fails.map((f) => f.name).join('、')} は、${cidrStr(baseNet, b.pfx)} の残りに収まりません。分割するネットワークを大きくするか、台数を見直してください。`);
+    $('sErr').textContent = err.join(' ');
+    const used = out.filter((o) => !o.fail).reduce((s, o) => s + sizeOf(o.pfx), 0), total = sizeOf(b.pfx);
+    $('sSummary').textContent = `${cidrStr(baseNet, b.pfx)}（${fmtN(total)}アドレス）のうち ${fmtN(used)} を割り当て、残り ${fmtN(total - used)}（${Math.round((total - used) / total * 100)}%）。必要数＝台数${margin ? `×${1 + margin}（増加分）` : ''}${gw ? '＋ゲートウェイ1' : ''}。`;
+    try { localStorage.setItem(KEY + 'split', JSON.stringify({ base: $('sBase').value, list: $('sList').value, vs: $('sVlanStart').value, step: $('sVlanStep').value, margin: $('sMargin').value, gw, order: $('sOrder').value })); } catch (e) { /* 保存できなくても動作は続ける */ }
+  }
+
+  // ---------- 重なりチェック・逆引き ----------
+  const ADDR_RE = /(\d{1,3}(?:\.\d{1,3}){3})(?:\s*\/\s*(\d{1,2})|\s+(\d{1,3}(?:\.\d{1,3}){3}))?/;
+  let segs = [];
+  function parseSegments(text) {
+    const list = [], bad = [];
+    toHalf(text).split('\n').forEach((line, i) => {
+      const l = line.replace(/\t/g, ' ').trim(); if (!l) return;
+      const m = l.match(ADDR_RE);
+      if (!m) { bad.push({ line: i + 1, text: l, why: 'アドレスが見つかりません' }); return; }
+      const p = parseCidr(m[0]);
+      if (p.err || p.single) { bad.push({ line: i + 1, text: l, why: p.err || 'マスク（/24 など）がありません' }); return; }
+      const net = (p.ip & maskOf(p.pfx)) >>> 0;
+      const name = (l.slice(0, m.index) + ' ' + l.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim() || `${i + 1}行目`;
+      list.push({ line: i + 1, name, net, pfx: p.pfx, bc: (net + sizeOf(p.pfx) - 1) >>> 0, hostBits: net !== p.ip, given: m[0] });
+    });
+    return { list, bad };
+  }
+  function renderCheck() {
+    const { list, bad } = parseSegments($('kList').value);
+    segs = list;
+    const box = $('kResult'); box.replaceChildren();
+    const pairs = [];
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      if (a.net <= b.bc && b.net <= a.bc) {
+        const rel = a.net === b.net && a.pfx === b.pfx ? 'まったく同じ範囲' : a.pfx < b.pfx ? `前者が後者を含む` : `後者が前者を含む`;
+        const [lo, hi] = a.pfx >= b.pfx ? [a, b] : [b, a];
+        pairs.push([`${a.name}（${a.line}行目）`, cidrStr(a.net, a.pfx), `${b.name}（${b.line}行目）`, cidrStr(b.net, b.pfx), rel, `${fmtN(sizeOf(lo.pfx))}アドレス（${rangeStr(lo.net, lo.bc)}）`]);
+      }
+    }
+    const p = document.createElement('p');
+    if (!list.length) { p.className = 'note'; p.textContent = 'セグメント一覧を貼り付けると、ここに結果が出ます。'; }
+    else if (pairs.length) { p.className = 'warn'; p.textContent = `${list.length}件中、重なりが${pairs.length}組あります。拠点間をVPNなどでつなぐ場合、重なっていると正しく通信できません。`; }
+    else { p.className = 'ok'; p.textContent = `${list.length}件のセグメントに重なりはありません。`; }
+    box.appendChild(p);
+    if (pairs.length) { const t = document.createElement('table'); t.id = 'kTable'; fillTable(t, ['セグメント1', '範囲', 'セグメント2', '範囲', '関係', '重なっている部分'], pairs, { mono: [1, 3, 5] }); box.appendChild(t); }
+    const notes = [];
+    for (const s of list) if (s.hostBits) notes.push(`${s.line}行目「${s.given}」はネットワークアドレスではありません。正しくは ${cidrStr(s.net, s.pfx)} です（この範囲として扱いました）。`);
+    for (const b of bad) notes.push(`${b.line}行目「${b.text}」：${b.why}`);
+    for (const n of notes) { const q = document.createElement('p'); q.className = 'warn'; q.textContent = '⚠ ' + n; box.appendChild(q); }
+    if (list.length) {
+      const d = document.createElement('details'); const s = document.createElement('summary'); s.textContent = `読み取ったセグメント一覧（${list.length}件・アドレス順）`; d.appendChild(s);
+      const t = document.createElement('table');
+      fillTable(t, ['名前', 'ネットワーク', 'マスク', '範囲', '使える台数'], [...list].sort((a, b) => a.net - b.net || a.pfx - b.pfx).map((x) => [x.name, cidrStr(x.net, x.pfx), ipStr(maskOf(x.pfx)), rangeStr(x.net, x.bc), fmtN(info(x.net, x.pfx).usable)]), { mono: [1, 2, 3], num: [4] });
+      d.appendChild(t); box.appendChild(d);
+    }
+    renderLookup();
+    try { localStorage.setItem(KEY + 'check', JSON.stringify({ list: $('kList').value, ips: $('rList').value })); } catch (e) { /* 保存できなくても動作は続ける */ }
+  }
+  function renderLookup() {
+    const rows = [];
+    for (const raw of toHalf($('rList').value).split('\n')) {
+      const t = raw.trim(); if (!t) continue;
+      const ip = parseIP(t.split(/[\s/]/)[0]);
+      if (ip == null) { rows.push({ cls: 'bad', cells: [t, 'IPアドレスとして読めません', ''] }); continue; }
+      const hits = segs.filter((s) => ip >= s.net && ip <= s.bc).sort((a, b) => b.pfx - a.pfx);
+      if (!hits.length) { rows.push({ cls: 'bad', cells: [t, '該当なし', kindOf(ip, 32)] }); continue; }
+      const h = hits[0], r = info(h.net, h.pfx);
+      const memo = ip === r.net && h.pfx < 31 ? 'ネットワークアドレス（機器には設定不可）' : ip === r.bc && h.pfx < 31 ? 'ブロードキャストアドレス（機器には設定不可）' : '';
+      rows.push([ipStr(ip), `${h.name}（${cidrStr(h.net, h.pfx)}）` + (hits.length > 1 ? `　ほか：${hits.slice(1).map((x) => x.name).join('、')}` : ''), memo]);
+    }
+    fillTable($('rTable'), ['IPアドレス', '所属するセグメント（細かい順）', 'メモ'], rows, { mono: [0] });
+    try { localStorage.setItem(KEY + 'check', JSON.stringify({ list: $('kList').value, ips: $('rList').value })); } catch (e) { /* 保存できなくても動作は続ける */ }
+  }
+
+  // ---------- 画面の操作 ----------
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => {
+    for (const x of document.querySelectorAll('.tabs button')) x.setAttribute('aria-selected', String(x === b));
+    for (const p of document.querySelectorAll('.tabpanel')) p.hidden = p.id !== 'tab-' + b.dataset.tab;
+    try { localStorage.setItem(KEY + 'tab', b.dataset.tab); } catch (e) { /* 保存できなくても動作は続ける */ }
+  });
+  $('cIn').addEventListener('input', renderCalc);
+  for (const id of ['sBase', 'sList', 'sVlanStart', 'sVlanStep', 'sMargin', 'sGw', 'sOrder']) { $(id).addEventListener('input', renderSplit); $(id).addEventListener('change', renderSplit); }
+  $('kList').addEventListener('input', renderCheck);
+  $('rList').addEventListener('input', renderLookup);
+  $('cCopy').addEventListener('click', () => copy(tsvOf($('cTable')), $('cMsg')));
+  $('sCopy').addEventListener('click', () => copy(tsvOf($('sTable')), $('sMsg')));
+  $('kCopy').addEventListener('click', () => { const t = $('kTable'); if (t) copy(tsvOf(t), $('kMsg')); else $('kMsg').textContent = '重なりはありません。'; });
+
+  // 前回の入力を復元（この端末のブラウザの中だけ）
+  try {
+    const c = localStorage.getItem(KEY + 'calc'); if (c) $('cIn').value = c;
+    const s = JSON.parse(localStorage.getItem(KEY + 'split') || 'null');
+    if (s) { $('sBase').value = s.base; $('sList').value = s.list; $('sVlanStart').value = s.vs; $('sVlanStep').value = s.step; $('sMargin').value = s.margin; $('sGw').checked = s.gw; $('sOrder').value = s.order; }
+    const k = JSON.parse(localStorage.getItem(KEY + 'check') || 'null');
+    if (k) { $('kList').value = k.list; $('rList').value = k.ips; }
+    const tab = localStorage.getItem(KEY + 'tab'); if (tab) { const b = document.querySelector(`.tabs button[data-tab="${tab}"]`); if (b) b.click(); }
+  } catch (e) { /* 復元できなくても初期値で動く */ }
+  renderMaskTable(); renderCalc(); renderSplit(); renderCheck();
+
+  // テスト用に一部の関数を公開（画面の動作には影響しません）
+  window.__sn = { parseCidr, info, planSplit, prefixForHosts, kindOf, ipStr, parseIP };
+})();
+</script>
+</body>
+</html>
