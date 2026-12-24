@@ -215,6 +215,7 @@
       <div class="actions">
         <button class="btn" id="copy-q" type="button">検索式をコピー</button>
         <a class="btn primary" id="open" target="_blank" rel="noopener noreferrer" href="#">検索ページを開く ↗</a>
+        <span id="extra-links" style="display:contents"></span>
         <span class="copied" id="copied" hidden>コピーしました</span>
       </div>
       <div class="hint" id="r-url"></div>
@@ -240,6 +241,7 @@
     <tr><th>サービス</th><th>使える書き方</th><th>注意</th></tr>
     <tr><td>Google</td><td><code>"語順そのまま"</code> <code>-除外</code> <code>A OR B</code> <code>site:</code> <code>filetype:</code> <code>after:2026-01-01</code> <code>before:2026-02-01</code> <code>intitle:</code> <code>inurl:</code></td><td>公式ヘルプにあるのは " " / - / site: / filetype: / before: / after: です。OR・intitle:・inurl: は昔から使える書き方ですが、効きが弱いことがあります。before: はその日を含みません。</td></tr>
     <tr><td>X（旧Twitter）</td><td><code>from:</code> <code>to:</code> <code>since:</code> <code>until:</code> <code>min_faves:</code> <code>min_retweets:</code> <code>filter:images</code> <code>-filter:replies</code> <code>lang:ja</code> <code>A OR B</code></td><td>until: はその日を含みません。near:（場所）は現在ほぼ効きません。X側の変更で効かなくなることがあります。</td></tr>
+    <tr><td>Instagram</td><td>Instagram 内の検索（キーワード、または <code>#タグ</code> 1語でハッシュタグページ）と、Google の <code>site:instagram.com</code> 検索</td><td>Instagram の検索窓には除外・OR・期間の書き方がありません。それらは Google で探すほうだけに効きます。Instagram 内の検索はログインが必要です。</td></tr>
     <tr><td>Yahoo!オークション</td><td>検索窓で <code>"語順そのまま"</code> <code>-除外</code> <code>（A B）</code>（かっこで囲むとどれか）。価格・状態・並び順はURLで指定</td><td>OR と書くとふつうの語として扱われます。落札相場は「売り切れ・落札済み」を選ぶと過去の落札一覧を開きます。</td></tr>
     <tr><td>メルカリ</td><td>URLで「除外キーワード / 価格 / 状態 / 販売中・売り切れ / 送料込み / 並び順」を指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」はできません。</td></tr>
     <tr><td>Yahoo!フリマ</td><td>検索窓で <code>-除外</code>。価格・状態・販売中/売り切れ・並び順はURLで指定（2026年12月に実際の画面で確認済み）</td><td>「どれかを含む」「送料」は指定できません。</td></tr>
@@ -375,6 +377,37 @@
         if (c.xlatest) params.set("f", "live");
         notes.push({ text: "X の検索はログインが必要です。min_faves: などは公式ヘルプに個別の記載がなく、仕様変更で効かなくなることがあります。" });
         return { query: q, url: q ? "https://x.com/search?" + params : "", parts, notes };
+      },
+    },
+    {
+      id: "instagram", name: "Instagram", kind: "web", official: false,
+      fields: ["all", "phrase", "any", "exclude", "period"],
+      why: { where: "Instagram では指定できません", site: "Google 専用です", exsite: "Google 専用です", filetype: "Google 専用です", lang: "指定できません", webonly: "Google 専用です", xfrom: "X専用の条件です", price: "ショッピング専用の条件です" },
+      presets: [
+        { label: "この1か月の投稿（Google経由）", days: 31 },
+        { label: "PR・広告っぽい投稿を除く", set: { "f-exclude": "PR 広告 プロモーション" } },
+      ],
+      build(c) {
+        // Google の site:instagram.com 検索（除外・OR・期間が効く）
+        const g = SERVICES[0].build({ ...c, site: ["instagram.com"], exsite: [], filetype: "", where: "", lang: false, webonly: false });
+        const notes = [];
+        // Instagram 内の検索（キーワードかハッシュタグ。除外・期間は使えない）
+        const kw = [...c.all, ...(c.phrase ? [c.phrase] : [])];
+        let insta = "";
+        if (kw.length === 1 && /^[#＃]/.test(kw[0])) {
+          const tag = kw[0].replace(/^[#＃]/, "");
+          if (tag) insta = "https://www.instagram.com/explore/tags/" + encodeURIComponent(tag) + "/";
+          notes.push({ info: true, text: `「Instagramで開く」は #${tag} のハッシュタグページを開きます。` });
+        } else if (kw.length) {
+          insta = "https://www.instagram.com/explore/search/keyword/?" + new URLSearchParams({ q: kw.join(" ").replace(/^[#＃]/, "") });
+        }
+        if (c.any.length || c.exclude.length || c.from || c.to) notes.push({ text: "「どれかを含む」「含まない」「期間」は Instagram 内の検索では効きません。Google で探すほうにだけ反映されます。" });
+        notes.push({ info: true, text: "「Instagramで開く」はログインが必要です。Google で探すほうは、Google に載っている投稿だけが対象です。1語を # 付きで入れると、ハッシュタグのページを開きます。" });
+        return {
+          query: g.query, url: insta, openLabel: "Instagramで開く ↗",
+          extra: g.url ? [{ label: "Googleで探す（除外・期間が効く）↗", url: g.url }] : [],
+          parts: g.parts, notes,
+        };
       },
     },
     {
@@ -671,7 +704,7 @@
     badge.textContent = s.official ? "公式ヘルプの記法が中心" : "非公式の記法を含む";
     $("r-title").append(badge);
 
-    $("r-qlabel").textContent = s.kind === "web" ? "検索窓に入れる文字（検索式）" : "検索窓に入れる文字（ほかの条件はURLで渡します）";
+    $("r-qlabel").textContent = s.id === "instagram" ? "Google の検索窓に入れる文字（Instagram の中だけを探す式）" : s.kind === "web" ? "検索窓に入れる文字（検索式）" : "検索窓に入れる文字（ほかの条件はURLで渡します）";
     const out = $("r-query");
     out.textContent = r.query || "左の「すべて含む」などにキーワードを入れてください";
     out.classList.toggle("empty", !r.query);
@@ -680,6 +713,14 @@
     const open = $("open");
     if (r.url) { open.href = r.url; open.classList.remove("disabled"); open.removeAttribute("aria-disabled"); }
     else { open.href = "#"; open.classList.add("disabled"); open.setAttribute("aria-disabled", "true"); }
+    open.textContent = r.openLabel || "検索ページを開く ↗";
+    const ex = $("extra-links");
+    ex.replaceChildren();
+    for (const e of (r.extra || [])) {
+      const a = document.createElement("a");
+      a.className = "btn"; a.target = "_blank"; a.rel = "noopener noreferrer"; a.href = e.url; a.textContent = e.label;
+      ex.append(a);
+    }
     $("r-url").textContent = r.url ? "開くURL: " + safeDecode(r.url) : "";
 
     const ul = $("r-parts");
