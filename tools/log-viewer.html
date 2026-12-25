@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+   - connect-src 'none' : fetch / XHR / WebSocket などの送信を全面禁止
+   - form-action 'none' : フォーム送信を禁止
+   - 外部の script / css / 画像 / フォントは読み込めません（すべてHTML内に書く）
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>ログ集計ビューア</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1; --warn: #c33; --ok: #1b7f3b; --bar: #2f6fd1aa; --fail: #d64545; --in: #2f6fd122; --ext: #f0a03033; }
+  @media (prefers-color-scheme: dark) { :root { --warn: #ff7b7b; --ok: #5fd27f; --fail: #ff6b6b; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1150px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  h2 { font-size: 1.05rem; margin: 1.2rem 0 .3rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  button { font: inherit; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.small { padding: .1rem .55rem; font-size: .85rem; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: .25rem .45rem; }
+  select option { color: #000; }
+  .mono, textarea.mono, td.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, "BIZ UDGothic", monospace; }
+  textarea { width: 100%; min-height: 8em; }
+  .drop { border: 2px dashed var(--line); border-radius: 8px; padding: .6rem; }
+  .drop.over { border-color: var(--accent); background: var(--in); }
+  .tabs { display: flex; gap: .3rem; border-bottom: 2px solid var(--accent); margin: 1rem 0 .8rem; flex-wrap: wrap; }
+  .tabs button { border-radius: 8px 8px 0 0; border-bottom: none; }
+  .tabs button[aria-selected=true] { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .5rem 0; }
+  table { border-collapse: collapse; width: 100%; margin: .3rem 0; }
+  th, td { border: 1px solid var(--line); padding: .2rem .45rem; text-align: left; vertical-align: top; font-size: .9rem; }
+  th { background: #8881; font-weight: 600; white-space: nowrap; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.raw { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; word-break: break-all; max-width: 32em; }
+  td.nowrap { white-space: nowrap; }
+  .note { font-size: .85rem; color: var(--muted); }
+  .warn { color: var(--warn); }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .7rem; }
+  .card b { display: block; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .card span { font-size: .8rem; color: var(--muted); }
+  .chart { display: flex; align-items: flex-end; gap: 1px; height: 120px; border-bottom: 1px solid var(--line); padding-top: .3rem; }
+  .chart div { flex: 1 1 0; min-width: 1px; background: var(--bar); position: relative; display: flex; flex-direction: column-reverse; }
+  .chart div i { display: block; background: var(--fail); }
+  .axis { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
+  .tops { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: .3rem 1rem; }
+  .tops td:first-child { word-break: break-all; }
+  .barcell { width: 90px; }
+  .barcell span { display: block; height: .7em; background: var(--bar); border-radius: 2px; }
+  .pick { cursor: pointer; text-decoration: underline dotted; }
+  .pick:hover { color: var(--accent); }
+  .tag { display: inline-block; font-size: .72rem; border-radius: 4px; padding: 0 .3rem; margin-left: .3rem; border: 1px solid var(--line); white-space: nowrap; }
+  .tag.in { background: var(--in); }
+  .tag.ext { background: var(--ext); }
+  .tag.fail { color: var(--fail); border-color: var(--fail); }
+  .chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .chip { border: 1px solid var(--accent); border-radius: 99px; padding: 0 .3rem 0 .6rem; font-size: .85rem; }
+  .chip button { border: none; padding: 0 .3rem; }
+  .sev3 td:first-child { border-left: 4px solid var(--fail); }
+  .sev2 td:first-child { border-left: 4px solid #f0a030; }
+  .sev1 td:first-child { border-left: 4px solid var(--accent); }
+  tr.failrow td { color: var(--fail); }
+  .hidden { display: none !important; }
+  details summary { cursor: pointer; }
+  .roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .3rem .8rem; }
+  .roles label { display: flex; gap: .3rem; align-items: center; font-size: .9rem; }
+  .roles select { flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>ログ集計ビューア</h1>
+<p class="lead">UTM・ファイアウォール・EDR・Windowsイベント・Webサーバーなどのログを貼り付けるか開くと、日時・IP・ユーザー・動作を見分けて集計します。ログはこのブラウザの中だけで処理され、どこにも送信も保存もされません（保存されるのは下の「設定」だけです）。</p>
+
+<div id="inputBox" class="drop">
+  <div class="row">
+    <button id="openBtn" class="primary">ファイルを開く</button>
+    <input id="fileInput" type="file" accept=".log,.txt,.csv,.tsv,.json,.jsonl,text/*" multiple class="hidden">
+    <span class="note">またはここへドラッグ、または下に貼り付け（.log .txt .csv .tsv .json、UTF-8／Shift_JIS 自動判別、複数ファイル可）</span>
+  </div>
+  <textarea id="paste" class="mono" placeholder="ここにログを貼り付け" spellcheck="false"></textarea>
+  <div class="row">
+    <label>形式 <select id="fmt">
+      <option value="auto">自動判別</option>
+      <option value="csv">CSV（カンマ区切り）</option>
+      <option value="tsv">TSV（タブ区切り）</option>
+      <option value="kv">key=value 形式</option>
+      <option value="jsonl">JSON（1行1件 / 配列）</option>
+      <option value="text">テキスト（1行1件）</option>
+    </select></label>
+    <button id="parseBtn" class="primary">読み込む</button>
+    <button id="sampleBtn">サンプルで試す</button>
+    <button id="clearBtn">クリア</button>
+    <span id="loadMsg" class="msg"></span>
+  </div>
+</div>
+
+<div id="main" class="hidden">
+  <details id="roleBox">
+    <summary><span id="fmtInfo"></span>（列の割り当てを変える）</summary>
+    <div class="roles" id="roles"></div>
+    <p class="note">自動判別がずれたときは、ここで列を選び直してください。IPの列が無い場合は、行の中で最初に出てくるIPを送信元、2番目を宛先として扱います。</p>
+  </details>
+
+  <h2>絞り込み</h2>
+  <div class="row">
+    <label>期間 <input id="fFrom" type="datetime-local" step="1"></label>
+    <label>〜 <input id="fTo" type="datetime-local" step="1"></label>
+    <label>IP・範囲 <input id="fIp" size="16" placeholder="10.20.0.0/16 など" class="mono"></label>
+    <label>キーワード <input id="fKw" size="22" placeholder="空白で AND、-語 で除外"></label>
+    <label><input id="fFail" type="checkbox"> 失敗・拒否だけ</label>
+    <button id="fReset" class="small">絞り込みを解除</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <p class="note" id="filtInfo"></p>
+
+  <div class="tabs" role="tablist">
+    <button data-tab="sum" aria-selected="true">集計</button>
+    <button data-tab="anom" aria-selected="false">目立つ動き</button>
+    <button data-tab="list" aria-selected="false">一覧</button>
+    <button data-tab="ioc" aria-selected="false">IP・URL等の抜き出し</button>
+    <button data-tab="set" aria-selected="false">設定</button>
+  </div>
+
+  <section id="tab-sum">
+    <div class="cards" id="cards"></div>
+    <h2>件数の推移 <span class="note" id="tlUnit"></span></h2>
+    <div class="chart" id="timeline"></div>
+    <div class="axis" id="tlAxis"></div>
+    <h2>時間帯別（0〜23時）</h2>
+    <div class="chart" id="hours" style="height:90px"></div>
+    <div class="axis"><span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>23時</span></div>
+    <p class="note">赤い部分は失敗・拒否として判定した件数です。表の値をクリックすると、その値で絞り込みます。</p>
+    <div class="tops" id="tops"></div>
+    <div class="row"><button id="copySum">集計サマリをコピー</button><span id="sumMsg" class="msg"></span></div>
+  </section>
+
+  <section id="tab-anom" class="hidden">
+    <p class="note">絞り込んだ範囲の中から、確認したほうがよさそうな動きを並べます。基準は「設定」タブで変えられます。不審と決まったわけではないので、元のログで確かめてください。</p>
+    <div id="anomBox"></div>
+    <div class="row"><button id="copyAnom">一覧をコピー</button><span id="anomMsg" class="msg"></span></div>
+  </section>
+
+  <section id="tab-list" class="hidden">
+    <div class="row">
+      <label><input id="sortTime" type="checkbox"> 日時順に並べる</label>
+      <button id="copyRows">絞り込み結果をコピー（Excel用）</button>
+      <button id="copyRaw">元の行をコピー</button>
+      <span id="listMsg" class="msg"></span>
+    </div>
+    <div id="listBox"></div>
+  </section>
+
+  <section id="tab-ioc" class="hidden">
+    <p class="note">絞り込んだ行の中から、IPアドレス・URL・ドメイン・メールアドレス・ハッシュ値を重複なしで抜き出します。「無害化」は、誤ってクリックされないよう http→hxxp、. → [.] に置き換えます。</p>
+    <div class="row">
+      <label><input id="iocExtOnly" type="checkbox"> 外部のIPだけ</label>
+      <label><input id="defang" type="checkbox"> 無害化してコピー</label>
+      <span id="iocMsg" class="msg"></span>
+    </div>
+    <div class="tops" id="iocBox"></div>
+  </section>
+
+  <section id="tab-set" class="hidden">
+    <h2>院内（社内）のセグメント</h2>
+    <p class="note">1行に「名前 アドレス/プレフィックス」。ここに含まれるIPは院内として色分けします。含まれないプライベートアドレスは「プライベート」、それ以外は「外部」と表示します。</p>
+    <textarea id="segs" class="mono" style="min-height:6em" spellcheck="false"></textarea>
+    <h2>目立つ動きの基準</h2>
+    <div class="row">
+      <label>失敗の連続：<input id="sWin" type="number" min="1" max="1440" size="4" style="width:5em"> 分以内に <input id="sFail" type="number" min="2" max="10000" style="width:5em"> 回以上</label>
+    </div>
+    <div class="row">
+      <label>多数の宛先：1つの送信元から <input id="sScan" type="number" min="2" max="100000" style="width:6em"> か所以上の宛先またはポート</label>
+    </div>
+    <div class="row">
+      <label>時間外：<input id="sNightFrom" type="number" min="0" max="23" style="width:4em"> 時〜 <input id="sNightTo" type="number" min="0" max="23" style="width:4em"> 時</label>
+      <label><input id="sWeekend" type="checkbox"> 土日も時間外とする</label>
+      <label>時間外の件数が <input id="sNight" type="number" min="1" max="100000" style="width:6em"> 件以上</label>
+    </div>
+    <div class="row"><label>年の無いログ（syslog など）の年 <input id="sYear" type="number" min="2000" max="2100" style="width:6em"></label><span class="note">空欄なら今年（未来の日付になるときは前年）</span></div>
+    <div class="row"><button id="setApply" class="primary">反映する</button><button id="setReset">初期値に戻す</button><span id="setMsg" class="msg"></span></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const PREF_KEY = 'log-viewer:prefs';
+  const DEF = { segs: '院内 10.0.0.0/8\n院内 172.16.0.0/12\n院内 192.168.0.0/16', win: 10, fail: 5, scan: 20, nightFrom: 22, nightTo: 6, weekend: false, night: 10, year: '' };
+  let P = Object.assign({}, DEF);
+  try { Object.assign(P, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) {}
+
+  // ---------- 小物 ----------
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtN = n => n.toLocaleString('ja-JP');
+  const pad = n => String(n).padStart(2, '0');
+  const fmtT = ms => { if (ms == null || isNaN(ms)) return ''; const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+  const toLocalInput = ms => fmtT(ms).replace(' ', 'T');
+  function flash(id, text) { const el = $(id); el.textContent = text; clearTimeout(el._t); el._t = setTimeout(() => el.textContent = '', 3000); }
+  async function copyText(text, msgId) {
+    try { await navigator.clipboard.writeText(text); flash(msgId, 'コピーしました'); }
+    catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); flash(msgId, 'コピーしました'); }
+  }
+
+  // ---------- IP ----------
+  const IP_RE = /(?<![\d.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![\d.]*\d)/g;
+  function ipInt(s) { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s); if (!m) return null; let n = 0; for (let i = 1; i <= 4; i++) { const o = +m[i]; if (o > 255) return null; n = n * 256 + o; } return n; }
+  function parseCidr(s) {
+    const m = /^\s*(\d{1,3}(?:\.\d{1,3}){3})(?:\/(\d{1,2}))?\s*$/.exec(s); if (!m) return null;
+    const ip = ipInt(m[1]); if (ip == null) return null; const p = m[2] == null ? 32 : +m[2]; if (p > 32) return null;
+    const size = 2 ** (32 - p); const net = Math.floor(ip / size) * size; return { net, end: net + size - 1, p };
+  }
+  const PRIV = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16', '100.64.0.0/10'].map(parseCidr);
+  let SEGS = [];
+  function loadSegs() {
+    SEGS = [];
+    for (const line of P.segs.split(/\r?\n/)) {
+      const t = line.trim(); if (!t) continue;
+      const m = /^(.*?)[\s,\t]*(\d{1,3}(?:\.\d{1,3}){3}(?:\/\d{1,2})?)\s*$/.exec(t); if (!m) continue;
+      const c = parseCidr(m[2]); if (c) SEGS.push(Object.assign({ name: m[1].trim() || '院内' }, c));
+    }
+    SEGS.sort((a, b) => b.p - a.p);
+  }
+  const ipClassCache = new Map();
+  function ipClass(ip) {
+    if (ipClassCache.has(ip)) return ipClassCache.get(ip);
+    const n = ipInt(ip); let r = null;
+    if (n != null) {
+      const s = SEGS.find(s => n >= s.net && n <= s.end);
+      if (s) r = { cls: 'in', label: s.name };
+      else if (PRIV.some(s => n >= s.net && n <= s.end)) r = { cls: 'in', label: 'プライベート' };
+      else if (n >= 0xE0000000) r = { cls: '', label: 'マルチキャスト等' };
+      else r = { cls: 'ext', label: '外部' };
+    }
+    ipClassCache.set(ip, r); return r;
+  }
+  const ipTag = v => { const c = v && ipClass(v); return c ? `<span class="tag ${c.cls}">${esc(c.label)}</span>` : ''; };
+
+  // ---------- 日時 ----------
+  const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function mk(y, mo, d, h, mi, s, frac, tz) {
+    if (mo < 0 || mo > 11 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 60) return null;
+    const ms = frac ? Math.round(parseFloat('0' + frac) * 1000) : 0;
+    if (tz) {
+      let off = 0; if (tz !== 'Z' && tz !== 'z') { const m = /([+-])(\d{2}):?(\d{2})/.exec(tz); if (m) off = (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]); }
+      return Date.UTC(y, mo, d, h, mi, s, ms) - off * 60000;
+    }
+    return new Date(y, mo, d, h, mi, s, ms).getTime();
+  }
+  function guessYear(mo, d) {
+    if (P.year) return +P.year;
+    const now = new Date(); let y = now.getFullYear();
+    if (new Date(y, mo, d).getTime() > now.getTime() + 86400000) y--;
+    return y;
+  }
+  const T_ISO = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s]+|\s*\(.\)\s*)(\d{1,2}):(\d{2})(?::(\d{2}))?([.,]\d+)?\s*(Z|[+-]\d{2}:?\d{2})?(?![\d])/;
+  const T_JP = /(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日[^\d]{0,6}(\d{1,2})[:時](\d{2})(?:[:分](\d{2}))?/;
+  const T_APACHE = /(\d{1,2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2})(?:\s*([+-]\d{4}))?/;
+  const T_SYSLOG = /\b([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\b/;
+  const T_DATE = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/;
+  const T_HMS = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?([.,]\d+)?\s*$/;
+  function parseTime(s) {
+    if (s == null) return null; s = String(s); if (!s) return null;
+    let m;
+    if ((m = T_ISO.exec(s))) return mk(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0), m[7] && m[7].replace(',', '.').slice(1) && m[7].replace(',', '.'), m[8]);
+    if ((m = T_JP.exec(s))) return mk(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    if ((m = T_APACHE.exec(s))) { const mo = MON[m[2].toLowerCase()]; if (mo != null) return mk(+m[3], mo, +m[1], +m[4], +m[5], +m[6], null, m[7]); }
+    if ((m = T_SYSLOG.exec(s))) { const mo = MON[m[1].toLowerCase()]; if (mo != null) return mk(guessYear(mo, +m[2]), mo, +m[2], +m[3], +m[4], +m[5]); }
+    if ((m = /^\s*(\d{10})(\d{3})?(?:\.\d+)?\s*$/.exec(s))) { const v = +m[1] * 1000 + (m[2] ? +m[2] : 0); if (v > 946684800000 && v < 4102444800000) return v; }
+    return null;
+  }
+  function parseDateTime(dateVal, timeVal) {
+    if (timeVal != null && T_HMS.test(String(timeVal)) && dateVal != null) {
+      const d = T_DATE.exec(String(dateVal)), t = T_HMS.exec(String(timeVal));
+      if (d && t) return mk(+d[1], +d[2] - 1, +d[3], +t[1], +t[2], +(t[3] || 0), t[4] && t[4].replace(',', '.'));
+    }
+    return parseTime(timeVal != null && timeVal !== '' ? timeVal : dateVal);
+  }
+
+  // ---------- 文字コード ----------
+  function decode(buf) {
+    const b = new Uint8Array(buf);
+    if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b);
+    if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b);
+    // BOMなしUTF-16（Windowsの書き出しで多い）
+    if (b.length > 4 && b[1] === 0 && b[3] === 0 && b[0] !== 0) return new TextDecoder('utf-16le').decode(b);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(b).replace(/^\uFEFF/, ''); }
+    catch (e) { return new TextDecoder('shift_jis').decode(b); }
+  }
+
+  // ---------- CSV ----------
+  function parseCSV(text, delim, limit) {
+    const rows = [], raws = []; let i = 0; const n = text.length;
+    while (i < n && rows.length < (limit || Infinity)) {
+      const start = i; const row = []; let field = ''; let inQ = false; let ended = false;
+      while (i < n) {
+        const c = text[i];
+        if (inQ) {
+          if (c === '"') { if (text[i + 1] === '"') { field += '"'; i += 2; continue; } inQ = false; i++; continue; }
+          field += c; i++; continue;
+        }
+        if (c === '"' && field === '') { inQ = true; i++; continue; }
+        if (c === delim) { row.push(field); field = ''; i++; continue; }
+        if (c === '\r' || c === '\n') { row.push(field); if (c === '\r' && text[i + 1] === '\n') i++; i++; ended = true; break; }
+        field += c; i++;
+      }
+      if (!ended) row.push(field);
+      const raw = text.slice(start, i).replace(/[\r\n]+$/, '');
+      if (row.length === 1 && row[0].trim() === '') continue;
+      rows.push(row); raws.push(raw);
+    }
+    return { rows, raws };
+  }
+  const KV_RE = /(?:^|[\s,;|])([A-Za-z_][\w.\-]{0,40})=("((?:[^"\\]|\\.)*)"|[^\s"]*)/g;
+  function parseKV(line) {
+    const o = {}; let m, c = 0; KV_RE.lastIndex = 0;
+    while ((m = KV_RE.exec(line))) { o[m[1]] = m[3] != null ? m[3] : m[2]; c++; }
+    return c ? o : null;
+  }
+  function flatten(obj, pre, out) {
+    for (const k in obj) {
+      const v = obj[k], key = pre ? pre + '.' + k : k;
+      if (v && typeof v === 'object' && !Array.isArray(v)) flatten(v, key, out);
+      else out[key] = Array.isArray(v) ? v.map(x => typeof x === 'object' ? JSON.stringify(x) : x).join(', ') : v;
+    }
+    return out;
+  }
+
+  function detect(text) {
+    const head = text.slice(0, 80000), t = head.trimStart();
+    if (t[0] === '[') { try { const a = JSON.parse(text.trim()); if (Array.isArray(a) && a.length && typeof a[0] === 'object') return 'jsonl'; } catch (e) {} }
+    const lines = head.split(/\r?\n/).filter(l => l.trim()).slice(0, 60);
+    if (!lines.length) return 'text';
+    const isJ = l => { const s = l.trim(); if (s[0] !== '{') return false; try { JSON.parse(s); return true; } catch (e) { return false; } };
+    if (lines.filter(isJ).length >= lines.length * 0.8) return 'jsonl';
+    const kvLines = lines.filter(l => { const o = parseKV(l); return o && Object.keys(o).length >= 3; }).length;
+    if (kvLines >= lines.length * 0.6) return 'kv';
+    for (const d of ['\t', ',']) {
+      const r = parseCSV(head, d, 60).rows;
+      if (r.length >= 2) {
+        const cnt = {}; for (const x of r) cnt[x.length] = (cnt[x.length] || 0) + 1;
+        const [best, num] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+        if (+best >= 3 && num >= r.length * 0.75 && r[0].length === +best) return d === '\t' ? 'tsv' : 'csv';
+      }
+    }
+    return 'text';
+  }
+
+  // ---------- 役割の自動判別 ----------
+  const norm = s => String(s).toLowerCase().replace(/[\s_\-.・（）()]/g, '');
+  const ROLE_NAMES = {
+    time: ['timestamp', '@timestamp', 'datetime', 'eventtime', 'logtime', 'receivedtime', 'receivetime', 'generatedtime', 'generated', 'starttime', 'time', 'ts', '日付と時刻', '日時', '発生日時', 'ログ日時', '受信日時', '検知日時', '検出日時', '時刻', '日付', 'date', 'eventdate'],
+    src: ['srcip', 'sourceip', 'srcaddr', 'sourceaddress', 'src', 'source', 'clientip', 'cip', 'remoteaddr', 'remoteip', 'remotehost', 'clientaddress', '送信元ip', '送信元ipアドレス', '送信元アドレス', '送信元', '接続元ip', '接続元', 'ソースネットワークアドレス', 'クライアントip', 'クライアントipアドレス', 'ipaddress', 'ipアドレス', 'ip', 'host', 'srchost'],
+    dst: ['dstip', 'destip', 'destinationip', 'dstaddr', 'destinationaddress', 'dst', 'dest', 'destination', 'serverip', 'sip', '宛先ip', '宛先ipアドレス', '宛先アドレス', '宛先', '接続先ip', '接続先', 'dsthost'],
+    dport: ['dstport', 'destport', 'destinationport', 'dport', 'dpt', 'serverport', '宛先ポート', '接続先ポート', 'ポート', 'port'],
+    user: ['user', 'username', 'srcuser', 'account', 'accountname', 'targetusername', 'targetuser', 'login', 'loginname', 'csusername', 'userid', 'usr', 'ユーザー', 'ユーザー名', 'ユーザ', 'ユーザ名', 'アカウント', 'アカウント名', 'ログインid', 'dstuser'],
+    action: ['action', 'act', 'result', 'outcome', 'disposition', 'status', 'scstatus', 'verdict', '動作', '結果', 'アクション', '判定', '処理', 'ステータス', '状態', 'イベントid', 'eventid', 'キーワード', 'keywords', 'subtype', 'eventtype', 'type', 'level', 'レベル', 'severity'],
+  };
+  const ROLE_LABEL = { time: '日時', date: '日付（別列）', src: '送信元', dst: '宛先', dport: '宛先ポート', user: 'ユーザー', action: '動作・結果' };
+  function autoRoles(fieldNames, sample) {
+    const roles = {}; const used = new Set(); const nmap = fieldNames.map(f => [f, norm(f)]);
+    for (const role of Object.keys(ROLE_NAMES)) {
+      let hit = null;
+      for (const cand of ROLE_NAMES[role]) { const f = nmap.find(([o, n]) => n === cand && !used.has(o)); if (f) { hit = f[0]; break; } }
+      if (!hit) for (const cand of ROLE_NAMES[role]) { if (cand.length < 4) continue; const f = nmap.find(([o, n]) => n.includes(cand) && !used.has(o)); if (f) { hit = f[0]; break; } }
+      if (hit && (role === 'src' || role === 'dst')) {
+        const vals = sample.map(g => g(hit)).filter(v => v != null && v !== '');
+        const ok = vals.filter(v => { IP_RE.lastIndex = 0; return IP_RE.test(String(v)); }).length;
+        if (!vals.length || ok < vals.length * 0.3) hit = null;
+      }
+      if (hit && role === 'time') {
+        const vals = sample.map(g => g(hit)).filter(v => v != null && v !== '');
+        if (!vals.some(v => parseTime(v) != null || T_HMS.test(String(v)))) hit = null;
+      }
+      if (hit) { roles[role] = hit; used.add(hit); }
+    }
+    // 日付と時刻が別の列
+    if (roles.time) {
+      const vals = sample.map(g => g(roles.time)).filter(v => v != null && v !== '');
+      if (vals.length && vals.every(v => T_HMS.test(String(v)))) {
+        const d = nmap.find(([o, n]) => (n === 'date' || n === '日付' || n === 'logdate') && !used.has(o));
+        if (d) { roles.date = d[0]; used.add(d[0]); }
+      }
+    }
+    // 値から日時の列を推定
+    if (!roles.time) {
+      for (const [f] of nmap) {
+        if (used.has(f)) continue;
+        const vals = sample.map(g => g(f)).filter(v => v != null && v !== '');
+        if (vals.length && vals.filter(v => parseTime(v) != null).length >= vals.length * 0.7) { roles.time = f; used.add(f); break; }
+      }
+    }
+    return roles;
+  }
+
+  // ---------- 状態 ----------
+  let MODE = '', FIELDS = [], ROWS = [], ROLES = {}, R = null, FILT = null, CHIPS = [];
+  let SOURCE_TEXT = '';
+
+  function buildRows(text, fmt) {
+    MODE = fmt; FIELDS = []; ROWS = [];
+    if (fmt === 'csv' || fmt === 'tsv') {
+      const { rows, raws } = parseCSV(text, fmt === 'tsv' ? '\t' : ',');
+      if (!rows.length) return;
+      const first = rows[0];
+      const looksData = first.some(c => { IP_RE.lastIndex = 0; return IP_RE.test(c) || parseTime(c) != null; });
+      let start = 0;
+      if (!looksData) { start = 1; const seen = {}; FIELDS = first.map((c, i) => { let n = c.trim() || `列${i + 1}`; if (seen[n]) n += `(${++seen[n]})`; else seen[n] = 1; return n; }); }
+      const width = Math.max(...rows.slice(0, 200).map(r => r.length));
+      for (let i = FIELDS.length; i < width; i++) FIELDS.push(`列${i + 1}`);
+      const idx = {}; FIELDS.forEach((f, i) => idx[f] = i);
+      for (let i = start; i < rows.length; i++) ROWS.push({ a: rows[i], raw: raws[i] });
+      ROWS.idx = idx;
+    } else if (fmt === 'jsonl') {
+      const t = text.trim(); let arr = null;
+      if (t[0] === '[') { try { arr = JSON.parse(t); } catch (e) { arr = null; } }
+      const keys = new Set();
+      const add = (o, raw) => { if (!o || typeof o !== 'object') return; const f = flatten(o, '', {}); for (const k in f) keys.add(k); ROWS.push({ o: f, raw }); };
+      if (Array.isArray(arr)) for (const o of arr) add(o, JSON.stringify(o));
+      else for (const line of text.split(/\r?\n/)) { const s = line.trim(); if (!s) continue; try { add(JSON.parse(s), s); } catch (e) { ROWS.push({ o: {}, raw: s }); } }
+      FIELDS = [...keys];
+    } else if (fmt === 'kv') {
+      const keys = new Map();
+      for (const line of text.split(/\r?\n/)) { if (!line.trim()) continue; const o = parseKV(line) || {}; for (const k in o) keys.set(k, (keys.get(k) || 0) + 1); ROWS.push({ o, raw: line }); }
+      FIELDS = [...keys.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    } else {
+      for (const line of text.split(/\r?\n/)) if (line.trim()) ROWS.push({ raw: line });
+    }
+  }
+  function getter(name) {
+    if (!name) return null;
+    if (ROWS.idx) { const i = ROWS.idx[name]; return r => r.a ? r.a[i] : undefined; }
+    return r => r.o ? r.o[name] : undefined;
+  }
+
+  // ---------- 1行の解釈 ----------
+  const FAIL_RE = /fail|denied|\bdeny|block|drop|reject|refused|invalid|unauthori[sz]ed|forbidden|violation|quarantin|拒否|失敗|遮断|ブロック|破棄|不正|検知/i;
+  const OK_RE = /accept|allow|permit|\bpass|success|succeeded|\bok\b|成功|許可|通過/i;
+  const FAIL_IDS = new Set(['4625', '4771', '4776F', '4740', '529', '530', '531', '532', '533', '534', '535', '536', '537', '539', '18456']);
+  const USER_RES = [
+    /for (?:invalid user |illegal user )?([^\s"',;]+) from/i,
+    /(?:^|[\s,;])(?:user(?:name)?|account|login)\s*[=:]\s*"?([^\s"',;]+)/i,
+    /(?:ユーザー名?|ユーザ名?|アカウント名)\s*[:：=]\s*([^\s"',;]+)/g,
+  ];
+  function textUser(raw) {
+    let m = USER_RES[0].exec(raw); if (m) return m[1];
+    m = USER_RES[1].exec(raw); if (m && m[1] !== '-') return m[1];
+    let last = ''; const re = USER_RES[2]; re.lastIndex = 0;
+    while ((m = re.exec(raw))) { const v = m[1]; if (v !== '-' && !/\$$/.test(v) && v !== 'NULL') last = v; }
+    return last;
+  }
+  function textAction(raw) {
+    let m = /"\s(\d{3})\s(?:\d+|-)/.exec(raw); if (m) return m[1];
+    m = /(?:action|result|status|act)\s*[=:]\s*"?([^\s",;]+)/i.exec(raw); if (m) return m[1];
+    m = /\b(accepted|failed|denied|deny|blocked|block|drop(?:ped)?|reject(?:ed)?|allow(?:ed)?|accept|permit(?:ted)?|success|failure)\b/i.exec(raw); if (m) return m[1].toLowerCase();
+    m = /(失敗|成功|拒否|許可|遮断|ブロック|検知)/.exec(raw); if (m) return m[1];
+    m = /(?:イベント\s*ID|EventID|Event ID)\s*[:=]?\s*(\d{3,5})/i.exec(raw); if (m) return m[1];
+    return '';
+  }
+  function judge(act, raw) {
+    const a = String(act || '').trim();
+    if (a) {
+      if (/^\d{3}$/.test(a) && a[0] >= '1' && a[0] <= '5') { if (a === '401' || a === '403' || a === '407') return 1; if (a[0] === '2' || a[0] === '3') return 2; return 0; }
+      if (FAIL_IDS.has(a)) return 1;
+      if (a === '4624' || a === '4648') return 2;
+      if (/失敗の監査|audit failure/i.test(a)) return 1;
+      if (/成功の監査|audit success/i.test(a)) return 2;
+      if (FAIL_RE.test(a)) return 1;
+      if (OK_RE.test(a)) return 2;
+      if (/^\d+$/.test(a) && raw && FAIL_RE.test(raw)) return 1;
+      return 0;
+    }
+    if (raw) { if (FAIL_RE.test(raw)) return 1; if (OK_RE.test(raw)) return 2; }
+    return 0;
+  }
+
+  function derive() {
+    const n = ROWS.length;
+    const g = {}; for (const k of ['time', 'date', 'src', 'dst', 'dport', 'user', 'action']) g[k] = getter(ROLES[k]);
+    const t = new Float64Array(n), src = new Array(n), dst = new Array(n), dport = new Array(n), user = new Array(n), act = new Array(n), res = new Uint8Array(n);
+    let noTime = 0;
+    const firstIP = v => { if (v == null) return ''; const s = String(v).trim(); IP_RE.lastIndex = 0; const m = IP_RE.exec(s); return m ? m[0] : s; };
+    for (let i = 0; i < n; i++) {
+      const r = ROWS[i], raw = r.raw;
+      let tm = null;
+      if (g.time) tm = parseDateTime(g.date ? g.date(r) : null, g.time(r));
+      if (tm == null && (!g.time || MODE === 'text' || MODE === 'kv')) tm = parseTime(raw);
+      t[i] = tm == null ? NaN : tm; if (tm == null) noTime++;
+      let s = g.src ? firstIP(g.src(r)) : '', d = g.dst ? firstIP(g.dst(r)) : '';
+      if (!g.src || !g.dst) {
+        IP_RE.lastIndex = 0; const ips = []; let m;
+        while ((m = IP_RE.exec(raw)) && ips.length < 3) if (!ips.includes(m[0])) ips.push(m[0]);
+        if (!g.src) s = ips.find(x => x !== d) || '';
+        if (!g.dst) d = ips.find(x => x !== s) || '';
+      }
+      src[i] = s; dst[i] = d;
+      let p = g.dport ? String(g.dport(r) ?? '').trim() : '';
+      if (!g.dport) { const m = /(?:dst_?port|dpt|dport|destination port|宛先ポート)\s*[=:]\s*(\d{1,5})/i.exec(raw); p = m ? m[1] : ''; }
+      dport[i] = p;
+      let u = g.user ? String(g.user(r) ?? '').trim() : '';
+      if (!u || u === '-' || u === 'N/A') u = textUser(raw); if (u === '-') u = '';
+      user[i] = u;
+      let a = g.action ? String(g.action(r) ?? '').trim() : '';
+      if (!a) a = textAction(raw);
+      act[i] = a;
+      res[i] = judge(a, (MODE === 'csv' || MODE === 'tsv' || !g.action) ? raw : '');
+    }
+    R = { n, t, src, dst, dport, user, act, res, noTime };
+    ipClassCache.clear();
+  }
+
+  // ---------- 絞り込み ----------
+  function ipMatcher(q) {
+    q = q.trim(); if (!q) return null;
+    const c = /\//.test(q) || /^\d{1,3}(\.\d{1,3}){3}$/.test(q) ? parseCidr(q) : null;
+    if (c) return v => { const n = v ? ipInt(v) : null; return n != null && n >= c.net && n <= c.end; };
+    return v => !!v && v.startsWith(q);
+  }
+  function kwMatcher(q) {
+    const terms = q.trim().split(/\s+/).filter(Boolean); if (!terms.length) return null;
+    const inc = terms.filter(x => !x.startsWith('-') || x.length === 1).map(x => x.toLowerCase());
+    const exc = terms.filter(x => x.startsWith('-') && x.length > 1).map(x => x.slice(1).toLowerCase());
+    return s => { const l = s.toLowerCase(); return inc.every(x => l.includes(x)) && !exc.some(x => l.includes(x)); };
+  }
+  function applyFilter() {
+    if (!R) return;
+    const from = $('fFrom').value ? new Date($('fFrom').value).getTime() : null;
+    const to = $('fTo').value ? new Date($('fTo').value).getTime() + 999 : null;
+    const ipm = ipMatcher($('fIp').value), kwm = kwMatcher($('fKw').value), onlyFail = $('fFail').checked;
+    const out = [];
+    for (let i = 0; i < R.n; i++) {
+      const tm = R.t[i];
+      if (from != null && !(tm >= from)) continue;
+      if (to != null && !(tm <= to)) continue;
+      if (onlyFail && R.res[i] !== 1) continue;
+      if (ipm && !ipm(R.src[i]) && !ipm(R.dst[i])) continue;
+      let ok = true;
+      for (const c of CHIPS) { if (String(R[c.role][i]) !== c.val) { ok = false; break; } }
+      if (!ok) continue;
+      if (kwm && !kwm(ROWS[i].raw)) continue;
+      out.push(i);
+    }
+    FILT = out;
+    const chipBox = $('chips'); chipBox.innerHTML = CHIPS.map((c, k) => `<span class="chip">${esc(ROLE_LABEL[c.role])}：${esc(c.val || '（空）')}<button data-chip="${k}" title="外す">×</button></span>`).join('');
+    $('filtInfo').textContent = out.length === R.n ? `全 ${fmtN(R.n)} 件` : `${fmtN(out.length)} 件 / 全 ${fmtN(R.n)} 件`;
+    renderAll();
+  }
+
+  // ---------- 集計 ----------
+  function countBy(arr, idxs, skipEmpty) {
+    const m = new Map(), f = new Map();
+    for (const i of idxs) { const v = arr[i]; if (skipEmpty && (v === '' || v == null)) continue; m.set(v, (m.get(v) || 0) + 1); if (R.res[i] === 1) f.set(v, (f.get(v) || 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([v, c]) => ({ v, c, f: f.get(v) || 0 }));
+  }
+  function bars(el, buckets, max) {
+    el.innerHTML = buckets.map(b => { const h = max ? b.c / max * 100 : 0, fh = b.c ? b.f / b.c * 100 : 0; return `<div style="height:${h.toFixed(2)}%" title="${esc(b.label)}：${fmtN(b.c)} 件（失敗・拒否 ${fmtN(b.f)}）"><i style="height:${fh.toFixed(2)}%"></i></div>`; }).join('');
+  }
+  function renderSummary() {
+    const I = FILT; let tmin = Infinity, tmax = -Infinity, fails = 0;
+    for (const i of I) { const tm = R.t[i]; if (tm < tmin) tmin = tm; if (tm > tmax) tmax = tm; if (R.res[i] === 1) fails++; }
+    const srcs = new Set(), dsts = new Set(), users = new Set(); let ext = 0;
+    for (const i of I) { if (R.src[i]) srcs.add(R.src[i]); if (R.dst[i]) dsts.add(R.dst[i]); if (R.user[i]) users.add(R.user[i]); }
+    for (const s of srcs) { const c = ipClass(s); if (c && c.cls === 'ext') ext++; }
+    const span = isFinite(tmin) ? `${fmtT(tmin)}<br>〜 ${fmtT(tmax)}` : '日時なし';
+    $('cards').innerHTML = [
+      [fmtN(I.length), '件数'], [`${fmtN(fails)}<small style="font-size:.8rem"> (${I.length ? (fails / I.length * 100).toFixed(1) : 0}%)</small>`, '失敗・拒否'],
+      [fmtN(srcs.size), `送信元（うち外部 ${fmtN(ext)}）`], [fmtN(dsts.size), '宛先'], [fmtN(users.size), 'ユーザー'],
+    ].map(([a, b]) => `<div class="card"><b>${a}</b><span>${b}</span></div>`).join('') + `<div class="card" style="grid-column:span 2"><b style="font-size:.95rem">${span}</b><span>期間${R.noTime ? `（日時を読めない行 ${fmtN(R.noTime)} 件）` : ''}</span></div>`;
+    // 推移
+    if (isFinite(tmin) && tmax >= tmin) {
+      const spanMs = tmax - tmin; let unit, step;
+      if (spanMs <= 6 * 3600e3) { unit = '10分ごと'; step = 600e3; }
+      else if (spanMs <= 4 * 86400e3) { unit = '1時間ごと'; step = 3600e3; }
+      else if (spanMs <= 120 * 86400e3) { unit = '1日ごと'; step = 86400e3; }
+      else { unit = '1週間ごと'; step = 7 * 86400e3; }
+      const d0 = new Date(tmin); let base;
+      if (step >= 86400e3) base = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()).getTime();
+      else base = Math.floor((tmin - d0.getTimezoneOffset() * -60000) / step) * step + d0.getTimezoneOffset() * -60000 - 0;
+      if (step < 86400e3) { const dd = new Date(tmin); dd.setMinutes(step === 600e3 ? Math.floor(dd.getMinutes() / 10) * 10 : 0, 0, 0); base = dd.getTime(); }
+      const nb = Math.min(2000, Math.floor((tmax - base) / step) + 1);
+      const b = Array.from({ length: nb }, (_, k) => ({ c: 0, f: 0, label: fmtT(base + k * step).slice(0, step >= 86400e3 ? 10 : 16) }));
+      for (const i of I) { const tm = R.t[i]; if (!(tm >= base)) continue; const k = Math.min(nb - 1, Math.floor((tm - base) / step)); b[k].c++; if (R.res[i] === 1) b[k].f++; }
+      bars($('timeline'), b, Math.max(...b.map(x => x.c)));
+      $('tlUnit').textContent = `（${unit}）`;
+      $('tlAxis').innerHTML = `<span>${esc(b[0].label)}</span><span>${esc(b[Math.floor(nb / 2)].label)}</span><span>${esc(b[nb - 1].label)}</span>`;
+    } else { $('timeline').innerHTML = ''; $('tlAxis').innerHTML = '<span>日時を読み取れた行がありません</span>'; $('tlUnit').textContent = ''; }
+    const hb = Array.from({ length: 24 }, (_, h) => ({ c: 0, f: 0, label: `${h}時台` }));
+    for (const i of I) { const tm = R.t[i]; if (isNaN(tm)) continue; const h = new Date(tm).getHours(); hb[h].c++; if (R.res[i] === 1) hb[h].f++; }
+    bars($('hours'), hb, Math.max(...hb.map(x => x.c)));
+    // 上位
+    const lists = [['src', '送信元'], ['dst', '宛先'], ['dport', '宛先ポート'], ['user', 'ユーザー'], ['act', '動作・結果']];
+    $('tops').innerHTML = lists.map(([k, label]) => {
+      const role = k === 'act' ? 'action' : k;
+      const c = countBy(R[k], I, true); if (!c.length) return '';
+      const top = c.slice(0, 15), mx = top[0].c;
+      return `<div><h2>${label} <span class="note">上位 ${top.length} / ${fmtN(c.length)} 種類</span></h2><table><tr><th>${label}</th><th>件数</th><th>失敗・拒否</th><th></th></tr>${top.map(x =>
+        `<tr><td><span class="pick" data-role="${role}" data-val="${esc(x.v)}">${esc(x.v)}</span>${(k === 'src' || k === 'dst') ? ipTag(x.v) : ''}</td><td class="num">${fmtN(x.c)}</td><td class="num">${x.f ? `<span class="warn">${fmtN(x.f)}</span>` : ''}</td><td class="barcell"><span style="width:${(x.c / mx * 100).toFixed(1)}%"></span></td></tr>`).join('')}</table></div>`;
+    }).join('');
+  }
+  function summaryText() {
+    const I = FILT; let tmin = Infinity, tmax = -Infinity, fails = 0;
+    for (const i of I) { const tm = R.t[i]; if (tm < tmin) tmin = tm; if (tm > tmax) tmax = tm; if (R.res[i] === 1) fails++; }
+    const L = [`■ログ集計（${fmtN(I.length)} 件${I.length !== R.n ? ` / 全 ${fmtN(R.n)} 件` : ''}）`];
+    if (isFinite(tmin)) L.push(`期間：${fmtT(tmin)} 〜 ${fmtT(tmax)}`);
+    L.push(`失敗・拒否：${fmtN(fails)} 件`);
+    const cond = []; if ($('fFrom').value || $('fTo').value) cond.push(`期間 ${$('fFrom').value.replace('T', ' ')}〜${$('fTo').value.replace('T', ' ')}`);
+    if ($('fIp').value) cond.push(`IP ${$('fIp').value}`); if ($('fKw').value) cond.push(`キーワード ${$('fKw').value}`); if ($('fFail').checked) cond.push('失敗・拒否のみ');
+    for (const c of CHIPS) cond.push(`${ROLE_LABEL[c.role]}=${c.val}`);
+    if (cond.length) L.push(`条件：${cond.join('、')}`);
+    for (const [k, label] of [['src', '送信元'], ['dst', '宛先'], ['dport', '宛先ポート'], ['user', 'ユーザー'], ['act', '動作・結果']]) {
+      const c = countBy(R[k], I, true).slice(0, 5); if (!c.length) continue;
+      L.push('', `【${label} 上位5】`); for (const x of c) { const cl = (k === 'src' || k === 'dst') && ipClass(x.v); L.push(`・${x.v}${cl ? `（${cl.label}）` : ''}　${fmtN(x.c)} 件${x.f ? `（失敗・拒否 ${fmtN(x.f)}）` : ''}`); }
+    }
+    const an = anomalies(); if (an.length) { L.push('', '【目立つ動き】'); for (const a of an.slice(0, 15)) L.push(`・${a.kind}：${a.key}　${a.detail}`); }
+    return L.join('\n');
+  }
+
+  // ---------- 目立つ動き ----------
+  function anomalies() {
+    const I = FILT, out = [];
+    const win = Math.max(1, +P.win || 10) * 60000, thr = Math.max(2, +P.fail || 5), scanThr = Math.max(2, +P.scan || 20);
+    const by = new Map();
+    for (const i of I) { const k = R.src[i] || (R.user[i] ? 'ユーザー ' + R.user[i] : ''); if (!k) continue; let a = by.get(k); if (!a) by.set(k, a = []); a.push(i); }
+    for (const [k, idx] of by) {
+      const ts = idx.filter(i => !isNaN(R.t[i])).sort((a, b) => R.t[a] - R.t[b]);
+      // 失敗の連続
+      const f = ts.filter(i => R.res[i] === 1);
+      let best = 0, bs = 0, be = 0, j = 0;
+      for (let e = 0; e < f.length; e++) { while (R.t[f[e]] - R.t[f[j]] > win) j++; if (e - j + 1 > best) { best = e - j + 1; bs = f[j]; be = f[e]; } }
+      if (best >= thr) {
+        const us = new Set(); for (const i of f) if (R.t[i] >= R.t[bs] && R.t[i] <= R.t[be] && R.user[i]) us.add(R.user[i]);
+        const after = ts.find(i => R.res[i] === 2 && R.t[i] >= R.t[bs] && R.t[i] <= R.t[be] + 3600e3);
+        const isSrc = !k.startsWith('ユーザー ');
+        out.push({ sev: after ? 3 : 2, kind: after ? '失敗の連続のあと成功' : '失敗の連続', key: k, role: isSrc ? 'src' : 'user', val: isSrc ? k : k.slice(5),
+          detail: `${fmtT(R.t[bs])} から ${Math.max(1, Math.round((R.t[be] - R.t[bs]) / 60000))} 分で ${best} 回${us.size ? `、ユーザー ${us.size} 種類（${[...us].slice(0, 5).join(', ')}${us.size > 5 ? ' ほか' : ''}）` : ''}${after ? `。${fmtT(R.t[after])} に成功${R.user[after] ? `（${R.user[after]}）` : ''}` : ''}`, t: R.t[bs] });
+      }
+      // 多数の宛先・ポート
+      if (!k.startsWith('ユーザー ')) {
+        const ds = new Set(), ps = new Set(); for (const i of idx) { if (R.dst[i]) ds.add(R.dst[i]); if (R.dport[i]) ps.add(R.dport[i]); }
+        if (ds.size >= scanThr || ps.size >= scanThr) {
+          let t0 = Infinity, t1 = -Infinity; for (const i of ts) { t0 = Math.min(t0, R.t[i]); t1 = Math.max(t1, R.t[i]); }
+          out.push({ sev: 2, kind: '多数の宛先・ポート', key: k, role: 'src', val: k, detail: `宛先 ${fmtN(ds.size)} か所、ポート ${fmtN(ps.size)} 種類${isFinite(t0) ? `（${fmtT(t0)} 〜 ${fmtT(t1)}）` : ''}`, t: t0 });
+        }
+      }
+    }
+    // 時間外
+    const nf = +P.nightFrom, nt = +P.nightTo, nThr = Math.max(1, +P.night || 10);
+    const isOff = tm => { const d = new Date(tm), h = d.getHours(); if (P.weekend && (d.getDay() === 0 || d.getDay() === 6)) return true; return nf === nt ? false : nf < nt ? (h >= nf && h < nt) : (h >= nf || h < nt); };
+    const off = new Map();
+    for (const i of I) { const tm = R.t[i]; if (isNaN(tm) || !isOff(tm)) continue; const k = R.user[i] ? 'ユーザー ' + R.user[i] : R.src[i]; if (!k) continue; let o = off.get(k); if (!o) off.set(k, o = { c: 0, t0: tm, t1: tm }); o.c++; o.t0 = Math.min(o.t0, tm); o.t1 = Math.max(o.t1, tm); }
+    for (const [k, o] of [...off.entries()].sort((a, b) => b[1].c - a[1].c)) {
+      if (o.c < nThr) break; const isU = k.startsWith('ユーザー ');
+      out.push({ sev: 1, kind: '時間外の動き', key: k, role: isU ? 'user' : 'src', val: isU ? k.slice(5) : k, detail: `${fmtN(o.c)} 件（${fmtT(o.t0)} 〜 ${fmtT(o.t1)}）`, t: o.t0 });
+    }
+    out.sort((a, b) => b.sev - a.sev || (a.t || 0) - (b.t || 0));
+    return out;
+  }
+  function renderAnom() {
+    const an = anomalies();
+    if (!an.length) { $('anomBox').innerHTML = '<p>基準に当てはまる動きはありませんでした。</p>'; return; }
+    $('anomBox').innerHTML = `<table><tr><th>種類</th><th>送信元・ユーザー</th><th>内容</th></tr>${an.slice(0, 300).map(a =>
+      `<tr class="sev${a.sev}"><td class="nowrap">${esc(a.kind)}</td><td class="nowrap"><span class="pick" data-role="${a.role}" data-val="${esc(a.val)}">${esc(a.key)}</span>${a.role === 'src' ? ipTag(a.val) : ''}</td><td>${esc(a.detail)}</td></tr>`).join('')}</table>${an.length > 300 ? `<p class="note">ほか ${fmtN(an.length - 300)} 件</p>` : ''}`;
+  }
+
+  // ---------- 一覧 ----------
+  const LIST_MAX = 1000;
+  function listOrder() { const I = FILT.slice(); if ($('sortTime').checked) I.sort((a, b) => (isNaN(R.t[a]) ? Infinity : R.t[a]) - (isNaN(R.t[b]) ? Infinity : R.t[b])); return I; }
+  function renderList() {
+    const I = listOrder(); const show = I.slice(0, LIST_MAX);
+    $('listBox').innerHTML = `${I.length > LIST_MAX ? `<p class="note">先頭 ${fmtN(LIST_MAX)} 件を表示しています（コピーは ${fmtN(I.length)} 件すべて）。</p>` : ''}<table><tr><th>日時</th><th>送信元</th><th>宛先</th><th>ポート</th><th>ユーザー</th><th>動作・結果</th><th>元の行</th></tr>${show.map(i => {
+      const raw = ROWS[i].raw.replace(/\s*[\r\n]+\s*/g, ' ⏎ ');
+      return `<tr${R.res[i] === 1 ? ' class="failrow"' : ''}><td class="nowrap">${esc(fmtT(R.t[i]))}</td><td class="nowrap">${esc(R.src[i])}${ipTag(R.src[i])}</td><td class="nowrap">${esc(R.dst[i])}${ipTag(R.dst[i])}</td><td class="num">${esc(R.dport[i])}</td><td>${esc(R.user[i])}</td><td>${esc(R.act[i])}</td><td class="raw" title="${esc(raw.slice(0, 2000))}">${esc(raw.length > 300 ? raw.slice(0, 300) + '…' : raw)}</td></tr>`;
+    }).join('')}</table>`;
+  }
+  const tsvCell = v => { v = String(v ?? '').replace(/[\r\n\t]+/g, ' '); return /^[=+\-@]/.test(v) ? "'" + v : v; };
+
+  // ---------- 抜き出し ----------
+  function iocs() {
+    const sets = { ip: new Map(), url: new Map(), domain: new Map(), email: new Map(), hash: new Map() };
+    const inc = (m, v) => m.set(v, (m.get(v) || 0) + 1);
+    const URL_RE = /\b(?:https?|ftp):\/\/[^\s"'<>`|\]\[)(]+/gi;
+    const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+    const DOM_RE = /\b(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+(?:[A-Za-z]{2,24})\b/g;
+    const HASH_RE = /\b(?:[A-Fa-f0-9]{64}|[A-Fa-f0-9]{40}|[A-Fa-f0-9]{32})\b/g;
+    const NOT_TLD = /\.(exe|dll|sys|log|txt|csv|tsv|json|xml|html?|php|aspx?|jsp|js|css|png|jpe?g|gif|svg|ico|zip|rar|7z|gz|tmp|ini|conf|cfg|bat|cmd|ps1|vbs|msi|lnk|doc|docx|xls|xlsx|ppt|pptx|pdf|py|sh|dat|bak|db|local|lan|internal|arpa|cab|evtx|mui|config)$/i;
+    for (const i of FILT) {
+      const raw = ROWS[i].raw; let m;
+      IP_RE.lastIndex = 0; while ((m = IP_RE.exec(raw))) inc(sets.ip, m[0]);
+      URL_RE.lastIndex = 0; const urls = []; while ((m = URL_RE.exec(raw))) { const u = m[0].replace(/[.,;:]+$/, ''); inc(sets.url, u); urls.push(u); }
+      EMAIL_RE.lastIndex = 0; const ems = []; while ((m = EMAIL_RE.exec(raw))) { inc(sets.email, m[0].toLowerCase()); ems.push(m[0].toLowerCase()); }
+      DOM_RE.lastIndex = 0; while ((m = DOM_RE.exec(raw))) {
+        const d = m[0].toLowerCase(); if (NOT_TLD.test(d) || /^\d+(\.\d+)+$/.test(d)) continue;
+        if (ems.some(e => e.endsWith('@' + d) || e.split('@')[0].endsWith(d))) { if (!ems.some(e => e.endsWith('@' + d))) continue; }
+        if (!/[a-z]/.test(d.split('.').pop())) continue;
+        inc(sets.domain, d);
+      }
+      HASH_RE.lastIndex = 0; while ((m = HASH_RE.exec(raw))) if (/[a-f]/i.test(m[0]) && /\d/.test(m[0])) inc(sets.hash, m[0].toLowerCase());
+    }
+    return sets;
+  }
+  const defang = s => s.replace(/^http/i, 'hxxp').replace(/^ftp/i, 'fxp').replace(/\./g, '[.]').replace(/@/g, '[@]');
+  let IOC = null;
+  function renderIoc() {
+    IOC = iocs(); const extOnly = $('iocExtOnly').checked;
+    const blocks = [['ip', 'IPアドレス'], ['domain', 'ドメイン'], ['url', 'URL'], ['email', 'メールアドレス'], ['hash', 'ハッシュ値（MD5/SHA-1/SHA-256）']];
+    $('iocBox').innerHTML = blocks.map(([k, label]) => {
+      let list = [...IOC[k].entries()].sort((a, b) => b[1] - a[1]);
+      if (k === 'ip' && extOnly) list = list.filter(([v]) => { const c = ipClass(v); return c && c.cls === 'ext'; });
+      return `<div><h2>${label} <span class="note">${fmtN(list.length)} 種類</span> <button class="small" data-ioccopy="${k}">コピー</button></h2>${list.length ? `<table><tr><th>${label}</th><th>出現</th></tr>${list.slice(0, 200).map(([v, c]) =>
+        `<tr><td class="mono" style="word-break:break-all">${k === 'ip' ? `<span class="pick" data-ip="${esc(v)}">${esc(v)}</span>${ipTag(v)}` : esc(v)}</td><td class="num">${fmtN(c)}</td></tr>`).join('')}</table>${list.length > 200 ? `<p class="note">ほか ${fmtN(list.length - 200)} 種類（コピーには全部含みます）</p>` : ''}` : '<p class="note">なし</p>'}</div>`;
+    }).join('');
+  }
+
+  // ---------- 表示 ----------
+  let TAB = 'sum';
+  function renderAll() {
+    if (!R) return;
+    if (TAB === 'sum') renderSummary();
+    else if (TAB === 'anom') renderAnom();
+    else if (TAB === 'list') renderList();
+    else if (TAB === 'ioc') renderIoc();
+  }
+  function renderRoles() {
+    const modeName = { csv: 'CSV', tsv: 'TSV', kv: 'key=value 形式', jsonl: 'JSON', text: 'テキスト（1行1件）' }[MODE];
+    $('fmtInfo').textContent = `${modeName} として ${fmtN(ROWS.length)} 件を読み込みました`;
+    if (MODE === 'text') { $('roles').innerHTML = '<p class="note">テキスト形式では、日時・IP・ユーザー・動作を行の中から自動で探します。</p>'; return; }
+    const opts = sel => `<option value="">（なし・自動で探す）</option>` + FIELDS.slice(0, 400).map(f => `<option${f === sel ? ' selected' : ''}>${esc(f)}</option>`).join('');
+    $('roles').innerHTML = Object.keys(ROLE_LABEL).map(r => `<label>${ROLE_LABEL[r]} <select data-rolesel="${r}">${opts(ROLES[r])}</select></label>`).join('');
+  }
+
+  function load(text) {
+    SOURCE_TEXT = text;
+    if (!text.trim()) { flash('loadMsg', 'ログが空です'); return; }
+    const t0 = performance.now();
+    const fmt = $('fmt').value === 'auto' ? detect(text) : $('fmt').value;
+    buildRows(text, fmt);
+    if (!ROWS.length) { flash('loadMsg', '読み込める行がありませんでした'); return; }
+    const sample = []; const step = Math.max(1, Math.floor(ROWS.length / 200)); for (let i = 0; i < ROWS.length && sample.length < 200; i += step) sample.push(ROWS[i]);
+    ROLES = MODE === 'text' ? {} : autoRoles(FIELDS, sample.map(r => name => getter(name)(r)));
+    derive(); CHIPS = []; $('fFrom').value = $('fTo').value = $('fIp').value = $('fKw').value = ''; $('fFail').checked = false;
+    renderRoles(); $('main').classList.remove('hidden');
+    applyFilter();
+    $('loadMsg').textContent = `${fmtN(ROWS.length)} 件を ${((performance.now() - t0) / 1000).toFixed(1)} 秒で読み込みました`;
+  }
+
+  // ---------- 入力 ----------
+  async function readFiles(files) {
+    const parts = [];
+    for (const f of files) {
+      if (f.size > 200 * 1024 * 1024) { flash('loadMsg', `${f.name} は大きすぎます（200MBまで）`); continue; }
+      parts.push(decode(await f.arrayBuffer()));
+    }
+    if (!parts.length) return;
+    // 2つ目以降のCSVの見出し行は、1つ目と同じなら外す
+    let text = parts[0];
+    for (let k = 1; k < parts.length; k++) {
+      let p = parts[k]; const h0 = parts[0].split(/\r?\n/, 1)[0], h = p.split(/\r?\n/, 1)[0];
+      if (h && h === h0 && /[,\t]/.test(h)) p = p.slice(h.length).replace(/^\r?\n/, '');
+      text += (text.endsWith('\n') ? '' : '\n') + p;
+    }
+    $('paste').value = text.length > 300000 ? '' : text;
+    $('paste').placeholder = text.length > 300000 ? `（大きいファイルのため表示を省略：${[...files].map(f => f.name).join(', ')}）` : 'ここにログを貼り付け';
+    load(text);
+  }
+  $('openBtn').onclick = () => $('fileInput').click();
+  $('fileInput').onchange = e => { if (e.target.files.length) readFiles(e.target.files); e.target.value = ''; };
+  const box = $('inputBox');
+  box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('over'); });
+  box.addEventListener('dragleave', () => box.classList.remove('over'));
+  box.addEventListener('drop', e => { e.preventDefault(); box.classList.remove('over'); if (e.dataTransfer.files.length) readFiles(e.dataTransfer.files); });
+  $('parseBtn').onclick = () => load($('paste').value || SOURCE_TEXT);
+  $('paste').addEventListener('input', () => { SOURCE_TEXT = ''; });
+  $('clearBtn').onclick = () => { $('paste').value = ''; SOURCE_TEXT = ''; ROWS = []; R = null; $('main').classList.add('hidden'); $('loadMsg').textContent = ''; $('paste').placeholder = 'ここにログを貼り付け'; };
+
+  // サンプル（架空のデータ。IPは文書用の範囲と架空の院内アドレス）
+  $('sampleBtn').onclick = () => {
+    let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const pick = a => a[Math.floor(rnd() * a.length)];
+    const base = new Date(); base.setHours(0, 0, 0, 0); const day0 = base.getTime() - 2 * 86400e3;
+    const ext = ['203.0.113.10', '203.0.113.25', '203.0.113.80', '198.51.100.20', '198.51.100.45', '192.0.2.15'];
+    const L = [];
+    const line = (tm, o) => { const d = new Date(tm); L.push({ tm, s: `date=${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} time=${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ` + Object.entries(o).map(([k, v]) => `${k}=${/\s/.test(v) ? `"${v}"` : v}`).join(' ') }); };
+    for (let i = 0; i < 2600; i++) {
+      const tm = day0 + rnd() * 3 * 86400e3; const h = new Date(tm).getHours();
+      if ((h < 7 || h > 20) && rnd() < 0.85) continue;
+      const s = `10.20.${pick([1, 1, 2, 3])}.${10 + Math.floor(rnd() * 80)}`;
+      const port = pick(['443', '443', '443', '80', '53', '123']);
+      line(tm, { srcip: s, dstip: port === '53' ? '10.20.0.53' : pick(ext), dstport: port, proto: port === '53' || port === '123' ? 'udp' : 'tcp', action: rnd() < 0.03 ? 'deny' : 'accept', user: rnd() < 0.5 ? `user${pad(1 + Math.floor(rnd() * 20))}` : '', msg: '' });
+    }
+    // 外部からのログイン試行（失敗の連続のあと成功）
+    let t = day0 + 86400e3 + 3 * 3600e3 + 12 * 60e3;
+    for (let i = 0; i < 28; i++) { t += 3000 + rnd() * 6000; line(t, { srcip: '198.51.100.77', dstip: '10.20.0.10', dstport: '22', proto: 'tcp', action: 'deny', user: pick(['admin', 'root', 'test', 'guest', 'admin']), msg: 'login failed' }); }
+    t += 40000; line(t, { srcip: '198.51.100.77', dstip: '10.20.0.10', dstport: '22', proto: 'tcp', action: 'accept', user: 'admin', msg: 'login success' });
+    // 院内端末から多数のポートへ
+    t = day0 + 2 * 86400e3 + 2 * 3600e3 + 5 * 60e3;
+    for (let p = 0; p < 60; p++) { t += 500 + rnd() * 1500; line(t, { srcip: '10.20.3.45', dstip: `10.20.0.${1 + (p % 12)}`, dstport: String(pick([21, 22, 23, 25, 80, 110, 135, 139, 143, 443, 445, 1433, 3306, 3389, 5900, 8080]) + (p > 30 ? p : 0)), proto: 'tcp', action: rnd() < 0.7 ? 'deny' : 'accept', user: '', msg: '' }); }
+    // 深夜の利用
+    for (let i = 0; i < 16; i++) { const tm = day0 + 86400e3 + (23 + rnd() * 4) * 3600e3; line(tm, { srcip: '10.20.2.31', dstip: pick(ext), dstport: '443', proto: 'tcp', action: 'accept', user: 'user07', msg: '' }); }
+    L.sort((a, b) => a.tm - b.tm);
+    const text = L.map(x => x.s.replace(/ msg=(?=\s|$)/, '').replace(/ user=(?=\s|$)/, '')).join('\n');
+    $('paste').value = text; $('fmt').value = 'auto'; load(text);
+  };
+
+  // ---------- 操作 ----------
+  for (const id of ['fFrom', 'fTo', 'fFail']) $(id).addEventListener('change', applyFilter);
+  let deb; for (const id of ['fIp', 'fKw']) $(id).addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(applyFilter, 250); });
+  $('fReset').onclick = () => { CHIPS = []; $('fFrom').value = $('fTo').value = $('fIp').value = $('fKw').value = ''; $('fFail').checked = false; applyFilter(); };
+  document.addEventListener('click', e => {
+    const p = e.target.closest('[data-role]');
+    if (p && p.classList.contains('pick')) { const role = p.dataset.role === 'action' ? 'act' : p.dataset.role, val = p.dataset.val; if (!CHIPS.some(c => c.role === role && c.val === val)) CHIPS.push({ role, val }); applyFilter(); window.scrollTo({ top: $('main').offsetTop, behavior: 'smooth' }); return; }
+    const ip = e.target.closest('[data-ip]'); if (ip) { $('fIp').value = ip.dataset.ip; applyFilter(); return; }
+    const ch = e.target.closest('[data-chip]'); if (ch) { CHIPS.splice(+ch.dataset.chip, 1); applyFilter(); return; }
+    const ic = e.target.closest('[data-ioccopy]'); if (ic && IOC) {
+      const k = ic.dataset.ioccopy; let list = [...IOC[k].entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+      if (k === 'ip' && $('iocExtOnly').checked) list = list.filter(v => { const c = ipClass(v); return c && c.cls === 'ext'; });
+      if ($('defang').checked) list = list.map(defang);
+      copyText(list.join('\n'), 'iocMsg');
+    }
+  });
+  $('roles').addEventListener('change', e => { const s = e.target.closest('[data-rolesel]'); if (!s) return; const r = s.dataset.rolesel; if (s.value) ROLES[r] = s.value; else delete ROLES[r]; derive(); applyFilter(); });
+  // CHIPSの role は R のキー（action は act）に合わせる
+  ROLE_LABEL.act = '動作・結果';
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => {
+    TAB = b.dataset.tab; for (const x of document.querySelectorAll('.tabs button')) x.setAttribute('aria-selected', x === b);
+    for (const s of document.querySelectorAll('main section, section[id^=tab-]')) s.classList.toggle('hidden', s.id !== 'tab-' + TAB);
+    renderAll();
+  });
+  $('sortTime').onchange = renderList;
+  $('iocExtOnly').onchange = renderIoc;
+  $('copySum').onclick = () => copyText(summaryText(), 'sumMsg');
+  $('copyAnom').onclick = () => copyText(['種類\t送信元・ユーザー\t内容', ...anomalies().map(a => [a.kind, a.key, a.detail].map(tsvCell).join('\t'))].join('\n'), 'anomMsg');
+  $('copyRows').onclick = () => { const I = listOrder(); copyText(['日時\t送信元\t送信元の区分\t宛先\t宛先の区分\tポート\tユーザー\t動作・結果\t判定\t元の行', ...I.map(i => [fmtT(R.t[i]), R.src[i], (ipClass(R.src[i]) || {}).label || '', R.dst[i], (ipClass(R.dst[i]) || {}).label || '', R.dport[i], R.user[i], R.act[i], R.res[i] === 1 ? '失敗・拒否' : R.res[i] === 2 ? '成功・許可' : '', ROWS[i].raw].map(tsvCell).join('\t'))].join('\n'), 'listMsg'); };
+  $('copyRaw').onclick = () => copyText(listOrder().map(i => ROWS[i].raw).join('\n'), 'listMsg');
+
+  // ---------- 設定 ----------
+  function showPrefs() { $('segs').value = P.segs; $('sWin').value = P.win; $('sFail').value = P.fail; $('sScan').value = P.scan; $('sNightFrom').value = P.nightFrom; $('sNightTo').value = P.nightTo; $('sWeekend').checked = !!P.weekend; $('sNight').value = P.night; $('sYear').value = P.year; }
+  function readPrefs() {
+    const num = (id, d, lo, hi) => { const v = parseInt($(id).value, 10); return isNaN(v) ? d : Math.min(hi, Math.max(lo, v)); };
+    const oldYear = P.year;
+    P = { segs: $('segs').value, win: num('sWin', DEF.win, 1, 1440), fail: num('sFail', DEF.fail, 2, 10000), scan: num('sScan', DEF.scan, 2, 100000), nightFrom: num('sNightFrom', DEF.nightFrom, 0, 23), nightTo: num('sNightTo', DEF.nightTo, 0, 23), weekend: $('sWeekend').checked, night: num('sNight', DEF.night, 1, 100000), year: $('sYear').value ? String(num('sYear', '', 2000, 2100)) : '' };
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(P)); } catch (e) {}
+    loadSegs(); ipClassCache.clear(); showPrefs();
+    if (R && oldYear !== P.year) derive();
+  }
+  $('setApply').onclick = () => { readPrefs(); flash('setMsg', '反映しました'); if (R) applyFilter(); };
+  $('setReset').onclick = () => { P = Object.assign({}, DEF); showPrefs(); readPrefs(); flash('setMsg', '初期値に戻しました'); if (R) applyFilter(); };
+  showPrefs(); loadSegs();
+
+  window.__lv = { detect, parseTime, parseCSV, parseKV, judge, textUser, textAction, load, get R() { return R; }, get ROLES() { return ROLES; }, get FILT() { return FILT; }, anomalies, iocs, ipClass };
+})();
+</script>
+</body>
+</html>
