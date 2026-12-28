@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+   - connect-src 'none' : fetch / XHR / WebSocket などの送信を全面禁止
+   - form-action 'none' : フォーム送信を禁止
+   - 外部の script / css / 画像 / フォントは読み込めません（すべてHTML内に書く）
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>期限台帳</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --line: #8885; --grid: #e7e7e7; --muted: #6b6b6b; --accent: #2f6fd1; --warn: #c33; --sel: #2f6fd11c;
+    --over: #dc3c3d; --soon: #f18a59; --start: #fbb315; --ok: #0aac23; --none: #8a8a8a; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #191919; --grid: #303030; --muted: #a5a5a5; --accent: #6ea3f5; --warn: #ff7b7b; --sel: #6ea3f530; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1200px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; background: var(--bg); }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  h2 { font-size: 1.05rem; margin: 1.2rem 0 .3rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  button { font: inherit; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.small { padding: .1rem .55rem; font-size: .85rem; }
+  button.primary { background: #2f6fd1; color: #fff; border-color: #2f6fd1; font-weight: 600; }
+  input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: .25rem .45rem; max-width: 100%; }
+  select option { color: #000; background: #fff; }
+  textarea { width: 100%; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; margin: .5rem 0; }
+  .note { font-size: .85rem; color: var(--muted); }
+  .warn { color: var(--warn); }
+  .msg { font-size: .9rem; color: var(--accent); min-height: 1.5em; margin: .3rem 0; }
+  .hidden { display: none !important; }
+  details.box { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .9rem; margin: .6rem 0; }
+  details.box > summary { cursor: pointer; font-weight: 600; }
+  .drop { border: 2px dashed var(--line); border-radius: 8px; padding: .5rem; }
+  .drop.over { border-color: var(--accent); background: var(--sel); }
+  .banner { background: var(--sel); border-radius: 8px; padding: .4rem .9rem; margin: .6rem 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .5rem; margin: .8rem 0; }
+  .cards button { text-align: left; border-radius: 8px; border-left: 6px solid var(--c); padding: .35rem .7rem; }
+  .cards button[aria-pressed=true] { background: var(--sel); outline: 2px solid var(--accent); }
+  .cards b { display: block; font-size: 1.5rem; line-height: 1.3; }
+  .cards span { font-size: .85rem; }
+  .tabs { display: flex; gap: .3rem; border-bottom: 2px solid #2f6fd1; margin: 1rem 0 .8rem; flex-wrap: wrap; }
+  .tabs button { border-radius: 8px 8px 0 0; border-bottom: none; }
+  .tabs button[aria-selected=true] { background: #2f6fd1; color: #fff; border-color: #2f6fd1; font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: .3rem 0; }
+  th, td { border: 1px solid var(--line); padding: .25rem .5rem; text-align: left; vertical-align: top; font-size: .9rem; }
+  th { background: #8881; font-weight: 600; white-space: nowrap; }
+  th button { border: none; padding: 0; font-weight: 600; font-size: inherit; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.nw { white-space: nowrap; }
+  td.nm { min-width: 11em; }
+  td.nt { min-width: 9em; max-width: 18em; font-size: .82rem; white-space: pre-line; overflow-wrap: anywhere; }
+  .link { border: none; padding: 0; text-align: left; text-decoration: underline dotted; font-weight: 600; }
+  .link:hover { color: var(--accent); }
+  .st { white-space: nowrap; font-weight: 600; }
+  .st i { display: inline-block; width: 1.35em; height: 1.35em; line-height: 1.35em; text-align: center; border-radius: 4px; background: var(--c); color: #fff; font-style: normal; font-size: .8em; margin-right: .35em; }
+  .s-over { --c: var(--over); } .s-soon { --c: var(--soon); } .s-start { --c: var(--start); } .s-ok { --c: var(--ok); } .s-none, .s-done { --c: var(--none); }
+  .s-start .st i, .st.s-start i, .st.s-soon i { color: #0b0b0b; }
+  #list tbody tr[class] > td:first-child { border-left: 5px solid var(--c); }
+  #list td:nth-child(3), #list td:nth-child(4), #list td:nth-child(5) { min-width: 5.2em; }
+  #mapTable select { width: 8em; }
+  tr.s-over > td { background: color-mix(in srgb, var(--over) 11%, transparent); }
+  tr.s-done > td { opacity: .6; }
+  /* タイムライン */
+  .tl { min-width: 760px; }
+  .tlr { display: grid; grid-template-columns: 250px 1fr; border-bottom: 1px solid var(--grid); }
+  .tlr > :first-child { font-size: .85rem; padding: .15rem .4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tlr.head > div, .tlr.grp > div { font-weight: 600; }
+  .tlr.grp { background: #8881; }
+  .trk { position: relative; min-height: 1.75rem; overflow: hidden; }
+  .trk .g { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--grid); }
+  .trk .g.y { border-left: 1px solid var(--muted); }
+  .trk .g span { font-size: .75rem; padding-left: .2rem; white-space: nowrap; color: var(--muted); }
+  .trk .now { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--accent); }
+  .trk .bar { position: absolute; top: .65rem; height: .5rem; border-radius: 4px; background: color-mix(in srgb, var(--c) 45%, var(--bg)); }
+  .trk .dot { position: absolute; top: .47rem; width: .8rem; height: .8rem; margin-left: -.4rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--bg); border: none; padding: 0; }
+  .trk .lb { position: absolute; top: .2rem; font-size: .75rem; white-space: nowrap; }
+  .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: .3rem 1.4rem; }
+  .sums td:first-child { min-width: 7.5em; }
+  dialog { width: min(640px, 95vw); border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  dialog::backdrop { background: #0007; }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .9rem; }
+  .form label { display: grid; font-size: .85rem; gap: .1rem; align-content: start; }
+  .form .w { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .form { grid-template-columns: 1fr; } }
+  #printHead { display: none; }
+  @page { size: A4 landscape; margin: 10mm; }
+  @media print {
+    :root { color-scheme: light; --bg: #fff; --grid: #ddd; --muted: #555; }
+    .np, dialog { display: none !important; }
+    #printHead { display: block; font-weight: 600; margin-bottom: .4rem; }
+    body { max-width: none; margin: 0; padding: 0; color: #000; }
+    th, td, #list td.nt { font-size: 8.5pt; padding: .15rem .3rem; }
+    td .note { font-size: 7.5pt; }
+    .link { text-decoration: none; }
+    tr, .tlr { break-inside: avoid; }
+    .scroll { overflow: visible; }
+    td select { border: none; appearance: none; padding: 0; }
+    * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<a class="back np" href="../index.html">← ツール一覧へ</a>
+<h1 class="np">期限台帳</h1>
+<p class="lead np">保守契約・ライセンス・証明書・サポート終了・リース満了などの期限を、Excelの一覧から貼り付けて管理します。期限の近さで色分けし、準備にかかる期間を見込んだ「着手日」も出します。入力内容はどこにも送信されません。台帳はこのブラウザの中だけに保存されます。</p>
+
+<details class="box np" id="impBox" open>
+  <summary>Excelの表を取り込む</summary>
+  <div class="drop" id="drop">
+    <textarea id="paste" rows="4" spellcheck="false" placeholder="Excelで見出し行ごと選んでコピーし、ここに貼り付け（CSVファイルのドラッグもできます）"></textarea>
+  </div>
+  <div class="row">
+    <button type="button" id="openBtn">CSVを開く</button>
+    <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt">
+    <button type="button" id="sampleBtn">サンプルで試す</button>
+    <span class="note">日付は 2027/3/31、令和9年3月31日、R9.3.31、2027年3月（月末とみなす）、令和8年度末 などを読めます。</span>
+  </div>
+  <div id="mapBox" class="hidden">
+    <p class="note" id="mapInfo"></p>
+    <div class="scroll"><table id="mapTable"></table></div>
+    <div class="row">
+      <label><input type="checkbox" id="hasHead"> 見出し行がある</label>
+      <label><input type="checkbox" id="fillDown"> 種類・拠点・業者の空欄は上の行と同じ（結合セル向け）</label>
+    </div>
+    <div class="row">
+      <button type="button" class="primary" id="impReplace">この内容で台帳を作る</button>
+      <button type="button" id="impAdd">今の台帳に追加</button>
+      <button type="button" id="impCancel">やめる</button>
+      <span class="note" id="impCount"></span>
+    </div>
+  </div>
+</details>
+
+<div class="banner np hidden" id="sampleBar">架空のサンプルを表示しています（保存されません）。 <button type="button" class="small" id="sampleClear">消して始める</button></div>
+<p class="msg np" id="msg" role="status"></p>
+
+<div class="cards np" id="cards"></div>
+
+<div class="row np" id="filters">
+  <label>種類 <select id="fKind"></select></label>
+  <label>拠点 <select id="fPlace"></select></label>
+  <label>業者 <select id="fVendor"></select></label>
+  <label>期限の年度 <select id="fFy"></select></label>
+  <label>検索 <input type="search" id="fKw" size="14" placeholder="名称・備考など"></label>
+  <label><input type="checkbox" id="fDone"> 対応済も表示</label>
+  <button type="button" class="small" id="fReset">絞り込みを解除</button>
+</div>
+
+<div class="tabs np" role="tablist">
+  <button type="button" role="tab" data-tab="list">一覧</button>
+  <button type="button" role="tab" data-tab="time">タイムライン</button>
+  <button type="button" role="tab" data-tab="sum">集計</button>
+  <button type="button" role="tab" data-tab="set">設定・保存</button>
+</div>
+<div id="printHead"></div>
+
+<section id="tab-list">
+  <div class="row np">
+    <button type="button" id="addBtn">＋ 1件追加</button>
+    <button type="button" id="undoBtn" disabled>元に戻す</button>
+    <button type="button" id="copyTable">表をコピー（Word・Excel用）</button>
+    <button type="button" id="copyText">箇条書きでコピー</button>
+    <button type="button" class="printBtn">印刷</button>
+    <span class="note" id="listInfo"></span>
+  </div>
+  <details class="np note"><summary>コピーする列を選ぶ</summary><div class="row" id="copyCols"></div></details>
+  <div class="scroll"><table id="list"></table></div>
+</section>
+
+<section id="tab-time" class="hidden">
+  <div class="row np">
+    <label>表示する長さ <select id="tlYears"><option value="1">1年</option><option value="2">2年</option><option value="3">3年</option><option value="5">5年</option><option value="7">7年</option></select></label>
+    <label>まとめ方 <select id="tlGroup"><option value="">まとめない（期限順）</option><option value="kind">種類ごと</option><option value="place">拠点ごと</option><option value="vendor">業者ごと</option></select></label>
+    <button type="button" class="printBtn">印刷</button>
+  </div>
+  <p class="note">帯は着手日から期限までの準備期間、丸が期限です。縦の青線が今日。名前か丸を押すと編集できます。</p>
+  <div class="scroll"><div class="tl" id="timeline"></div></div>
+  <p class="note" id="tlInfo"></p>
+</section>
+
+<section id="tab-sum" class="hidden">
+  <div class="row np"><button type="button" class="printBtn">印刷</button><span class="note">項目名を押すと、その条件で一覧を絞り込みます。金額は入力された数字をそのまま足しています（月額と年額が混ざっている場合はご注意ください）。</span></div>
+  <div class="sums" id="sums"></div>
+</section>
+
+<section id="tab-set" class="hidden np">
+  <h2>色分けと着手日の基準</h2>
+  <div class="row">
+    <label>期限の <input type="number" id="setSoon" min="1" max="999" style="width:5em"> 日前から「もうすぐ」にする</label>
+    <label>年度の始まり <select id="setFy"></select></label>
+  </div>
+  <p class="note">種類ごとの準備期間（更新の見積・決裁・発注にかかる目安）。初期値は仮の目安なので、実情に合わせて変えてください。台帳の行に準備期間を入れると、その行だけそちらを使います。</p>
+  <div class="row" id="leads"></div>
+  <h2>控えと持ち出し</h2>
+  <div class="row">
+    <button type="button" id="saveCsv">台帳をCSVで保存</button>
+    <button type="button" id="saveIcs">カレンダー用ファイル（.ics）を保存</button>
+  </div>
+  <p class="note">CSVは上の「取り込む」でそのまま読み戻せます。別のパソコンへの移動や、ブラウザのデータを消したときの備えにどうぞ。.ics には、これから来る着手日と期限が終日の予定として入ります。CSV・.ics・一覧のコピーの対象は、CSVだけ全件、ほかは絞り込み後の行です。</p>
+  <h2>保存</h2>
+  <div class="row">
+    <label><input type="checkbox" id="setKeep"> 台帳をこのブラウザに保存する</label>
+    <button type="button" id="clearAll">台帳をすべて消す</button>
+  </div>
+  <p class="note">外すと、保存済みの台帳をブラウザから消し、以後はページを閉じると内容が消えます。共用のパソコンでは外してください。</p>
+</section>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <h2 id="dlgTitle" style="margin-top:0"></h2>
+  <div class="form">
+    <label class="w">名称 <input id="eName"></label>
+    <label>種類 <input id="eKind" list="dlKind"></label>
+    <label>拠点 <input id="ePlace" list="dlPlace"></label>
+    <label>業者 <input id="eVendor" list="dlVendor"></label>
+    <label>状況 <select id="eState"><option>未着手</option><option>対応中</option><option>対応済</option></select></label>
+    <label>開始日 <input type="date" id="eStart" max="9999-12-31"></label>
+    <label>期限 <input type="date" id="eEnd" max="9999-12-31"></label>
+    <div class="w row" style="margin:0"><span class="note">更新したら期限を延ばす：</span>
+      <button type="button" class="small" data-ext="1">＋1年</button><button type="button" class="small" data-ext="3">＋3年</button><button type="button" class="small" data-ext="5">＋5年</button>
+      <span class="note" id="eRaw"></span></div>
+    <label>準備期間 <input id="eLead" placeholder=""><span class="note" id="eLeadNote"></span></label>
+    <label>金額（円） <input id="eAmount" inputmode="numeric"></label>
+    <label class="w">備考 <textarea id="eNote" rows="3"></textarea></label>
+  </div>
+  <p class="warn note" id="eErr" role="alert"></p>
+  <div class="row">
+    <button type="button" class="primary" id="eSave">決定</button>
+    <button type="button" id="eCancel">やめる</button>
+    <button type="button" id="eDelete" style="margin-left:auto">この行を削除</button>
+  </div>
+  <datalist id="dlKind"></datalist><datalist id="dlPlace"></datalist><datalist id="dlVendor"></datalist>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'expiry-ledger:';
+  // 要素を作る。文字は必ず textContent で入れる（貼り付けた内容をHTMLとして解釈しない）
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'on') for (const [ev, f] of Object.entries(v)) e.addEventListener(ev, f);
+      else if (k === 'class') e.className = v;
+      else if (k === 'style') e.style.cssText = v;
+      else if (k in e && typeof v !== 'string') e[k] = v;
+      else e.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) if (c != null) e.append(c);
+    return e;
+  }
+
+  const cmp = new Intl.Collator('ja', { numeric: true }).compare;
+
+  // ---------- 日付（内部では "YYYY-MM-DD" の文字列で持つ） ----------
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = (y, m, d) => { const t = new Date(y, m - 1, d); return y >= 1950 && y <= 2150 && t.getMonth() === m - 1 && t.getDate() === +d ? `${y}-${pad(m)}-${pad(d)}` : ''; };
+  const parts = (s) => s.split('-').map(Number);
+  const isoOf = (t) => `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+  const today = () => isoOf(new Date());
+  const lastDay = (y, m) => new Date(y, m, 0).getDate();
+  const dayNo = (s) => { const [y, m, d] = parts(s); return Date.UTC(y, m - 1, d) / 86400000; };
+  const diff = (a, b) => dayNo(b) - dayNo(a);
+  const addDays = (s, n) => { const [y, m, d] = parts(s); return isoOf(new Date(y, m - 1, d + n)); };
+  // nか月ずらす。keepEnd なら月末は月末のまま
+  function addMonths(s, n, keepEnd) {
+    const [y, m, d] = parts(s), t = new Date(y, m - 1 + n, 1), ld = lastDay(t.getFullYear(), t.getMonth() + 1);
+    return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(keepEnd && d === lastDay(y, m) ? ld : Math.min(d, ld))}`;
+  }
+  const show = (s) => { if (!s) return ''; const [y, m, d] = parts(s); return `${y}/${m}/${d}`; };
+  const half = (s) => String(s == null ? '' : s).replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[\u3000\u00A0]/g, ' ').replace(/[\u200B-\u200F\uFEFF]/g, '').replace(/[−‐‑–—]/g, '-').trim();
+  const ERA = { 昭和: 1925, S: 1925, 平成: 1988, H: 1988, 令和: 2018, R: 2018 };
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  // 戻り値 { d: 日付, approx: 月末などとみなしたか } / 読めなければ null
+  function parseDate(raw) {
+    let s = half(raw), m;
+    if (!s) return null;
+    const hit = (d, approx) => (d ? { d, approx: !!approx } : null);
+    // 証明書の表示形式: Mar 31 23:59:59 2027 GMT
+    if ((m = s.match(/^([a-z]{3})[a-z]*\.?\s+(\d{1,2})\s+[\d:]+\s+(\d{4})(?:\s+(?:GMT|UTC))?$/i))) return hit(iso(+m[3], MON.indexOf(m[1].toLowerCase()) + 1, +m[2]));
+    s = s.replace(/[(（]\s*[月火水木金土日](?:曜日?)?(?:・祝)?\s*[)）]/g, '').replace(/[T\s]*\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:Z|GMT|UTC|[+-]\d{2}:?\d{2})?$/i, '').replace(/\s*(?:まで|迄|頃|ごろ|予定)$/, '').trim();
+    if ((m = s.match(/^([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})$/i))) return hit(iso(+m[3], MON.indexOf(m[1].toLowerCase()) + 1, +m[2]));
+    if ((m = s.match(/^(\d{1,2})[\s-]([a-z]{3})[a-z]*[\s-](\d{4}|\d{2})$/i))) return hit(iso(+m[3] + (m[3].length === 2 ? 2000 : 0), MON.indexOf(m[2].toLowerCase()) + 1, +m[1]));
+    s = s.replace(/\s+/g, '');
+    // 和暦は西暦に直してから読む
+    s = s.replace(/^(昭和|平成|令和|[SHR])(元|\d{1,2})(?=[年.\/-])/i, (_, e, n) => String(ERA[e.toUpperCase()] + (n === '元' ? 1 : +n)));
+    if ((m = s.match(/^(\d{4})年度末?$/))) { const y = S.fy === 1 ? +m[1] : +m[1] + 1, mo = S.fy === 1 ? 12 : S.fy - 1; return hit(iso(y, mo, lastDay(y, mo)), true); }
+    if ((m = s.match(/^(\d{4})[年.\/-](\d{1,2})[月.\/-](\d{1,2})日?$/))) return hit(iso(+m[1], +m[2], +m[3]));
+    if ((m = s.match(/^(\d{4})[年.\/-](\d{1,2})月?(末日?)?$/))) return +m[2] >= 1 && +m[2] <= 12 ? hit(iso(+m[1], +m[2], lastDay(+m[1], +m[2])), !m[3]) : null;
+    if ((m = s.match(/^(\d{4})年末$/))) return hit(iso(+m[1], 12, 31), true);
+    if ((m = s.match(/^(\d{4})(\d{2})(\d{2})$/))) return hit(iso(+m[1], +m[2], +m[3]));
+    if ((m = s.match(/^([2-5]\d)\/(\d{1,2})\/(\d{1,2})$/))) return hit(iso(2000 + +m[1], +m[2], +m[3]));
+    if ((m = s.match(/^(\d{5})(?:\.\d+)?$/)) && +m[1] >= 30000 && +m[1] <= 80000) { const t = new Date(Date.UTC(1899, 11, 30) + +m[1] * 86400000); return hit(iso(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate())); }
+    return null;
+  }
+  // 「5年」「60か月」「1年6か月」「90日」→ { m: 月数, d: 日数 }。数字だけのときは見出しから単位を推定
+  function parseSpan(raw, hint) {
+    const s = half(raw).replace(/\s+/g, '').replace(/[間前]$/, '');
+    let m;
+    if (/^\d+(\.\d+)?$/.test(s)) {
+      const u = /日/.test(hint || '') ? 'd' : /月/.test(hint || '') ? 'm' : /年/.test(hint || '') ? 'y' : '';
+      return u === 'd' ? { m: 0, d: Math.round(+s) } : u === 'm' ? { m: Math.round(+s), d: 0 } : u === 'y' ? { m: Math.round(+s * 12), d: 0 } : null;
+    }
+    if ((m = s.match(/^(?:(\d+(?:\.\d+)?)年間?)?(?:(\d+)(?:[かヶケカヵ箇]?月|ヵ月)間?)?(?:(\d+)週間?)?(?:(\d+)日)?$/)) && s) return { m: Math.round((+m[1] || 0) * 12) + (+m[2] || 0), d: (+m[3] || 0) * 7 + (+m[4] || 0) };
+    return null;
+  }
+  const spanText = (p) => [p.m ? `${p.m}か月` : '', p.d ? `${p.d}日` : ''].join('') || '0日';
+  function parseAmount(raw) {
+    const s = half(raw).replace(/[,\s¥\\￥]/g, '').replace(/円?(?:[(（](?:税込|税抜|税別)[)）])?$/, '');
+    const m = s.match(/^(\d+(?:\.\d+)?)(億|百万|万|千)?$/);
+    return m ? Math.round(+m[1] * ({ 億: 1e8, 百万: 1e6, 万: 1e4, 千: 1e3 }[m[2]] || 1)) : null;
+  }
+  const yen = (n) => (n == null ? '' : n.toLocaleString('ja-JP'));
+
+  // ---------- 設定・保存 ----------
+  const KINDS = [ // 種類名, 準備期間の初期値（月）, 見分ける語
+    ['保守契約', 3, /保守|メンテ|サポート契約/i],
+    ['ライセンス', 2, /ライセンス|サブスク|licen[sc]e|利用権/i],
+    ['証明書', 1, /証明書|SSL|TLS|cert|ドメイン/i],
+    ['サポート終了', 12, /サポート(?:終了|期限|期間|満了)|EOL|EOS|end of/i],
+    ['リース', 6, /リース|レンタル|lease/i],
+    ['その他', 2, null],
+  ];
+  const ORDER = ['サポート終了', 'リース', '証明書', 'ライセンス', '保守契約'];
+  const kindOf = (text) => ORDER.find((k) => text === k || KINDS.find((x) => x[0] === k)[2].test(text)) || '';
+  function load(name, def) { try { const v = JSON.parse(localStorage.getItem(KEY + name)); return v == null ? def : v; } catch (e) { return def; } }
+  function save(name, v) { try { localStorage.setItem(KEY + name, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  const S = Object.assign({ soon: 90, fy: 4, keep: true, leads: {}, cols: null, tab: 'list', years: 3, group: '' }, load('settings', {}));
+  const saveSet = () => save('settings', S);
+  let items = S.keep ? load('items', []) : [];
+  if (!Array.isArray(items)) items = [];
+  let sample = false;
+  const undo = [];
+  let seq = 0;
+  const newId = () => Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
+  const say = (t, bad) => { $('msg').textContent = t; $('msg').classList.toggle('warn', !!bad); };
+  // 台帳を書き換えるときは必ずここを通す（元に戻す・保存・再表示）
+  function commit(next, text) {
+    undo.push({ items, sample }); if (undo.length > 30) undo.shift();
+    items = next; persist(text);
+  }
+  function persist(text) {
+    let ok = true;
+    if (S.keep && !sample) ok = save('items', items);
+    render();
+    if (!ok) say('ブラウザに保存できませんでした。「設定・保存」からCSVで控えを取ってください。', true);
+    else if (text) say(text);
+  }
+
+  // ---------- 判定 ----------
+  const ST = {
+    over: ['✕', '期限切れ'], soon: ['!', 'もうすぐ'], start: ['▶', '着手時期'], ok: ['○', '余裕あり'], none: ['?', '日付なし'], done: ['✓', '対応済'],
+  };
+  const defLead = (kind) => { const k = kindOf(kind || '') || 'その他'; return S.leads[k] != null ? S.leads[k] : KINDS.find((x) => x[0] === k)[1]; };
+  const leadOf = (it) => (it.lead && parseSpan(it.lead)) || { m: defLead(it.kind), d: 0 };
+  function judge(it) {
+    const t = today(), r = { it, left: null, begin: '', st: 'none', fy: null };
+    if (it.end) {
+      const p = leadOf(it);
+      r.left = diff(t, it.end); r.begin = addDays(addMonths(it.end, -p.m), -p.d);
+      const [y, m] = parts(it.end); r.fy = m >= S.fy ? y : y - 1;
+      r.st = r.left < 0 ? 'over' : r.left <= S.soon ? 'soon' : r.begin <= t ? 'start' : 'ok';
+    }
+    if (it.state === '対応済') r.st = 'done';
+    return r;
+  }
+  const leftText = (r) => (r.left == null ? '' : r.left < 0 ? `${-r.left}日超過` : r.left === 0 ? '今日まで' : `あと${r.left}日`);
+  const label = (st) => (st === 'soon' ? `${S.soon}日以内` : ST[st][1]);
+  const badge = (st) => h('span', { class: `st s-${st}` }, h('i', { 'aria-hidden': 'true' }, ST[st][0]), label(st));
+
+  // ---------- 取り込み ----------
+  const ROLES = [['name', '名称'], ['kind', '種類'], ['place', '拠点'], ['vendor', '業者'], ['start', '開始日'], ['end', '期限'], ['term', '契約期間'], ['lead', '準備期間'], ['state', '状況'], ['amount', '金額'], ['note', '備考'], ['memo', '備考にまとめる'], ['skip', '使わない']];
+  const HEAD = [ // 上から順に調べる
+    ['skip', /^(?:no\.?|№|番号|項番|#|着手日|残り.*|残日数|判定)$/i],
+    ['lead', /準備|リードタイム|通知期限|予告期間/],
+    ['note', /備考|メモ|摘要|note|remark/i],
+    ['amount', /金額|費用|料金|価格|年額|月額|リース料|保守料|amount|cost|price/i],
+    ['state', /状況|状態|ステータス|対応|status/i],
+    ['end', /満了|期限|終了|失効|期日|更新日|有効期間?$|EOL|EOS|expir|not ?after|end ?date/i],
+    ['start', /開始|契約日|締結日|導入日|発行日|取得日|購入日|start|issued|not ?before/i],
+    ['term', /期間|年数|月数|term/i],
+    ['kind', /種類|種別|区分|分類|カテゴリ|type|category/i],
+    ['vendor', /業者|会社|ベンダ|取引先|メーカー|発注先|保守先|契約先|委託先|vendor|supplier/i],
+    ['place', /拠点|施設|場所|部署|部門|事業所|店舗|設置|site|location/i],
+    ['name', /名称|件名|品名|名前|名$|製品|機器|機種|システム|サービス|対象|項目|ホスト|ドメイン|内容|name|product|item/i],
+  ];
+  const headRole = (s) => { const t = half(s).replace(/\s+/g, ' '); const f = t && t.length <= 30 && !parseDate(t) && HEAD.find((x) => x[1].test(t)); return f ? f[0] : ''; };
+  function parseTable(text) {
+    text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    if (!text.trim()) return [];
+    const delim = text.includes('\t') ? '\t' : ',';
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"' && cell === '') q = true;
+      else if (c === delim) { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    row.push(cell); rows.push(row);
+    const w = rows.reduce((a, r) => Math.max(a, r.length), 0);
+    for (const r of rows) while (r.length < w) r.push('');
+    return rows.filter((r) => r.some((x) => x.trim()));
+  }
+  let imp = null; // { rows, headRow(-1=なし), roles }
+  function startImport(text) {
+    const rows = parseTable(text);
+    if (!rows.length) { cancelImport(); return; }
+    say('');
+    // 表の上に題名などがあっても、見出しらしい行を先頭10行から探す
+    let best = -1, score = 1;
+    rows.slice(0, 10).forEach((r, i) => { const n = r.filter((c) => headRole(c)).length; if (n > score) { best = i; score = n; } });
+    if (best < 0 && rows.length > 1 && rows[0].filter((c) => headRole(c)).length === 1 && !rows[0].some((c) => parseDate(c))) best = 0;
+    imp = { rows, headRow: best, lastHead: best };
+    guessRoles(); renderMap();
+  }
+  function guessRoles() {
+    const { rows, headRow } = imp, body = rows.slice(headRow + 1), w = rows[0].length;
+    const heads = headRow >= 0 ? rows[headRow] : Array(w).fill('');
+    const used = new Set();
+    imp.roles = heads.map((t) => {
+      let r = headRole(t);
+      if (r && !['skip', 'end', 'memo'].includes(r)) { if (used.has(r)) r = 'memo'; used.add(r); }
+      return r;
+    });
+    const ratio = (c, f) => { const v = body.map((r) => r[c]).filter((x) => x.trim()); return v.length ? v.filter(f).length / v.length : 0; };
+    if (!imp.roles.includes('end')) { // 見出しで分からなければ中身から。日付の列が2つ以上なら最後を期限とみなす
+      const ds = imp.roles.map((r, c) => (!r && ratio(c, (x) => parseDate(x)) > 0.5 ? c : -1)).filter((c) => c >= 0);
+      if (ds.length) { imp.roles[ds[ds.length - 1]] = 'end'; if (ds.length > 1 && !imp.roles.includes('start')) imp.roles[ds[0]] = 'start'; }
+    }
+    if (!imp.roles.includes('name')) { const c = imp.roles.findIndex((r, i) => !r && ratio(i, (x) => !parseDate(x) && parseAmount(x) == null) > 0.5); if (c >= 0) imp.roles[c] = 'name'; }
+    imp.roles = imp.roles.map((r, c) => r || (body.some((x) => x[c].trim()) ? 'memo' : 'skip'));
+  }
+  function renderMap() {
+    const { rows, headRow, roles } = imp;
+    $('mapBox').classList.remove('hidden');
+    $('hasHead').checked = headRow >= 0;
+    const heads = headRow >= 0 ? rows[headRow] : rows[0].map((_, i) => `${i + 1}列目`);
+    const body = rows.slice(headRow + 1);
+    $('mapInfo').textContent = `${body.length}行を読みました。各列の役割が違っていたら選び直してください。「期限」の列は複数選べます（保守期限とサポート終了日が別の列にある表など。1列ごとに1件になります）。`;
+    $('mapTable').replaceChildren(
+      h('thead', {}, h('tr', {}, roles.map((r, c) => h('th', {}, h('select', { 'aria-label': `${heads[c]} の役割`, on: { change: (e) => { roles[c] = e.target.value; countImport(); } } }, ROLES.map(([v, t]) => h('option', { value: v, selected: v === r }, t)))))),
+        h('tr', {}, heads.map((t) => h('th', {}, t)))),
+      h('tbody', {}, body.slice(0, 4).map((r) => h('tr', {}, r.map((x) => h('td', {}, x.length > 40 ? x.slice(0, 40) + '…' : x))))));
+    countImport();
+  }
+  function build() {
+    const { rows, headRow, roles } = imp, heads = headRow >= 0 ? rows[headRow] : [];
+    const out = [], fill = {}, info = { skipped: 0, bad: 0, approx: 0 };
+    const ends = roles.map((r, c) => (r === 'end' ? c : -1)).filter((c) => c >= 0);
+    for (const r of rows.slice(headRow + 1)) {
+      const get = (role) => { const c = roles.indexOf(role); return c < 0 ? '' : r[c].trim(); };
+      const o = { name: get('name'), kind: get('kind'), place: get('place'), vendor: get('vendor') };
+      if (/^(?:合計|小計|総計|計)$/.test(half(r.find((x) => x.trim())).replace(/\s/g, '')) || !r.some((x, c) => x.trim() && roles[c] !== 'skip')) { info.skipped++; continue; }
+      if ($('fillDown').checked) for (const k of ['kind', 'place', 'vendor']) { if (o[k]) fill[k] = o[k]; else o[k] = fill[k] || ''; }
+      const notes = roles.flatMap((role, c) => (r[c].trim() && role === 'note' ? [r[c].trim()] : r[c].trim() && role === 'memo' ? [`${half(heads[c]) || `${c + 1}列目`}: ${r[c].trim()}`] : []));
+      const amtRaw = get('amount'), amount = parseAmount(amtRaw);
+      if (amtRaw && amount == null) notes.push(`金額: ${amtRaw}`);
+      const leadRaw = get('lead'), lp = leadRaw && parseSpan(leadRaw, heads[roles.indexOf('lead')]);
+      if (leadRaw && !lp) notes.push(`準備期間: ${leadRaw}`);
+      const sRaw = get('state'), state = /未/.test(sRaw) ? '未着手' : /済|完了|不要|更新なし/.test(sRaw) ? '対応済' : /中/.test(sRaw) ? '対応中' : '未着手';
+      if (sRaw && !/^(?:未着手|未対応|未|対応中|対応済み?|済|完了)$/.test(sRaw)) notes.push(`状況: ${sRaw}`);
+      const startRaw = get('start'), termRaw = get('term');
+      let start = (parseDate(startRaw) || {}).d || '';
+      if (startRaw && !start) notes.push(`開始日: ${startRaw}`);
+      const range = (x) => { const m = half(x).split(/\s*[~〜～]\s*/); return m.length === 2 ? m : null; };
+      const base = { state, amount, lead: lp ? spanText(lp) : '', note: notes.join('\n') };
+      const mk = (raw, kindHint) => {
+        let e = parseDate(raw), st = start; const rg = range(raw);
+        if (!e && rg) { e = parseDate(rg[1]); st = st || (parseDate(rg[0]) || {}).d || ''; }
+        const kind = o.kind || kindOf(kindHint) || kindOf(o.name) || '';
+        if (raw && !e) info.bad++;
+        if (e && e.approx) info.approx++;
+        out.push(Object.assign({ id: newId() }, o, base, { name: o.name || kind || '（名称なし）', kind, start: st, end: e ? e.d : '', approx: !!(e && e.approx), raw: e ? '' : raw }));
+      };
+      const filled = ends.filter((c) => r[c].trim() && !/^[-ー―/／なし無]+$/.test(half(r[c])));
+      if (filled.length) for (const c of filled) {
+        // 期限の列が複数あるときは、列見出しから種類を決める（行の種類より優先）
+        const k = ends.length > 1 ? kindOf(heads[c] || '') : '';
+        const keep = o.kind; if (k) o.kind = k; mk(r[c].trim(), heads[c] || ''); o.kind = keep;
+      } else {
+        const p = parseSpan(termRaw, heads[roles.indexOf('term')]);
+        if (start && p && (p.m || p.d)) mk(show(addDays(addDays(addMonths(start, p.m), p.d), -1)), '');
+        else mk(range(termRaw) ? termRaw : '', '');
+      }
+      if (termRaw && !range(termRaw)) { const c = heads[roles.indexOf('term')] || '契約期間'; const last = out[out.length - 1]; last.note = [last.note, `${half(c)}: ${termRaw}`].filter(Boolean).join('\n'); }
+    }
+    return { out, info };
+  }
+  function countImport() {
+    const { out, info } = build();
+    const none = out.filter((x) => !x.end).length;
+    $('impCount').textContent = `${out.length}件になります` + (none ? `（うち${none}件は期限なし・読めない日付）` : '') + (info.approx ? `。${info.approx}件は日が無いので月末などとみなします` : '') + (info.skipped ? `。合計行など${info.skipped}行は除きます` : '');
+    $('impCount').classList.toggle('warn', none > 0);
+    $('impReplace').textContent = items.length && !sample ? '今の台帳と入れ替える' : 'この内容で台帳を作る';
+    $('impAdd').classList.toggle('hidden', !items.length || sample);
+    $('impReplace').disabled = $('impAdd').disabled = !out.length;
+  }
+  function cancelImport() { imp = null; $('mapBox').classList.add('hidden'); $('paste').value = ''; $('file').value = ''; }
+  function doImport(add) {
+    let { out } = build(), dup = 0;
+    if (add) {
+      const k = (x) => [x.name, x.kind, x.place, x.end].join('\u0001'), have = new Set(items.map(k));
+      out = out.filter((x) => { if (have.has(k(x))) { dup++; return false; } return true; });
+    }
+    const n = out.length;
+    cancelImport(); $('impBox').open = false; resetFilter();
+    const wasSample = sample, next = add ? items.concat(out) : out;
+    undo.push({ items, sample: wasSample }); sample = false; items = next;
+    setTab('list');
+    persist(`${n}件を取り込みました。` + (dup ? `同じ内容の${dup}件は追加していません。` : '') + (S.keep ? '' : '保存しない設定なので、閉じると消えます。'));
+  }
+  $('paste').addEventListener('input', () => startImport($('paste').value));
+  // 大きな表を普通に貼り付けると入力欄への挿入だけで何十秒もかかるので、中身を直接入れる
+  $('paste').addEventListener('paste', (e) => {
+    const t = e.clipboardData && e.clipboardData.getData('text/plain');
+    if (!t || !t.includes('\n')) return;
+    e.preventDefault(); $('paste').value = t; startImport(t);
+  });
+  $('hasHead').addEventListener('change', () => { imp.headRow = $('hasHead').checked ? Math.max(0, imp.lastHead) : -1; guessRoles(); renderMap(); });
+  $('fillDown').addEventListener('change', countImport);
+  $('impReplace').addEventListener('click', () => doImport(false));
+  $('impAdd').addEventListener('click', () => doImport(true));
+  $('impCancel').addEventListener('click', cancelImport);
+  $('openBtn').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', () => { if ($('file').files[0]) readFile($('file').files[0]); });
+  async function readFile(f) {
+    const b = new Uint8Array(await f.arrayBuffer());
+    if ((b[0] === 0x50 && b[1] === 0x4B) || (b[0] === 0xD0 && b[1] === 0xCF)) { say('Excelファイルは直接開けません。Excelで開いて、表をコピーして貼り付けてください。', true); return; }
+    let t;
+    if (b[0] === 0xFF && b[1] === 0xFE) t = new TextDecoder('utf-16le').decode(b);
+    else try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { t = new TextDecoder('shift_jis').decode(b); }
+    say(''); $('impBox').open = true; $('paste').value = t; startImport(t);
+  }
+  for (const ev of ['dragenter', 'dragover']) $('drop').addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.add('over'); });
+  for (const ev of ['dragleave', 'drop']) $('drop').addEventListener(ev, () => $('drop').classList.remove('over'));
+  $('drop').addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); readFile(f); } });
+
+  // ---------- サンプル（すべて架空。日付は今日を基準に作る） ----------
+  function sampleItems() {
+    const t = today(), E = (n) => { const x = addMonths(t, n); const [y, m] = parts(x); return `${y}-${pad(m)}-${pad(lastDay(y, m))}`; };
+    const mk = (name, kind, place, vendor, end, amount, state, note) => ({ id: newId(), name, kind, place, vendor, start: '', end, amount, state: state || '未着手', note: note || '', lead: '', approx: false, raw: '' });
+    return [
+      mk('ファイルサーバー保守', '保守契約', '本社', 'A社', addDays(t, -12), 480000, '対応中', '見積の再提示待ち'),
+      mk('社外向けサイトの証明書', '証明書', '本社', 'B社', addDays(t, 24), 66000),
+      mk('ウイルス対策ソフト 200台分', 'ライセンス', '全拠点', 'C社', E(2), 1200000),
+      mk('複合機リース（3台）', 'リース', '支店1', 'D社', E(4), 1980000, '', '再リースか入れ替えかを決める'),
+      mk('業務用パソコンOS', 'サポート終了', '全拠点', 'E社', E(9), 8500000, '対応中', '入れ替え計画を作成中'),
+      mk('ネットワーク機器保守', '保守契約', '支店1', 'A社', E(5), 720000),
+      mk('ネットワーク機器保守', '保守契約', '支店2', 'A社', E(8), 540000),
+      mk('グループウェア利用料', 'ライセンス', '全拠点', 'C社', E(14), 3600000),
+      mk('サーバー機器リース', 'リース', '本社', 'D社', E(26), 9600000),
+      mk('データベースソフト', 'サポート終了', '本社', 'E社', E(31), null),
+      mk('入退室管理装置の保守', '保守契約', '支店2', 'F社', '', 180000, '', '期限を契約書で確認する'),
+      mk('予約サイトのドメイン', '証明書', '本社', 'B社', E(11), 3300, '対応済', '更新手続き済み'),
+    ];
+  }
+  $('sampleBtn').addEventListener('click', () => {
+    if (items.length && !sample) { say('台帳に内容があるため、サンプルは表示しません。「設定・保存」で台帳を消すと試せます。', true); return; }
+    cancelImport(); items = sampleItems(); sample = true; undo.length = 0; $('impBox').open = false; render(); say('');
+  });
+  $('sampleClear').addEventListener('click', () => { items = []; sample = false; undo.length = 0; $('impBox').open = true; resetFilter(); render(); say(''); });
+
+  // ---------- 絞り込み・並べ替え ----------
+  const F = { st: '', kind: '', place: '', vendor: '', fy: '', kw: '', done: false };
+  const BLANK = '\u0001';
+  let sortBy = 'end', sortDir = 1;
+  function resetFilter() { Object.assign(F, { st: '', kind: '', place: '', vendor: '', fy: '', kw: '', done: false }); $('fKw').value = ''; $('fDone').checked = false; }
+  const same = (v, f) => !f || (f === BLANK ? !v : v === f);
+  function base() { // カードの件数に使う（状態以外の条件だけを当てたもの）
+    const kw = half(F.kw).toLowerCase().split(/\s+/).filter(Boolean);
+    return items.map(judge).filter((r) => same(r.it.kind, F.kind) && same(r.it.place, F.place) && same(r.it.vendor, F.vendor) && (!F.fy || String(r.fy) === F.fy)
+      && (!kw.length || ((t) => kw.every((k) => t.includes(k)))(half([r.it.name, r.it.kind, r.it.place, r.it.vendor, r.it.note, r.it.raw].join(' ')).toLowerCase())));
+  }
+  const SORT = { st: (r) => ['over', 'soon', 'start', 'ok', 'none', 'done'].indexOf(r.st), name: (r) => r.it.name, kind: (r) => r.it.kind, place: (r) => r.it.place, vendor: (r) => r.it.vendor, end: (r) => r.it.end, left: (r) => r.it.end, begin: (r) => r.begin, state: (r) => ['未着手', '対応中', '対応済'].indexOf(r.it.state), amount: (r) => r.it.amount, note: (r) => r.it.note };
+  function view(rows) {
+    const f = SORT[sortBy];
+    return rows.filter((r) => (F.st ? r.st === F.st : F.done || r.st !== 'done')).sort((a, b) => {
+      const x = f(a), y = f(b), nx = x == null || x === '', ny = y == null || y === '';
+      if (nx || ny) return nx - ny; // 空欄はいつも最後
+      return (typeof x === 'number' ? x - y : cmp(String(x), String(y))) * sortDir || cmp(a.it.end || '9', b.it.end || '9');
+    });
+  }
+  function fillSelect(id, key, vals, text) {
+    const s = $(id); s.replaceChildren(h('option', { value: '' }, 'すべて'), ...vals.map((v) => h('option', { value: v || BLANK }, text ? text(v) : v || '（空欄）')));
+    if (F[key] && ![...s.options].some((o) => o.value === F[key])) F[key] = '';
+    s.value = F[key];
+  }
+  const uniq = (k) => [...new Set(items.map((x) => x[k] || ''))].sort((a, b) => !a - !b || cmp(a, b));
+  for (const [id, k] of [['fKind', 'kind'], ['fPlace', 'place'], ['fVendor', 'vendor'], ['fFy', 'fy']]) $(id).addEventListener('change', () => { F[k] = $(id).value; render(); });
+  $('fKw').addEventListener('input', () => { F.kw = $('fKw').value; render(); });
+  $('fDone').addEventListener('change', () => { F.done = $('fDone').checked; render(); });
+  $('fReset').addEventListener('click', () => { resetFilter(); render(); });
+
+  // ---------- 表示 ----------
+  let cur = [];
+  function render() {
+    $('sampleBar').classList.toggle('hidden', !sample);
+    $('undoBtn').disabled = !undo.length;
+    fillSelect('fKind', 'kind', uniq('kind')); fillSelect('fPlace', 'place', uniq('place')); fillSelect('fVendor', 'vendor', uniq('vendor'));
+    fillSelect('fFy', 'fy', [...new Set(items.map((x) => judge(x).fy).filter((x) => x != null))].sort().map(String), (v) => `${v}年度`);
+    const all = base(), n = {}; for (const r of all) n[r.st] = (n[r.st] || 0) + 1;
+    if (F.st && !n[F.st]) F.st = '';
+    $('cards').replaceChildren(...Object.keys(ST).map((st) => h('button', { type: 'button', class: `s-${st}`, 'aria-pressed': String(F.st === st), disabled: !n[st], on: { click: () => { F.st = F.st === st ? '' : st; render(); } } }, h('b', {}, String(n[st] || 0)), badge(st))));
+    cur = view(all);
+    if (S.tab === 'list') renderList(); else if (S.tab === 'time') renderTime(); else if (S.tab === 'sum') renderSums(all);
+    const cond = [F.st && label(F.st), F.kind, F.place, F.vendor, F.fy && `${F.fy}年度`, F.kw].filter(Boolean).map((x) => (x === BLANK ? '（空欄）' : x));
+    $('printHead').textContent = `期限台帳　${show(today())} 時点` + (cond.length ? `　条件：${cond.join('・')}` : '') + (sample ? '　※架空のサンプル' : '');
+    if (imp) countImport();
+  }
+  const COLS = [['st', '判定'], ['name', '名称'], ['kind', '種類'], ['place', '拠点'], ['vendor', '業者'], ['end', '期限'], ['left', '残り'], ['begin', '着手日'], ['state', '状況'], ['amount', '金額（円）'], ['note', '備考']];
+  const colText = (r, c) => ({ st: () => label(r.st), end: () => show(r.it.end) || r.it.raw, left: () => leftText(r), begin: () => show(r.begin), amount: () => yen(r.it.amount) }[c] || (() => r.it[c] || ''))();
+  function renderList() {
+    const tb = $('list');
+    if (!items.length) { tb.replaceChildren(h('tbody', {}, h('tr', {}, h('td', {}, 'まだ何も入っていません。上の欄にExcelの表を貼り付けるか、「サンプルで試す」を押してください。')))); $('listInfo').textContent = ''; return; }
+    const total = cur.reduce((a, r) => a + (r.it.amount || 0), 0);
+    $('listInfo').textContent = `${cur.length}件を表示` + (total ? `・金額の合計 ${yen(total)}円` : '');
+    const now = today();
+    tb.replaceChildren(
+      h('thead', {}, h('tr', {}, COLS.map(([k, t]) => h('th', { 'aria-sort': sortBy === k ? (sortDir > 0 ? 'ascending' : 'descending') : 'none' }, h('button', { type: 'button', on: { click: () => { if (sortBy === k) sortDir = -sortDir; else { sortBy = k; sortDir = 1; } render(); } } }, t + (sortBy === k ? (sortDir > 0 ? ' ▲' : ' ▼') : '')))))),
+      h('tbody', {}, cur.map((r) => { const it = r.it; return h('tr', { class: `s-${r.st}` },
+        h('td', {}, badge(r.st)),
+        h('td', { class: 'nm' }, h('button', { type: 'button', class: 'link', title: '押すと編集', on: { click: () => edit(it) } }, it.name)),
+        h('td', {}, it.kind), h('td', {}, it.place), h('td', {}, it.vendor),
+        h('td', { class: 'nw' }, it.end ? show(it.end) : h('span', { class: 'warn' }, it.raw ? `読めません：${it.raw}` : '未入力'), it.approx ? h('div', { class: 'note', title: '元の表に日が無かったため' }, '（推定）') : null),
+        h('td', { class: 'num' }, leftText(r)),
+        h('td', { class: 'nw' }, show(r.begin), r.begin && r.begin <= now && r.st !== 'done' && it.state === '未着手' ? h('div', { class: 'warn note' }, r.begin === now ? '今日から' : '過ぎています') : null),
+        h('td', {}, h('select', { 'aria-label': `${it.name} の状況`, on: { change: (e) => { const v = e.target.value; commit(items.map((x) => (x.id === it.id ? { ...x, state: v } : x)), v === '対応済' && !F.done ? `「${it.name}」を対応済にしました（一覧から隠れます。「対応済も表示」で見られます）。` : ''); } } }, ['未着手', '対応中', '対応済'].map((s) => h('option', { selected: s === it.state }, s)))),
+        h('td', { class: 'num' }, yen(it.amount)), h('td', { class: 'nt' }, it.note)); })));
+    if (!cur.length) tb.append(h('tbody', {}, h('tr', {}, h('td', { colSpan: COLS.length }, '条件に合うものがありません。'))));
+  }
+  function renderTime() {
+    const box = $('timeline'), t = today(), [y0, m0] = parts(t), yrs = +S.years;
+    const from = addMonths(`${y0}-${pad(m0)}-01`, -1), to = addMonths(from, yrs * 12 + 1), span = diff(from, to);
+    const pos = (d) => (diff(from, d) / span) * 100;
+    const step = yrs <= 1 ? 1 : yrs <= 3 ? 3 : 6;
+    const grid = (text) => { const g = []; for (let d = from, first = true; d < to; d = addMonths(d, 1)) { const [y, m] = parts(d); if ((m - 1) % step && !first) continue; const nearNext = first && (m - 1) % step !== 0; first = false; if (nearNext) continue; g.push(h('div', { class: 'g' + (m === 1 ? ' y' : ''), style: `left:${pos(d)}%` }, text ? h('span', {}, m === 1 || !g.length ? `${y}/${m}` : `${m}月`) : null)); } g.push(h('div', { class: 'now', style: `left:${pos(t)}%` })); return g; };
+    const dated = cur.filter((r) => r.it.end).sort((a, b) => cmp(a.it.end, b.it.end));
+    const inside = dated.filter((r) => r.begin < to), later = dated.length - inside.length;
+    const line = (r) => {
+      const open = () => edit(r.it), e = pos(r.it.end), b = Math.max(0, pos(r.begin)), tip = `${r.it.name}\n${label(r.st)}　${leftText(r)}\n着手日 ${show(r.begin)} → 期限 ${show(r.it.end)}`;
+      const k = [...grid()];
+      if (e > 0) k.push(h('div', { class: 'bar', title: tip, style: `left:${b}%;width:${Math.min(100, e) - b}%` }));
+      const x = Math.max(1, e), out = e > 100;
+      if (!out) k.push(h('button', { type: 'button', class: 'dot', title: tip, 'aria-label': tip, style: `left:${x}%`, on: { click: open } }));
+      const txt = (e < 0 ? '◀ ' : '') + show(r.it.end) + (out ? ' ▶' : '');
+      k.push(h('span', { class: 'lb', style: x > 86 ? `right:calc(${Math.max(0, 100 - x)}% + ${out ? '.2rem' : '.6rem'})` : `left:calc(${x}% + .6rem)` }, txt));
+      return h('div', { class: `tlr s-${r.st}` }, h('div', { title: tip }, h('button', { type: 'button', class: 'link', style: 'font-weight:400', on: { click: open } }, r.it.name + (r.it.place && S.group !== 'place' ? `（${r.it.place}）` : ''))), h('div', { class: 'trk' }, k));
+    };
+    const rows = [];
+    if (S.group) {
+      const g = new Map(); for (const r of inside) { const k = r.it[S.group] || '（空欄）'; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+      for (const [k, v] of [...g].sort((a, b) => cmp(a[0], b[0]))) rows.push(h('div', { class: 'tlr grp' }, h('div', {}, `${k}（${v.length}件）`), h('div', {})), ...v.map(line));
+    } else rows.push(...inside.map(line));
+    box.replaceChildren(h('div', { class: 'tlr head' }, h('div', {}, '名称'), h('div', { class: 'trk' }, grid(true))), ...rows);
+    const none = cur.length - dated.length;
+    $('tlInfo').textContent = [!cur.length && '表示するものがありません。', later && `この範囲より先に着手するものが${later}件あります（表示する長さを延ばすと出ます）。`, none && `期限の日付が無い${none}件は出ていません。`].filter(Boolean).join(' ');
+  }
+  function renderSums(all) {
+    const live = all.filter((r) => r.st !== 'done' && (!F.st || r.st === F.st));
+    const make = (title, key, val, text) => {
+      const g = new Map();
+      for (const r of live) { const k = val(r); if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+      const keys = [...g.keys()].sort((a, b) => (!a) - (!b) || cmp(String(a), String(b)));
+      const cnt = (v, st) => { const n = v.filter((r) => r.st === st).length; return h('td', { class: 'num' }, n ? String(n) : ''); };
+      const next = (v) => v.map((r) => r.it.end).filter((e) => e && e >= today()).sort()[0] || '';
+      return h('div', {}, h('h2', {}, title), h('div', { class: 'scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['', '件数', '期限切れ', `${S.soon}日以内`, '着手時期', '次の期限', '金額の合計（円）'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, keys.map((k) => { const v = g.get(k), sum = v.reduce((a, r) => a + (r.it.amount || 0), 0); const name = k === '' ? (key === 'fy' ? '（日付なし）' : '（空欄）') : text ? text(k) : k;
+          return h('tr', {}, h('td', {}, key === 'fy' && k === '' ? name : h('button', { type: 'button', class: 'link', on: { click: () => { F[key] = k === '' ? BLANK : String(k); setTab('list'); render(); } } }, name)), h('td', { class: 'num' }, String(v.length)), cnt(v, 'over'), cnt(v, 'soon'), cnt(v, 'start'), h('td', { class: 'nw' }, show(next(v))), h('td', { class: 'num' }, sum ? yen(sum) : '')); })))));
+    };
+    $('sums').replaceChildren(...(live.length ? [make('期限が来る年度ごと', 'fy', (r) => (r.fy == null ? '' : r.fy), (k) => `${k}年度`), make('種類ごと', 'kind', (r) => r.it.kind || ''), make('拠点ごと', 'place', (r) => r.it.place || ''), make('業者ごと', 'vendor', (r) => r.it.vendor || '')] : [h('p', {}, '集計するものがありません。')]));
+  }
+  function setTab(t) {
+    S.tab = t; saveSet();
+    for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
+    for (const k of ['list', 'time', 'sum', 'set']) $('tab-' + k).classList.toggle('hidden', k !== t);
+  }
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { setTab(b.dataset.tab); render(); });
+  for (const b of document.querySelectorAll('.printBtn')) b.addEventListener('click', () => window.print());
+  $('tlYears').value = String(S.years); $('tlGroup').value = S.group;
+  $('tlYears').addEventListener('change', () => { S.years = +$('tlYears').value; saveSet(); render(); });
+  $('tlGroup').addEventListener('change', () => { S.group = $('tlGroup').value; saveSet(); render(); });
+
+  // ---------- 編集 ----------
+  let editing = null;
+  function edit(it) {
+    editing = it || null;
+    const v = it || { name: '', kind: '', place: '', vendor: '', start: '', end: '', state: '未着手', lead: '', amount: null, note: '', raw: '' };
+    $('dlgTitle').textContent = it ? '編集' : '1件追加';
+    $('eName').value = v.name; $('eKind').value = v.kind; $('ePlace').value = v.place; $('eVendor').value = v.vendor; $('eState').value = v.state;
+    $('eStart').value = v.start || ''; $('eEnd').value = v.end || ''; $('eLead').value = v.lead || ''; $('eAmount').value = yen(v.amount); $('eNote').value = v.note || '';
+    $('eRaw').textContent = v.raw ? `元の表の書き方：${v.raw}` : ''; $('eErr').textContent = '';
+    $('eDelete').classList.toggle('hidden', !it);
+    const dl = (id, vals) => $(id).replaceChildren(...[...new Set(vals)].filter(Boolean).map((x) => h('option', { value: x })));
+    dl('dlKind', KINDS.map((x) => x[0]).concat(uniq('kind'))); dl('dlPlace', uniq('place')); dl('dlVendor', uniq('vendor'));
+    leadHint(); $('dlg').showModal(); $('eName').focus();
+  }
+  function leadHint() { $('eLead').placeholder = `空欄なら${defLead($('eKind').value)}か月`; const p = $('eLead').value.trim() ? parseSpan($('eLead').value) : { m: defLead($('eKind').value), d: 0 }; $('eLeadNote').textContent = !p ? '「3か月」「90日」のように入れてください' : $('eEnd').value ? `着手日は ${show(addDays(addMonths($('eEnd').value, -p.m), -p.d))}` : ''; }
+  for (const id of ['eKind', 'eLead', 'eEnd']) $(id).addEventListener('input', leadHint);
+  for (const b of document.querySelectorAll('[data-ext]')) b.addEventListener('click', () => {
+    if (!$('eEnd').value) { $('eErr').textContent = '先に期限を入れてください。'; return; }
+    $('eEnd').value = addMonths($('eEnd').value, 12 * +b.dataset.ext, true); $('eState').value = '未着手'; $('eErr').textContent = ''; leadHint();
+  });
+  $('eSave').addEventListener('click', () => {
+    const err = (t) => { $('eErr').textContent = t; };
+    const name = $('eName').value.trim(), lead = $('eLead').value.trim(), am = $('eAmount').value.trim(), amount = am ? parseAmount(am) : null;
+    if (!name) return err('名称を入れてください。');
+    if ($('eEnd').validity.badInput || $('eStart').validity.badInput) return err('日付が途中までしか入っていません。');
+    if (lead && !parseSpan(lead)) return err('準備期間は「3か月」「90日」のように入れてください。');
+    if (am && amount == null) return err('金額は「120000」「12万」のように入れてください。');
+    const end = $('eEnd').value, old = editing;
+    const it = { id: old ? old.id : newId(), name, kind: $('eKind').value.trim(), place: $('ePlace').value.trim(), vendor: $('eVendor').value.trim(), start: $('eStart').value, end, state: $('eState').value, lead: lead ? spanText(parseSpan(lead)) : '', amount, note: $('eNote').value.trim(), approx: !!(old && old.approx && old.end === end), raw: end ? '' : (old && old.raw) || '' };
+    $('dlg').close();
+    commit(old ? items.map((x) => (x.id === old.id ? it : x)) : items.concat(it), old ? `「${name}」を変更しました。` : `「${name}」を追加しました。`);
+  });
+  $('eCancel').addEventListener('click', () => $('dlg').close());
+  $('eDelete').addEventListener('click', () => { const o = editing; $('dlg').close(); commit(items.filter((x) => x.id !== o.id), `「${o.name}」を削除しました。「元に戻す」で戻せます。`); });
+  $('addBtn').addEventListener('click', () => edit(null));
+  $('undoBtn').addEventListener('click', () => { const u = undo.pop(); if (!u) return; items = u.items; sample = u.sample; persist('1つ前に戻しました。'); });
+
+  // ---------- コピー・書き出し ----------
+  if (!Array.isArray(S.cols)) S.cols = ['name', 'kind', 'place', 'vendor', 'end', 'left', 'begin', 'amount', 'note'];
+  $('copyCols').replaceChildren(...COLS.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', checked: S.cols.includes(k), on: { change: (e) => { S.cols = COLS.map((x) => x[0]).filter((x) => (x === k ? e.target.checked : S.cols.includes(x))); saveSet(); } } }), ' ' + t)));
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cell = (s, d) => (new RegExp(`["\\n${d}]`).test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  async function copy(text, html) {
+    try {
+      if (html && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+      else await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const f = (ev) => { ev.preventDefault(); ev.clipboardData.setData('text/plain', text); if (html) ev.clipboardData.setData('text/html', html); };
+      document.addEventListener('copy', f); const ok = document.execCommand('copy'); document.removeEventListener('copy', f); return ok;
+    }
+  }
+  $('copyTable').addEventListener('click', async () => {
+    const cols = COLS.filter((c) => S.cols.includes(c[0]));
+    if (!cur.length || !cols.length) { say(cols.length ? 'コピーする行がありません。' : 'コピーする列を選んでください。', true); return; }
+    const td = 'border:1px solid #000;padding:2px 6px;';
+    const html = `<table style="border-collapse:collapse"><tr>${cols.map((c) => `<th style="${td}background:#eee">${esc(c[1])}</th>`).join('')}</tr>${cur.map((r) => `<tr>${cols.map(([k]) => `<td style="${td}${k === 'amount' || k === 'left' ? 'text-align:right;' : ''}">${esc(colText(r, k)).replace(/\n/g, '<br style="mso-data-placement:same-cell">')}</td>`).join('')}</tr>`).join('')}</table>`;
+    const text = [cols.map((c) => c[1])].concat(cur.map((r) => cols.map(([k]) => colText(r, k)))).map((r) => r.map((x) => cell(x, '\t')).join('\t')).join('\n');
+    say(await copy(text, html) ? `${cur.length}件を罫線付きの表でコピーしました。WordやExcelに貼り付けられます。` : 'コピーできませんでした。', false);
+  });
+  $('copyText').addEventListener('click', async () => {
+    if (!cur.length) { say('コピーする行がありません。', true); return; }
+    const t = [`期限の一覧（${show(today())}時点）`].concat(cur.map((r) => `・${r.it.end ? `${show(r.it.end)}（${leftText(r)}）` : '期限未確認'}　${r.it.name}${[r.it.place, r.it.vendor].filter(Boolean).length ? `／${[r.it.place, r.it.vendor].filter(Boolean).join('／')}` : ''}${r.it.state === '未着手' ? '' : `［${r.it.state}］`}`)).join('\n');
+    say(await copy(t) ? `${cur.length}件を箇条書きでコピーしました。` : 'コピーできませんでした。');
+  });
+  function download(name, text, type) {
+    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  $('saveCsv').addEventListener('click', () => {
+    if (!items.length) { say('台帳が空です。', true); return; }
+    const head = ['名称', '種類', '拠点', '業者', '開始日', '期限', '準備期間', '状況', '金額', '備考'];
+    const rows = items.map((x) => [x.name, x.kind, x.place, x.vendor, show(x.start), show(x.end) || x.raw || '', x.lead, x.state, x.amount == null ? '' : String(x.amount), x.note]);
+    download(`期限台帳_${today().replace(/-/g, '')}.csv`, '\uFEFF' + [head, ...rows].map((r) => r.map((c) => cell(c, ',')).join(',')).join('\r\n') + '\r\n', 'text/csv;charset=utf-8');
+    say(`${items.length}件をCSVで保存しました。`);
+  });
+  $('saveIcs').addEventListener('click', () => {
+    const t = today(), ymd = (s) => s.replace(/-/g, ''), e = (s) => String(s).replace(/\\/g, '\\\\').replace(/[,;]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+    const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, ''), out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//tools//expiry-ledger//JA', 'CALSCALE:GREGORIAN'];
+    let n = 0;
+    for (const r of cur) {
+      if (!r.it.end || r.st === 'done') continue;
+      for (const [k, d, title] of [['begin', r.begin, `【着手】${r.it.name}（期限 ${show(r.it.end)}）`], ['end', r.it.end, `【期限】${r.it.name}`]]) {
+        if (d < t || (k === 'begin' && d === r.it.end)) continue;
+        n++;
+        out.push('BEGIN:VEVENT', `UID:${r.it.id}-${k}@expiry-ledger`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${ymd(d)}`, `DTEND;VALUE=DATE:${ymd(addDays(d, 1))}`, `SUMMARY:${e(title)}`, `DESCRIPTION:${e([r.it.kind, r.it.place, r.it.vendor, r.it.note].filter(Boolean).join('\n'))}`, 'TRANSP:TRANSPARENT', 'END:VEVENT');
+      }
+    }
+    if (!n) { say('これから来る着手日・期限がありません。', true); return; }
+    out.push('END:VCALENDAR');
+    // 1行75バイトまでの決まりに合わせて折り返す
+    const enc = new TextEncoder(), fold = (l) => { let s = '', w = 0; for (const c of l) { const b = enc.encode(c).length; if (w + b > 73) { s += '\r\n '; w = 1; } s += c; w += b; } return s; };
+    download(`期限台帳_${ymd(t)}.ics`, out.map(fold).join('\r\n') + '\r\n', 'text/calendar;charset=utf-8');
+    say(`予定${n}件をカレンダー用ファイルに保存しました。`);
+  });
+
+  // ---------- 設定 ----------
+  $('setSoon').value = S.soon; $('setKeep').checked = S.keep;
+  $('setSoon').addEventListener('change', () => { S.soon = Math.min(999, Math.max(1, Math.round(+$('setSoon').value) || 90)); $('setSoon').value = S.soon; saveSet(); render(); });
+  $('setFy').replaceChildren(...Array.from({ length: 12 }, (_, i) => h('option', { value: String(i + 1), selected: S.fy === i + 1 }, `${i + 1}月`)));
+  $('setFy').addEventListener('change', () => { S.fy = +$('setFy').value; F.fy = ''; saveSet(); render(); });
+  $('leads').replaceChildren(...KINDS.map(([k, d]) => h('label', {}, `${k} `, h('input', { type: 'number', min: '0', max: '60', style: 'width:4.5em', value: String(S.leads[k] != null ? S.leads[k] : d), on: { change: (e) => { const v = e.target.value === '' ? d : Math.min(60, Math.max(0, Math.round(+e.target.value) || 0)); e.target.value = v; S.leads[k] = v; saveSet(); render(); } } }), ' か月')));
+  $('setKeep').addEventListener('change', () => {
+    S.keep = $('setKeep').checked; saveSet();
+    if (S.keep) persist('台帳をこのブラウザに保存します。');
+    else { try { localStorage.removeItem(KEY + 'items'); } catch (e) { /* 使えない環境 */ } say('保存済みの台帳をブラウザから消しました。画面の内容は、ページを閉じると消えます。'); }
+  });
+  $('clearAll').addEventListener('click', () => { if (!items.length) return; commit([], '台帳をすべて消しました。ページを閉じる前なら「一覧」の「元に戻す」で戻せます。'); $('impBox').open = true; });
+  // 別のタブで変更されたら合わせる。日付が変わったら判定し直す
+  window.addEventListener('storage', (e) => { if (e.key === KEY + 'items' && S.keep && !sample) { items = load('items', []); undo.length = 0; render(); say('別のタブでの変更を反映しました。'); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
+  if (items.length) $('impBox').open = false;
+  setTab(['list', 'time', 'sum', 'set'].includes(S.tab) ? S.tab : 'list');
+  render();
+})();
+</script>
+</body>
+</html>
