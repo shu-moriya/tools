@@ -132,6 +132,7 @@
       <label><input type="checkbox" id="hasHead"> 見出し行がある</label>
       <label><input type="checkbox" id="fillDown"> 種類・拠点・業者の空欄は上の行と同じ（結合セル向け）</label>
     </div>
+    <div id="audit" class="banner" aria-live="polite"></div>
     <div class="row">
       <button type="button" class="primary" id="impReplace">この内容で台帳を作る</button>
       <button type="button" id="impAdd">今の台帳に追加</button>
@@ -399,18 +400,20 @@
     text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
     if (!text.trim()) return [];
     const delim = text.includes('\t') ? '\t' : ',';
+    // 閉じる引用符が正しい位置に無ければ、ただの文字として読む（後ろの行を丸ごと飲み込まないため）
+    const closed = (i) => { for (let j = i + 1; ; j++) { j = text.indexOf('"', j); if (j < 0) return false; if (text[j + 1] === '"') { j++; continue; } return j + 1 === text.length || text[j + 1] === delim || text[j + 1] === '\n'; } };
     const rows = []; let row = [], cell = '', q = false;
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
       if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
-      else if (c === '"' && cell === '') q = true;
+      else if (c === '"' && cell === '' && closed(i)) q = true;
       else if (c === delim) { row.push(cell); cell = ''; }
       else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
       else cell += c;
     }
     row.push(cell); rows.push(row);
     const w = rows.reduce((a, r) => Math.max(a, r.length), 0);
-    for (const r of rows) while (r.length < w) r.push('');
+    rows.forEach((r, i) => { while (r.length < w) r.push(''); r.no = i + 1; });
     return rows.filter((r) => r.some((x) => x.trim()));
   }
   let imp = null; // { rows, headRow(-1=なし), roles }
@@ -422,7 +425,7 @@
     let best = -1, score = 1;
     rows.slice(0, 10).forEach((r, i) => { const n = r.filter((c) => headRole(c)).length; if (n > score) { best = i; score = n; } });
     if (best < 0 && rows.length > 1 && rows[0].filter((c) => headRole(c)).length === 1 && !rows[0].some((c) => parseDate(c))) best = 0;
-    imp = { rows, headRow: best, lastHead: best };
+    imp = { rows, headRow: best, lastHead: best, force: new Set() };
     guessRoles(); renderMap();
   }
   function guessRoles() {
@@ -448,7 +451,7 @@
     $('hasHead').checked = headRow >= 0;
     const heads = headRow >= 0 ? rows[headRow] : rows[0].map((_, i) => `${i + 1}列目`);
     const body = rows.slice(headRow + 1);
-    $('mapInfo').textContent = `${body.length}行を読みました。各列の役割が違っていたら選び直してください。「期限」の列は複数選べます（保守期限とサポート終了日が別の列にある表など。1列ごとに1件になります）。`;
+    $('mapInfo').textContent = `各列の役割が違っていたら選び直してください。「期限」の列は複数選べます（保守期限とサポート終了日が別の列にある表など。1列ごとに1件になります）。`;
     $('mapTable').replaceChildren(
       h('thead', {}, h('tr', {}, roles.map((r, c) => h('th', {}, h('select', { 'aria-label': `${heads[c]} の役割`, on: { change: (e) => { roles[c] = e.target.value; countImport(); } } }, ROLES.map(([v, t]) => h('option', { value: v, selected: v === r }, t)))))),
         h('tr', {}, heads.map((t) => h('th', {}, t)))),
@@ -457,31 +460,41 @@
   }
   function build() {
     const { rows, headRow, roles } = imp, heads = headRow >= 0 ? rows[headRow] : [];
-    const out = [], fill = {}, info = { skipped: 0, bad: 0, approx: 0 };
+    const out = [], fill = {}, info = { out: [], check: [], used: 0, blanks: {} };
+    const text = (r) => r.map((x) => x.trim()).filter(Boolean).join(' / ');
     const ends = roles.map((r, c) => (r === 'end' ? c : -1)).filter((c) => c >= 0);
-    for (const r of rows.slice(headRow + 1)) {
+    for (const [i, r] of rows.entries()) {
+      if (i === headRow) continue;
+      const first = half(r.find((x) => x.trim())).replace(/\s/g, '');
+      const why = i < headRow ? '見出しより上の行' : /^(?:合計|小計|総計|総合計|計)$/.test(first) ? '合計の行' : headRow >= 0 && r.every((x, c) => x.trim() === heads[c].trim()) ? '見出しの繰り返し' : !r.some((x, c) => x.trim() && roles[c] !== 'skip') ? '「使わない」列にしか値がない' : '';
+      if (why) { info.out.push({ no: r.no, why, text: text(r), forced: imp.force.has(r.no) }); if (!imp.force.has(r.no)) continue; }
+      info.used++;
+      const at = out.length, warn = (t) => info.check.push({ no: r.no, why: t, text: text(r) });
       const get = (role) => { const c = roles.indexOf(role); return c < 0 ? '' : r[c].trim(); };
       const o = { name: get('name'), kind: get('kind'), place: get('place'), vendor: get('vendor') };
-      if (/^(?:合計|小計|総計|計)$/.test(half(r.find((x) => x.trim())).replace(/\s/g, '')) || !r.some((x, c) => x.trim() && roles[c] !== 'skip')) { info.skipped++; continue; }
-      if ($('fillDown').checked) for (const k of ['kind', 'place', 'vendor']) { if (o[k]) fill[k] = o[k]; else o[k] = fill[k] || ''; }
-      const notes = roles.flatMap((role, c) => (r[c].trim() && role === 'note' ? [r[c].trim()] : r[c].trim() && role === 'memo' ? [`${half(heads[c]) || `${c + 1}列目`}: ${r[c].trim()}`] : []));
+      if (!$('fillDown').checked) for (const k of ['kind', 'place', 'vendor']) { if (o[k]) fill[k] = o[k]; else if (fill[k]) info.blanks[k] = (info.blanks[k] || 0) + 1; }
+      else for (const k of ['kind', 'place', 'vendor']) { if (o[k]) fill[k] = o[k]; else o[k] = fill[k] || ''; }
+      const notes = roles.flatMap((role, c) => (r[c].trim() && role === 'note' ? [r[c].trim()] : r[c].trim() && (role === 'memo' || (!['skip', 'end'].includes(role) && roles.indexOf(role) !== c)) ? [`${half(heads[c]) || `${c + 1}列目`}: ${r[c].trim()}`] : []));
       const amtRaw = get('amount'), amount = parseAmount(amtRaw);
-      if (amtRaw && amount == null) notes.push(`金額: ${amtRaw}`);
+      if (amtRaw && amount == null) { notes.push(`金額: ${amtRaw}`); if (!/^[-ー―－]+$/.test(half(amtRaw))) warn('金額を数字として読めない（備考に残します）'); }
       const leadRaw = get('lead'), lp = leadRaw && parseSpan(leadRaw, heads[roles.indexOf('lead')]);
       if (leadRaw && !lp) notes.push(`準備期間: ${leadRaw}`);
       const sRaw = get('state'), state = /未/.test(sRaw) ? '未着手' : /済|完了|不要|更新なし/.test(sRaw) ? '対応済' : /中/.test(sRaw) ? '対応中' : '未着手';
       if (sRaw && !/^(?:未着手|未対応|未|対応中|対応済み?|済|完了)$/.test(sRaw)) notes.push(`状況: ${sRaw}`);
       const startRaw = get('start'), termRaw = get('term');
       let start = (parseDate(startRaw) || {}).d || '';
-      if (startRaw && !start) notes.push(`開始日: ${startRaw}`);
+      if (startRaw && !start) { notes.push(`開始日: ${startRaw}`); warn('開始日を読めない（備考に残します）'); }
       const range = (x) => { const m = half(x).split(/\s*[~〜～]\s*/); return m.length === 2 ? m : null; };
       const base = { state, amount, lead: lp ? spanText(lp) : '', note: notes.join('\n') };
       const mk = (raw, kindHint) => {
         let e = parseDate(raw), st = start; const rg = range(raw);
         if (!e && rg) { e = parseDate(rg[1]); st = st || (parseDate(rg[0]) || {}).d || ''; }
         const kind = o.kind || kindOf(kindHint) || kindOf(o.name) || '';
-        if (raw && !e) info.bad++;
-        if (e && e.approx) info.approx++;
+        if (raw && !e) warn(`期限を日付として読めない：${raw}`);
+        if (!raw) warn('期限が空欄');
+        if (e && e.approx) warn(`日が無いので ${show(e.d)} とみなす：${raw}`);
+        if (e && (diff(today(), e.d) < -3653 || diff(today(), e.d) > 10958)) warn(`期限が10年以上前か30年以上先：${show(e.d)}`);
+        if (e && st && st > e.d) warn(`開始日が期限より後：${show(st)} → ${show(e.d)}`);
         out.push(Object.assign({ id: newId() }, o, base, { name: o.name || kind || '（名称なし）', kind, start: st, end: e ? e.d : '', approx: !!(e && e.approx), raw: e ? '' : raw }));
       };
       const filled = ends.filter((c) => r[c].trim() && !/^[-ー―/／なし無]+$/.test(half(r[c])));
@@ -494,15 +507,41 @@
         if (start && p && (p.m || p.d)) mk(show(addDays(addDays(addMonths(start, p.m), p.d), -1)), '');
         else mk(range(termRaw) ? termRaw : '', '');
       }
+      if (!o.name) warn('名称が空欄');
+      // 1行が複数件になるとき、金額は最初の1件だけに入れる（合計が二重にならないように）
+      if (amount != null) for (const x of out.slice(at + 1)) { x.amount = null; x.note = [x.note, `金額は「${out[at].kind || show(out[at].end)}」の行に記載`].filter(Boolean).join('\n'); }
       if (termRaw && !range(termRaw)) { const c = heads[roles.indexOf('term')] || '契約期間'; const last = out[out.length - 1]; last.note = [last.note, `${half(c)}: ${termRaw}`].filter(Boolean).join('\n'); }
     }
     return { out, info };
   }
+  // 台帳にすでにある内容を除く。同じ内容が複数あるときは件数分だけ除く
+  const sameKey = (x) => JSON.stringify([x.name, x.kind, x.place, x.vendor, x.start, x.end, x.raw || '', x.amount, x.note]);
+  function splitDup(list) {
+    const have = new Map(); if (!sample) for (const x of items) have.set(sameKey(x), (have.get(sameKey(x)) || 0) + 1);
+    const fresh = [], dup = [];
+    for (const x of list) { const k = sameKey(x), n = have.get(k) || 0; if (n) { have.set(k, n - 1); dup.push(x); } else fresh.push(x); }
+    return { fresh, dup };
+  }
   function countImport() {
-    const { out, info } = build();
-    const none = out.filter((x) => !x.end).length;
-    $('impCount').textContent = `${out.length}件になります` + (none ? `（うち${none}件は期限なし・読めない日付）` : '') + (info.approx ? `。${info.approx}件は日が無いので月末などとみなします` : '') + (info.skipped ? `。合計行など${info.skipped}行は除きます` : '');
-    $('impCount').classList.toggle('warn', none > 0);
+    const { out, info } = build(), { rows, headRow, roles } = imp;
+    const dropped = info.out.filter((x) => !x.forced).length, total = rows.length - (headRow >= 0 ? 1 : 0);
+    const sum = out.reduce((a, x) => a + (x.amount || 0), 0), dup = splitDup(out).dup.length;
+    $('impCount').textContent = `台帳に${out.length}件入ります`;
+    const p = (t, bad) => h('p', { class: 'note' + (bad ? ' warn' : ''), style: 'margin:.2rem 0' }, t);
+    const NAME = { kind: '種類', place: '拠点', vendor: '業者' }, heads = headRow >= 0 ? rows[headRow] : [];
+    const unused = roles.map((r, c) => (r === 'skip' && rows.some((x, i) => i > headRow && x[c].trim()) ? half(heads[c]) || `${c + 1}列目` : '')).filter(Boolean);
+    const limit = 300, table = (list, head, cells) => h('div', { class: 'scroll', style: 'max-height:16em;overflow:auto' }, h('table', {}, h('thead', {}, h('tr', {}, head.map((t) => h('th', {}, t)))), h('tbody', {}, list.slice(0, limit).map((x) => h('tr', {}, cells(x).map((c) => h('td', {}, c)))))), list.length > limit ? p(`ほか${list.length - limit}件`) : null);
+    const cut = (t) => (t.length > 90 ? t.slice(0, 90) + '…' : t);
+    $('audit').replaceChildren(...[
+      h('p', { id: 'auditSum', style: 'margin:.2rem 0;font-weight:600' }, `元の表 ${total}行 ＝ 取り込む ${info.used}行 ＋ 除く ${dropped}行　→　台帳 ${out.length}件` + (sum ? `・金額の合計 ${yen(sum)}円` : '')),
+      p('行数と金額の合計を、Excel側と見比べてください。Excelのフィルターで隠れている行はコピーされないので、先にフィルターを解除しておくと安心です。'),
+      out.length > info.used ? p('件数が行数より多いのは、期限の列が複数ある行を期限ごとに分けているためです。') : null,
+      unused.length ? p(`使わない列：${unused.join('、')}（必要なら上の表で役割を選んでください）`) : null,
+      ...Object.entries(info.blanks).map(([k, n]) => p(`${NAME[k]}が空欄の行が${n}行あります。結合セルなら、「空欄は上の行と同じ」にチェックしてください。`, true)),
+      dup ? p(`今の台帳とまったく同じ内容が${dup}件あります。「今の台帳に追加」では、その分は入りません。`) : null,
+      info.out.length ? h('details', { open: true }, h('summary', {}, `除く行（${dropped}行）`), table(info.out, ['取り込む', '行', '理由', '内容'], (x) => [h('input', { type: 'checkbox', checked: x.forced, 'aria-label': `${x.no}行目を取り込む`, on: { change: (e) => { if (e.target.checked) imp.force.add(x.no); else imp.force.delete(x.no); countImport(); } } }), String(x.no), x.why, cut(x.text)])) : null,
+      info.check.length ? h('details', { open: true }, h('summary', { class: 'warn' }, `確認してほしい行（${info.check.length}か所。このままでも台帳には入ります）`), table(info.check, ['行', '気になる点', '内容'], (x) => [String(x.no), x.why, cut(x.text)])) : p('✓ 読めなかった日付や空欄の期限はありません。'),
+    ].filter(Boolean));
     $('impReplace').textContent = items.length && !sample ? '今の台帳と入れ替える' : 'この内容で台帳を作る';
     $('impAdd').classList.toggle('hidden', !items.length || sample);
     $('impReplace').disabled = $('impAdd').disabled = !out.length;
@@ -510,16 +549,13 @@
   function cancelImport() { imp = null; $('mapBox').classList.add('hidden'); $('paste').value = ''; $('file').value = ''; }
   function doImport(add) {
     let { out } = build(), dup = 0;
-    if (add) {
-      const k = (x) => [x.name, x.kind, x.place, x.end].join('\u0001'), have = new Set(items.map(k));
-      out = out.filter((x) => { if (have.has(k(x))) { dup++; return false; } return true; });
-    }
+    if (add) { const d = splitDup(out); out = d.fresh; dup = d.dup.length; }
     const n = out.length;
     cancelImport(); $('impBox').open = false; resetFilter();
     const wasSample = sample, next = add ? items.concat(out) : out;
     undo.push({ items, sample: wasSample }); sample = false; items = next;
     setTab('list');
-    persist(`${n}件を取り込みました。` + (dup ? `同じ内容の${dup}件は追加していません。` : '') + (S.keep ? '' : '保存しない設定なので、閉じると消えます。'));
+    persist(`${n}件を取り込みました。` + (dup ? `台帳とまったく同じ内容の${dup}件は追加していません。` : '') + (S.keep ? '' : '保存しない設定なので、閉じると消えます。'));
   }
   $('paste').addEventListener('input', () => startImport($('paste').value));
   // 大きな表を普通に貼り付けると入力欄への挿入だけで何十秒もかかるので、中身を直接入れる
