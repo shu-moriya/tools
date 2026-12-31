@@ -12,3 +12,5 @@ u-jussi@suomi24.fi
 youssef.beddad@gmail.com
 # pdf.js に含まれる圧縮用の辞書データの一部が、たまたまメールアドレスの形に見えるもの（実在の宛先ではない）
 jm@kbswfq.pkbgltMlwbaof
+# 伏せ字ツール（text-mask.html）のサンプル文。example.jp は例示用に予約されたドメインで、架空のアドレス
+tanaka.ichiro@example.jp

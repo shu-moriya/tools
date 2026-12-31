@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+   - connect-src 'none' : fetch / XHR / WebSocket などの送信を全面禁止
+   - form-action 'none' : フォーム送信を禁止
+   - 外部の script / css / 画像 / フォントは読み込めません（すべてHTML内に書く）
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>生成AI用の伏せ字ツール</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1; --warn: #c33; --ok: #1b7f3b; }
+  @media (prefers-color-scheme: dark) { :root { --warn: #ff7b7b; --ok: #5fd27f; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1150px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  h2 { font-size: 1.05rem; margin: 1.1rem 0 .3rem; }
+  h2 .num { display: inline-block; background: var(--accent); color: #fff; border-radius: 50%; width: 1.5em; height: 1.5em; text-align: center; line-height: 1.5em; font-size: .85rem; margin-right: .3rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  button { font: inherit; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.small { padding: .05rem .5rem; font-size: .85rem; }
+  input, textarea, select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: .25rem .45rem; }
+  textarea { width: 100%; min-height: 10em; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  .row { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin: .4rem 0; }
+  .types label { white-space: nowrap; font-size: .92rem; }
+  .note { font-size: .85rem; color: var(--muted); }
+  .warn { color: var(--warn); }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .preview { border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; white-space: pre-wrap; word-break: break-all; min-height: 6em; max-height: 32em; overflow: auto; }
+  .preview mark { color: inherit; border-radius: 3px; padding: 0 .1em; cursor: pointer; }
+  .preview mark.off { background: transparent !important; outline: 1px dashed var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
+  .preview mark sub { font-size: .65rem; color: var(--muted); margin-left: .15em; }
+  .legend span { display: inline-block; font-size: .8rem; border-radius: 3px; padding: 0 .4rem; margin: 0 .25rem .2rem 0; }
+  .t-name { background: #f5a3a366; } .t-word { background: #f5a3a366; } .t-phone { background: #9ad0f566; } .t-mail { background: #a8e6a366; }
+  .t-postal { background: #f7d27a66; } .t-addr { background: #f7d27a99; } .t-birth { background: #c9a6f566; } .t-date { background: #c9a6f533; }
+  .t-age { background: #c9a6f544; } .t-id { background: #f5b27a66; } .t-url { background: #8fd8d266; } .t-ip { background: #8fd8d299; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid var(--line); padding: .2rem .5rem; text-align: left; font-size: .9rem; }
+  th { background: #8881; }
+  details summary { cursor: pointer; }
+  .leftover li { font-size: .9rem; }
+  code { font-family: ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>生成AI用の伏せ字ツール</h1>
+<p class="lead">文章の中の氏名・電話番号・メール・住所・生年月日・ID番号などを <code>[氏名1]</code> のような記号に置き換え、生成AIに貼れる形にします。AIの回答をここに戻すと、記号を元の語に戻せます。原文と対応表はこのブラウザの中だけで扱い、どこにも送信も保存もしません（ページを閉じると消えます）。自動の検出には漏れがあるので、貼る前に必ず目で確かめてください。</p>
+
+<div class="grid">
+  <div>
+    <h2><span class="num">1</span>原文</h2>
+    <textarea id="src" placeholder="伏せたい文章を貼り付け" spellcheck="false"></textarea>
+    <div class="row"><button id="sampleBtn">サンプルで試す</button><button id="clearBtn">クリア</button></div>
+  </div>
+  <div>
+    <h2><span class="num">3</span>伏せた文章（AIに貼る）</h2>
+    <textarea id="out" readonly spellcheck="false"></textarea>
+    <div class="row">
+      <button id="copyOut" class="primary">コピー</button>
+      <label><input id="addNote" type="checkbox" checked> 先頭にAI向けの断り書きを付ける</label>
+      <span id="outMsg" class="msg"></span>
+    </div>
+  </div>
+</div>
+
+<h2>伏せる種類</h2>
+<div class="row types" id="types"></div>
+<div class="row">
+  <label>ID番号とみなす桁数 <input id="idMin" type="number" min="3" max="20" style="width:4.5em"> 〜 <input id="idMax" type="number" min="3" max="30" style="width:4.5em"> 桁</label>
+</div>
+<details id="wordBox">
+  <summary>必ず伏せる語（氏名・施設名・部署名など）</summary>
+  <p class="note">1行に1語。「氏名:」「施設:」のように先頭に種類を書くと、その名前の記号になります（例：<code>施設:さくら台クリニック</code> → <code>[施設1]</code>）。種類を書かない語は <code>[語1]</code> になります。</p>
+  <textarea id="words" class="mono" style="min-height:6em" spellcheck="false" placeholder="氏名:山田 太郎&#10;施設:さくら台クリニック&#10;第二病棟"></textarea>
+  <div class="row"><label><input id="saveWords" type="checkbox"> この一覧をこのブラウザに保存する</label><span class="note">共用のパソコンでは保存しないでください。</span></div>
+</details>
+
+<h2><span class="num">2</span>確認（クリックで伏せる／伏せないを切り替え）</h2>
+<div class="legend" id="legend"></div>
+<div class="preview" id="preview"></div>
+<div class="row">
+  <button id="addSel">選んだ文字を伏せる</button>
+  <span class="note">伏せ漏れは、上の確認欄で文字をなぞって選び、このボタンを押してください。</span>
+  <span id="selMsg" class="msg"></span>
+</div>
+<div id="leftover"></div>
+
+<details>
+  <summary>対応表（<span id="mapCount">0</span> 件）</summary>
+  <div id="mapBox"></div>
+  <div class="row"><button id="copyMap">対応表をコピー</button><span class="note">対応表は保存されません。後で戻す必要があるときだけ、安全な場所に控えてください。</span></div>
+</details>
+
+<h2><span class="num">4</span>AIの回答を元に戻す</h2>
+<div class="grid">
+  <div><textarea id="ans" placeholder="AIの回答をここに貼り付け（記号が入ったままの文章）" spellcheck="false"></textarea></div>
+  <div><textarea id="restored" readonly placeholder="記号を元の語に戻した文章" spellcheck="false"></textarea>
+    <div class="row"><button id="copyRes" class="primary">コピー</button><span id="resMsg" class="msg"></span></div>
+    <div id="resInfo" class="note"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const KEY = 'text-mask:prefs', WKEY = 'text-mask:words';
+  const TYPES = [
+    // key, label(記号名), 説明, 初期ON
+    ['word', '語', '必ず伏せる語', true],
+    ['mail', 'メール', 'メールアドレス', true],
+    ['url', 'URL', 'URL', true],
+    ['ip', 'IP', 'IPアドレス', true],
+    ['phone', '電話', '電話・FAX番号', true],
+    ['postal', '郵便', '郵便番号', true],
+    ['addr', '住所', '住所（番地まで）', true],
+    ['birth', '生年月日', '生年月日', true],
+    ['date', '日付', 'その他の日付', false],
+    ['age', '年齢', '年齢（〇歳）', false],
+    ['id', 'ID', 'ID・番号', true],
+    ['name', '氏名', '氏名（「様」「さん」の前・「氏名：」の後など）', true],
+  ];
+  const LABEL = Object.fromEntries(TYPES.map(t => [t[0], t[1]]));
+  let P = { on: Object.fromEntries(TYPES.map(t => [t[0], t[3]])), idMin: 6, idMax: 12, note: true, save: false };
+  try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); if (s.on) Object.assign(P.on, s.on); for (const k of ['idMin', 'idMax', 'note', 'save']) if (s[k] != null) P[k] = s[k]; } catch (e) {}
+  const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} };
+
+  const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function flash(id, t) { const el = $(id); el.textContent = t; clearTimeout(el._t); el._t = setTimeout(() => el.textContent = '', 3000); }
+  async function copy(text, id) { try { await navigator.clipboard.writeText(text); } catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } flash(id, 'コピーしました'); }
+
+  // ---------- 検出 ----------
+  const D = '[0-9０-９]', HC = '\\-−‐－ー―', H = `[${HC}]`;
+  const PREF = '(?:北海道|東京都|京都府|大阪府|(?:青森|岩手|宮城|秋田|山形|福島|茨城|栃木|群馬|埼玉|千葉|神奈川|新潟|富山|石川|福井|山梨|長野|岐阜|静岡|愛知|三重|滋賀|兵庫|奈良|和歌山|鳥取|島根|岡山|広島|山口|徳島|香川|愛媛|高知|福岡|佐賀|長崎|熊本|大分|宮崎|鹿児島|沖縄)県)';
+  const KANJI_NUM = '[一二三四五六七八九十〇]';
+  const BLOCK = `(?:${D}+|${KANJI_NUM}+)(?:丁目|番地?|号|${H}|の)?(?:(?:${D}+|${KANJI_NUM}+)(?:番地?|号|${H}|の)?){0,3}`;
+  const RE = {
+    mail: /[A-Za-z0-9._%+\-]+[@＠][A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+/g,
+    url: /\b(?:https?|ftp):\/\/[\x21-\x7e]+/g,
+    ip: /(?<![\d.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![\d.]*\d)/g,
+    phone: new RegExp(`(?<![0-9０-９])(?:[+＋][8８][1１][\\s-]?|[（(]?[0０])${D}{1,4}(?:${H}|[\\s　]|[（(]|[)）])*${D}{1,4}(?:${H}|[\\s　]|[)）])*${D}{3,4}(?![0-9０-９])`, 'g'),
+    postal: new RegExp(`〒\\s*${D}{3}${H}?${D}{4}|(?<![0-9０-９])${D}{3}${H}${D}{4}(?![0-9０-９${HC}])`, 'g'),
+    addr: new RegExp(`${PREF}[^\\s、。,，「」()（）\\n]{1,25}?${BLOCK}|(?<![一-龥])[一-龥ヶ]{1,5}[市区郡][^\\s、。,，「」()（）\\n]{0,15}?[町村丁目]?${BLOCK}`, 'g'),
+    date: new RegExp(`(?:(?:19|20)${D}{2}|(?:明治|大正|昭和|平成|令和|[MTSHR])\\s?(?:元|${D}{1,2}))\\s?[年/.．${HC}]\\s?${D}{1,2}\\s?[月/.．${HC}]\\s?${D}{1,2}日?`, 'g'),
+    age: new RegExp(`${D}{1,3}\\s?(?:歳|才)`, 'g'),
+    idKey: /(?:ID|ＩＤ|No\.?|Ｎｏ．?|番号|患者番号|カルテ番号|診察券番号|職員番号|社員番号|会員番号|保険証番号|記号番号|受付番号|管理番号)\s*[:：]?\s*([A-Za-z0-9０-９Ａ-Ｚａ-ｚ][A-Za-z0-9０-９Ａ-Ｚａ-ｚ\-－]{3,24})/g,
+  };
+  const BIRTH_CTX = /(?:生年月日|誕生日|生まれ|出生|DOB|D\.O\.B)\s*[:：は]?\s*$/;
+  const HONOR = '(?:様|さま|サマ|さん|サン|氏|殿|先生|くん|君|ちゃん)';
+  const NAME_RE = new RegExp(`([一-龥々ヶ]{1,4}(?:[ 　][一-龥々ヶ]{1,4})?|[ァ-ヶー]{2,8}(?:[ 　・][ァ-ヶー]{2,8})?)(?=${HONOR})`, 'g');
+  const NAME_LABEL = /(?:氏名|名前|お名前|患者名|担当者?|主治医|記入者|申請者|依頼者|報告者|連絡者|利用者名|フリガナ|ふりがな)\s*[:：]\s*([一-龥々ヶァ-ヶーぁ-ん]{1,6}(?:[ 　][一-龥々ヶァ-ヶーぁ-ん]{1,6})?)/g;
+  const NAME_STOP = new Set('皆 皆々 患者 お客 客 利用者 担当 担当者 先方 相手 本人 ご本人 家族 ご家族 職員 看護師 医師 主治医 院長 副院長 部長 課長 係長 主任 師長 同僚 上司 奥 王 神 仏 先輩 後輩 各位 関係者 業者 ベンダー 社長 会長 理事長 事務長 委員長 教授 准教授 講師 弁護士 税理士 先生方 方 お嬢 坊 お父 お母 父 母 兄 姉 弟 妹 祖父 祖母 子 お子 赤ちゃん 皆さん 貴 当 同 某 両 各 全員 一同 御中 担当医 薬剤師 技師 受付 保護者 ご利用者 利用者様'.split(' '));
+
+  const normKey = (type, s) => {
+    let t = s.replace(/[０-９Ａ-Ｚａ-ｚ＠]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    if (type === 'phone' || type === 'postal' || type === 'id') t = t.replace(/[^0-9A-Za-z]/g, '');
+    if (type === 'name' || type === 'word') t = t.replace(/[ 　]/g, '');
+    if (type === 'mail') t = t.toLowerCase();
+    return type + '|' + t;
+  };
+  const digits = s => (s.match(/[0-9０-９]/g) || []).length;
+
+  function parseWords() {
+    const list = [];
+    for (const line of $('words').value.split(/\r?\n/)) {
+      const t = line.trim(); if (!t) continue;
+      const m = /^([^:：]{1,6})[:：](.+)$/.exec(t);
+      if (m && m[2].trim()) list.push({ text: m[2].trim(), label: m[1].trim() });
+      else list.push({ text: t, label: '' });
+    }
+    for (const w of SESSION_WORDS) list.push(w);
+    return list.filter(w => w.text.length >= 1).sort((a, b) => b.text.length - a.text.length);
+  }
+  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // 「山田 太郎」と「山田太郎」を同じとみなす
+  const flexRe = s => s.replace(/[ 　]+/g, '').split('').map(reEsc).join('[ 　]?');
+
+  let SESSION_WORDS = [];   // 確認欄で手で追加した語
+  let EXCLUDE = new Set();  // 伏せないことにした原文（正規化キー）
+
+  function detect(text) {
+    const spans = []; const taken = new Uint8Array(text.length);
+    const free = (s, e) => { for (let i = s; i < e; i++) if (taken[i]) return false; return true; };
+    const add = (s, e, type, label) => {
+      if (e <= s || !free(s, e)) return false;
+      for (let i = s; i < e; i++) taken[i] = 1;
+      spans.push({ s, e, type, label: label || LABEL[type], text: text.slice(s, e) }); return true;
+    };
+    const run = (re, type, fn) => { re.lastIndex = 0; let m; while ((m = re.exec(text))) { if (!m[0]) { re.lastIndex++; continue; } fn ? fn(m) : add(m.index, m.index + m[0].length, type); } };
+    // 1. 登録語
+    if (P.on.word) for (const w of parseWords()) {
+      const re = new RegExp(flexRe(w.text), 'g'); run(re, 'word', m => add(m.index, m.index + m[0].length, w.label ? 'word' : 'word', w.label || LABEL.word));
+    }
+    if (P.on.mail) run(RE.mail, 'mail');
+    if (P.on.url) run(RE.url, 'url', m => { const u = m[0].replace(/[.,;:)\]」』]+$/, ''); add(m.index, m.index + u.length, 'url'); });
+    if (P.on.ip) run(RE.ip, 'ip');
+    if (P.on.birth || P.on.date) run(RE.date, 'date', m => {
+      const before = text.slice(Math.max(0, m.index - 12), m.index);
+      const isBirth = BIRTH_CTX.test(before) || /^\s?[（(]?\s?生/.test(text.slice(m.index + m[0].length, m.index + m[0].length + 4));
+      if (isBirth ? P.on.birth : P.on.date) add(m.index, m.index + m[0].length, isBirth ? 'birth' : 'date');
+    });
+    if (P.on.phone) run(RE.phone, 'phone', m => { const n = digits(m[0]); const intl = /^[+＋]/.test(m[0]); if (intl ? (n >= 11 && n <= 12) : (n >= 10 && n <= 11)) add(m.index, m.index + m[0].length, 'phone'); });
+    if (P.on.postal) run(RE.postal, 'postal');
+    if (P.on.addr) run(RE.addr, 'addr', m => { if (/[0-9０-９一二三四五六七八九十]/.test(m[0].slice(-6))) add(m.index, m.index + m[0].length, 'addr'); });
+    if (P.on.age) run(RE.age, 'age');
+    if (P.on.id) {
+      run(RE.idKey, 'id', m => { const v = m[1]; if (digits(v) < 3) return; const s = m.index + m[0].lastIndexOf(v); add(s, s + v.length, 'id'); });
+      const mn = Math.max(3, +P.idMin || 6), mx = Math.max(mn, +P.idMax || 12);
+      run(new RegExp(`(?<![0-9０-９A-Za-z.,])${D}{${mn},${mx}}(?![0-9０-９A-Za-z.,]|\\s?(?:円|件|個|人|名|台|回|枚|本|点|%|％|年度?|ヶ月|か月|日間|時間|分|秒|kg|km|MB|GB))`, 'g'), 'id');
+    }
+    if (P.on.name) {
+      const found = new Map();
+      const take = (v, s) => { const core = v.replace(/[ 　・]/g, ''); if (NAME_STOP.has(core) || NAME_STOP.has(v)) return; if (/^[ァ-ヶー]+$/.test(core) && core.length < 3) return; found.set(v, true); add(s, s + v.length, 'name'); };
+      run(NAME_LABEL, 'name', m => { const v = m[1]; take(v, m.index + m[0].lastIndexOf(v)); });
+      run(NAME_RE, 'name', m => {
+        let v = m[1], s = m.index;
+        // 「の」「と」などの後ろだけを名前とみる（例：担当の佐藤さん）
+        const cut = v.search(/[ぁ-ん]/); if (cut >= 0) return;
+        // 名前の前の漢字が肩書きや部署名につながっていそうなら短く
+        take(v, s);
+      });
+      // 一度見つかった名前は、敬称がない場所でも伏せる
+      for (const v of found.keys()) { const re = new RegExp(flexRe(v), 'g'); run(re, 'name', m => add(m.index, m.index + m[0].length, 'name')); }
+    }
+    spans.sort((a, b) => a.s - b.s);
+    return spans;
+  }
+
+  // ---------- 置き換え ----------
+  let MAP = [];            // {token, text, label}
+  let TOKENS = new Map();  // 正規化キー → token
+  function build() {
+    const text = $('src').value;
+    const spans = detect(text);
+    const counters = {}; TOKENS = new Map(); MAP = [];
+    let out = '', last = 0, html = '';
+    for (const sp of spans) {
+      const key = normKey(sp.label, sp.text);
+      sp.key = key; sp.off = EXCLUDE.has(key);
+      html += esc(text.slice(last, sp.s));
+      if (!sp.off) {
+        let tok = TOKENS.get(key);
+        if (!tok) { counters[sp.label] = (counters[sp.label] || 0) + 1; tok = `[${sp.label}${counters[sp.label]}]`; TOKENS.set(key, tok); MAP.push({ token: tok, text: sp.text, label: sp.label }); }
+        sp.tok = tok;
+        out += text.slice(last, sp.s) + tok;
+      } else out += text.slice(last, sp.e);
+      html += `<mark class="t-${sp.type}${sp.off ? ' off' : ''}" data-key="${esc(key)}" title="${esc(sp.off ? '伏せない（クリックで伏せる）' : sp.tok + '（クリックで伏せない）')}">${esc(sp.text)}${sp.off ? '' : `<sub>${esc(sp.tok.slice(1, -1))}</sub>`}</mark>`;
+      last = sp.e;
+    }
+    out += text.slice(last); html += esc(text.slice(last));
+    $('preview').innerHTML = html || '<span class="note">原文を貼ると、ここに伏せる場所が色付きで出ます。</span>';
+    const note = '（注：文中の [氏名1] のような角かっこの記号は、個人情報などを伏せた置き換えです。回答でもこの記号をそのまま使ってください。）\n\n';
+    $('out').value = out ? ((P.note ? note : '') + out) : '';
+    // 対応表
+    $('mapCount').textContent = MAP.length;
+    $('mapBox').innerHTML = MAP.length ? `<table><tr><th>記号</th><th>元の語</th></tr>${MAP.map(m => `<tr><td><code>${esc(m.token)}</code></td><td>${esc(m.text)}</td></tr>`).join('')}</table>` : '<p class="note">まだありません。</p>';
+    // 凡例と件数
+    const cnt = {}; for (const sp of spans) if (!sp.off) cnt[sp.type] = (cnt[sp.type] || 0) + 1;
+    $('legend').innerHTML = TYPES.filter(t => cnt[t[0]]).map(t => `<span class="t-${t[0]}">${t[2].replace(/（.*/, '')} ${cnt[t[0]]}</span>`).join('') || '';
+    // 伏せ残しの点検
+    const left = [];
+    const chk = (re, why) => { re.lastIndex = 0; let m; while ((m = re.exec(out)) && left.length < 30) left.push([m[0], why]); };
+    chk(new RegExp(`${D}{4,}`, 'g'), '4桁以上の数字');
+    chk(/[A-Za-z0-9._%+\-]*[@＠][A-Za-z0-9.\-]+/g, 'メールの一部');
+    chk(new RegExp(`${PREF}`, 'g'), '都道府県名');
+    $('leftover').innerHTML = left.length ? `<p class="warn">伏せ残しかもしれない箇所があります（必要なら確認欄で選んで伏せてください）：</p><ul class="leftover">${left.map(([v, w]) => `<li><code>${esc(v)}</code>（${w}）</li>`).join('')}</ul>` : '';
+    restore();
+  }
+
+  // ---------- 元に戻す ----------
+  function restore() {
+    const ans = $('ans').value; if (!ans) { $('restored').value = ''; $('resInfo').textContent = ''; return; }
+    const byTok = new Map(MAP.map(m => [m.token.slice(1, -1).normalize('NFKC'), m.text]));
+    const unknown = new Set(); let n = 0;
+    const res = ans.replace(/[\[［【〔]\s*([^\]］】〕\s\d０-９]{1,8}?)\s*([0-9０-９]{1,4})\s*[\]］】〕]/g, (all, lab, num) => {
+      const k = (lab + num).normalize('NFKC'); if (byTok.has(k)) { n++; return byTok.get(k); }
+      unknown.add(all); return all;
+    });
+    $('restored').value = res;
+    $('resInfo').innerHTML = `${n} か所を元に戻しました。` + (unknown.size ? `<span class="warn">対応表にない記号：${[...unknown].map(esc).join('、')}</span>` : '') + (MAP.length ? '' : '<span class="warn">対応表がありません。先に同じ原文を①に貼ってください。</span>');
+  }
+
+  // ---------- 画面 ----------
+  $('types').innerHTML = TYPES.map(t => `<label><input type="checkbox" data-type="${t[0]}"${P.on[t[0]] ? ' checked' : ''}> ${t[2]}</label>`).join('');
+  $('types').addEventListener('change', e => { const t = e.target.dataset.type; if (!t) return; P.on[t] = e.target.checked; savePrefs(); build(); });
+  $('idMin').value = P.idMin; $('idMax').value = P.idMax; $('addNote').checked = P.note; $('saveWords').checked = P.save;
+  for (const id of ['idMin', 'idMax']) $(id).addEventListener('change', () => { P.idMin = Math.min(20, Math.max(3, +$('idMin').value || 6)); P.idMax = Math.min(30, Math.max(P.idMin, +$('idMax').value || 12)); $('idMin').value = P.idMin; $('idMax').value = P.idMax; savePrefs(); build(); });
+  $('addNote').onchange = () => { P.note = $('addNote').checked; savePrefs(); build(); };
+  if (P.save) { try { $('words').value = localStorage.getItem(WKEY) || ''; } catch (e) {} if ($('words').value) $('wordBox').open = true; }
+  const saveWords = () => { try { if (P.save) localStorage.setItem(WKEY, $('words').value); else localStorage.removeItem(WKEY); } catch (e) {} };
+  $('saveWords').onchange = () => { P.save = $('saveWords').checked; savePrefs(); saveWords(); };
+  let deb; const later = fn => { clearTimeout(deb); deb = setTimeout(fn, 200); };
+  $('src').addEventListener('input', () => later(build));
+  $('words').addEventListener('input', () => later(() => { saveWords(); build(); }));
+  $('ans').addEventListener('input', () => later(restore));
+  $('preview').addEventListener('click', e => {
+    const m = e.target.closest('mark'); if (!m) return;
+    if (window.getSelection && String(window.getSelection()).length > 1) return;
+    const k = m.dataset.key; if (EXCLUDE.has(k)) EXCLUDE.delete(k); else EXCLUDE.add(k); build();
+  });
+  $('addSel').onclick = () => {
+    const sel = String(window.getSelection ? window.getSelection() : '').replace(/[\r\n]+/g, '').trim();
+    const raw = sel.replace(/(?:氏名|語|電話|メール|郵便|住所|生年月日|日付|年齢|ID|URL|IP)\d+$/, '');
+    if (!raw) { flash('selMsg', '先に確認欄の文字をなぞって選んでください'); return; }
+    if (!$('src').value.includes(raw)) { flash('selMsg', '原文に同じ文字列が見つかりません（色付きの部分をまたがずに選んでください）'); return; }
+    SESSION_WORDS.push({ text: raw, label: '' }); EXCLUDE.delete(normKey(LABEL.word, raw)); build(); flash('selMsg', `「${raw}」を伏せました（このページを閉じるまで有効）`);
+  };
+  $('copyOut').onclick = () => { if ($('out').value) copy($('out').value, 'outMsg'); };
+  $('copyRes').onclick = () => { if ($('restored').value) copy($('restored').value, 'resMsg'); };
+  $('copyMap').onclick = () => copy(['記号\t元の語', ...MAP.map(m => `${m.token}\t${m.text}`)].join('\n'), 'outMsg');
+  $('clearBtn').onclick = () => { $('src').value = ''; $('ans').value = ''; SESSION_WORDS = []; EXCLUDE = new Set(); build(); };
+  $('sampleBtn').onclick = () => {
+    $('src').value = [
+      '件名：端末の不具合について（架空の例）',
+      '',
+      'お世話になっております。総務課です。（記入者：佐藤 花子）',
+      '昨日、田中一郎さんから「ログインできない」と連絡がありました。',
+      '職員番号：A1029384、内線ではなく携帯 090-1234-5678 に折り返し希望とのことです。',
+      'メールは tanaka.ichiro@example.jp です。',
+      '利用端末のIPは 192.168.10.25、管理番号 PC-00731 です。',
+      '自宅の住所は 〒123-4567 架空市桜町3丁目5-12 で、生年月日：昭和58年4月1日（42歳）です。',
+      '田中さんには、明日 2027/01/05 の朝までに回答すると伝えています。',
+      '詳細は https://intra.example.jp/ticket/8812 をご覧ください。',
+    ].join('\n');
+    SESSION_WORDS = []; EXCLUDE = new Set(); build();
+    $('ans').value = '[氏名2]様の件は、パスワードの期限切れが原因と考えられます。[電話1] に折り返す際は、[ID1] のアカウントのロック状態も確認してください。端末（[IP1]）の再起動も試すとよいでしょう。';
+    restore();
+  };
+  build();
+  window.__tm = { detect, build, get MAP() { return MAP; }, restore, setOn: (k, v) => { P.on[k] = v; } };
+})();
+</script>
+</body>
+</html>
