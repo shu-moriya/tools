@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!--
+  ===== 安全設定（消さないでください）=====
+  CSP: 外部との通信・外部ファイルの読み込みをブラウザ側で禁止します。
+   - connect-src 'none' : fetch / XHR / WebSocket などの送信を全面禁止
+   - form-action 'none' : フォーム送信を禁止
+   - 外部の script / css / 画像 / フォントは読み込めません（すべてHTML内に書く）
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ===== ここまで安全設定 ===== -->
+<title>MACアドレス・IP一覧の一括整形</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --muted: #888; --accent: #2f6fd1; --warn: #c33; --ok: #1b7f3b; }
+  @media (prefers-color-scheme: dark) { :root { --warn: #ff7b7b; --ok: #5fd27f; } }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.6; }
+  a.back { font-size: .9rem; }
+  h1 { margin: .3rem 0; font-size: 1.5rem; }
+  h2 { font-size: 1.05rem; margin: 1rem 0 .3rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; font-size: .9rem; }
+  button { font: inherit; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: .25rem .45rem; }
+  select option { color: #000; }
+  textarea { width: 100%; min-height: 16em; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .9rem; }
+  .tabs { display: flex; gap: .3rem; border-bottom: 2px solid var(--accent); margin: 1rem 0 .8rem; }
+  .tabs button { border-radius: 8px 8px 0 0; border-bottom: none; }
+  .tabs button[aria-selected=true] { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  .row { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin: .4rem 0; }
+  .note { font-size: .85rem; color: var(--muted); }
+  .warn { color: var(--warn); }
+  .msg { font-size: .85rem; color: var(--accent); min-height: 1.2em; }
+  .stats { font-size: .9rem; }
+  .stats b { font-variant-numeric: tabular-nums; }
+  .issues { font-size: .88rem; max-height: 14em; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem; margin-top: .4rem; }
+  .issues:empty { display: none; }
+  .issues div { font-family: ui-monospace, Consolas, monospace; }
+  .hidden { display: none !important; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; padding: .3rem .8rem .5rem; margin: .4rem 0; }
+  legend { font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← ツール一覧へ</a>
+<h1>MACアドレス・IP一覧の一括整形</h1>
+<p class="lead">MACアドレスの書式をそろえたり、IPアドレスの一覧を並べ替え・範囲変換・仕分けしたりします。入力はこのブラウザの中だけで処理され、どこにも送信も保存もされません。</p>
+
+<div class="tabs" role="tablist">
+  <button data-tab="mac" aria-selected="true">MACアドレス</button>
+  <button data-tab="ip" aria-selected="false">IPアドレス</button>
+</div>
+
+<section id="tab-mac">
+  <div class="row">
+    <fieldset><legend>書式</legend>
+      <label><input type="radio" name="macFmt" value="colon" checked> aa:bb:cc:dd:ee:ff</label>
+      <label><input type="radio" name="macFmt" value="hyphen"> aa-bb-cc-dd-ee-ff</label>
+      <label><input type="radio" name="macFmt" value="dot4"> aabb.ccdd.eeff</label>
+      <label><input type="radio" name="macFmt" value="half"> aabbcc-ddeeff</label>
+      <label><input type="radio" name="macFmt" value="none"> aabbccddeeff</label>
+    </fieldset>
+    <fieldset><legend>文字</legend>
+      <label><input type="radio" name="macCase" value="upper" checked> 大文字</label>
+      <label><input type="radio" name="macCase" value="lower"> 小文字</label>
+    </fieldset>
+    <fieldset><legend>出し方</legend>
+      <label><input type="radio" name="macMode" value="replace" checked> 行の中のMACだけ置き換える（他の列はそのまま）</label><br>
+      <label><input type="radio" name="macMode" value="extract"> MACだけを取り出す</label>
+      <label><input id="macDedup" type="checkbox" checked> 重複を除く</label>
+      <label><input id="macSort" type="checkbox"> 並べ替え</label>
+    </fieldset>
+  </div>
+  <div class="grid">
+    <div><h2>変換前</h2><textarea id="macIn" spellcheck="false" placeholder="例：&#10;00-1A-2B-3C-4D-5E&#10;001a.2b3c.4d5f	受付PC&#10;001A2B3C4D60"></textarea>
+      <div class="row"><button id="macSample">サンプル</button><button id="macClear">クリア</button></div></div>
+    <div><h2>変換後</h2><textarea id="macOut" readonly spellcheck="false"></textarea>
+      <div class="row"><button id="macCopy" class="primary">コピー</button><span id="macMsg" class="msg"></span></div></div>
+  </div>
+  <div id="macStats" class="stats"></div>
+  <div id="macIssues" class="issues"></div>
+  <p class="note">「ランダムなMAC」は、スマホやパソコンがWi-Fiごとに作る仮のアドレス（ローカル管理アドレス）の可能性があるものです。MAC認証やDHCPの予約に登録すると、端末側の設定で変わることがあります。</p>
+</section>
+
+<section id="tab-ip" class="hidden">
+  <div class="row">
+    <fieldset><legend>出し方</legend>
+      <label><input type="radio" name="ipMode" value="list" checked> 1件ずつの一覧</label>
+      <label><input type="radio" name="ipMode" value="range"> 連続を範囲にまとめる（a-b）</label>
+      <label><input type="radio" name="ipMode" value="cidr"> CIDRにまとめる</label>
+      <label><input type="radio" name="ipMode" value="group"> セグメント別に仕分け</label>
+      <select id="ipGroup"><option value="16">/16ごと</option><option value="24" selected>/24ごと</option><option value="25">/25ごと</option><option value="26">/26ごと</option><option value="27">/27ごと</option><option value="28">/28ごと</option></select>
+    </fieldset>
+    <fieldset><legend>整理</legend>
+      <label><input id="ipSort" type="checkbox" checked> 数値の順に並べ替え</label>
+      <label><input id="ipDedup" type="checkbox" checked> 重複を除く</label>
+    </fieldset>
+  </div>
+  <div class="grid">
+    <div><h2>変換前</h2><textarea id="ipIn" spellcheck="false" placeholder="1行に1件。次の書き方が使えます：&#10;192.168.1.10&#10;192.168.1.20-192.168.1.25&#10;192.168.1.30-35&#10;10.0.0.0/29&#10;（行の中の他の文字は無視します）"></textarea>
+      <div class="row"><button id="ipSample">サンプル</button><button id="ipClear">クリア</button></div></div>
+    <div><h2>変換後</h2><textarea id="ipOut" readonly spellcheck="false"></textarea>
+      <div class="row"><button id="ipCopy" class="primary">コピー</button><span id="ipMsg" class="msg"></span></div></div>
+  </div>
+  <div id="ipStats" class="stats"></div>
+  <div id="ipIssues" class="issues"></div>
+  <p class="note">範囲やCIDRを1件ずつに広げるのは、全部で65,536件までです。数値の順とは 10.0.0.2 が 10.0.0.10 より前に来る並べ方です（文字の順では逆になります）。</p>
+</section>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const KEY = 'net-list:prefs';
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtN = n => n.toLocaleString('ja-JP');
+  const radio = name => document.querySelector(`input[name=${name}]:checked`).value;
+  function flash(id, t) { const el = $(id); el.textContent = t; clearTimeout(el._t); el._t = setTimeout(() => el.textContent = '', 3000); }
+  async function copy(text, id) { try { await navigator.clipboard.writeText(text); } catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } flash(id, 'コピーしました'); }
+  const z2h = s => s.replace(/[０-９Ａ-Ｆａ-ｆ：－．／]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[‐−―ー]/g, '-');
+
+  // ---------- MAC ----------
+  const H = '[0-9A-Fa-f]';
+  const MAC_RE = new RegExp(
+    `(?<![0-9A-Fa-f:.\\-])(?:${H}{2}([:\\-])${H}{2}(?:\\1${H}{2}){4}|${H}{4}\\.${H}{4}\\.${H}{4}|${H}{6}-${H}{6}|${H}{12})(?![0-9A-Fa-f:.\\-]*[0-9A-Fa-f])`, 'g');
+  function fmtMac(hex, f, up) {
+    const h = up ? hex.toUpperCase() : hex.toLowerCase(); const p = h.match(/../g);
+    if (f === 'colon') return p.join(':');
+    if (f === 'hyphen') return p.join('-');
+    if (f === 'dot4') return h.match(/..../g).join('.');
+    if (f === 'half') return h.slice(0, 6) + '-' + h.slice(6);
+    return h;
+  }
+  const macKind = hex => { const b = parseInt(hex.slice(0, 2), 16); if (hex.toLowerCase() === 'ffffffffffff') return 'ブロードキャスト'; if (b & 1) return 'マルチキャスト'; if (/^0{12}$/.test(hex)) return 'すべて0'; if (b & 2) return 'ランダムなMAC（ローカル管理）'; return ''; };
+  function runMac() {
+    const f = radio('macFmt'), up = radio('macCase') === 'upper', mode = radio('macMode'), dedup = $('macDedup').checked, sort = $('macSort').checked;
+    const lines = z2h($('macIn').value).split(/\r?\n/);
+    const seen = new Map(), issues = [], outLines = []; let total = 0, dupCount = 0;
+    lines.forEach((line, li) => {
+      if (!line.trim()) { if (mode === 'replace' && !dedup && !sort) outLines.push(line); return; }
+      const found = []; MAC_RE.lastIndex = 0; let m;
+      while ((m = MAC_RE.exec(line))) found.push({ i: m.index, s: m[0], hex: m[0].replace(/[^0-9A-Fa-f]/g, '') });
+      if (!found.length) {
+        // 桁の足りないMACらしきもの
+        if (/[0-9A-Fa-f]{2}[:\-][0-9A-Fa-f]{1,2}[:\-][0-9A-Fa-f]{1,2}/.test(line) || /^[\s]*[0-9A-Fa-f.:\-]{10,17}[\s]*$/.test(line)) issues.push(`${li + 1}行目：MACアドレスとして読めません「${line.trim().slice(0, 60)}」`);
+        if (mode === 'replace' && !dedup && !sort) outLines.push(line);
+        return;
+      }
+      let rebuilt = '', last = 0, firstKey = null;
+      for (const x of found) {
+        total++; const key = x.hex.toLowerCase();
+        if (seen.has(key)) { dupCount++; seen.get(key).push(li + 1); } else seen.set(key, [li + 1]);
+        const k = macKind(x.hex); if (k) issues.push(`${li + 1}行目：${fmtMac(x.hex, f, up)} は${k}です`);
+        rebuilt += line.slice(last, x.i) + fmtMac(x.hex, f, up); last = x.i + x.s.length; if (!firstKey) firstKey = key;
+        if (mode === 'extract') outLines.push({ key, text: fmtMac(x.hex, f, up) });
+      }
+      if (mode === 'replace') outLines.push({ key: firstKey, text: rebuilt + line.slice(last) });
+    });
+    let out = outLines;
+    if (dedup) { const s = new Set(); out = out.filter(o => typeof o === 'string' || (s.has(o.key) ? false : (s.add(o.key), true))); }
+    if (sort) out = out.filter(o => typeof o !== 'string').sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    $('macOut').value = out.map(o => typeof o === 'string' ? o : o.text).join('\n');
+    const dups = [...seen.entries()].filter(([, v]) => v.length > 1);
+    $('macStats').innerHTML = total ? `MACアドレス <b>${fmtN(total)}</b> 件（異なるもの <b>${fmtN(seen.size)}</b> 件${dupCount ? `、<span class="warn">重複 ${fmtN(dupCount)} 件</span>` : ''}）` : '';
+    $('macIssues').innerHTML = [...dups.slice(0, 100).map(([k, v]) => `<div class="warn">重複：${esc(fmtMac(k, f, up))}（${v.join('・')}行目）</div>`), ...issues.slice(0, 200).map(t => `<div>${esc(t)}</div>`)].join('');
+  }
+
+  // ---------- IP ----------
+  const O = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+  const IP = `${O}(?:\\.${O}){3}`;
+  const ITEM_RE = new RegExp(`(?<![\\d.])(${IP})(?:\\s*(?:-|~|〜|から)\\s*(${IP}|${O})(?![\\d.])|\\/(\\d{1,2}))?(?![\\d.]*\\d)`, 'g');
+  const toInt = s => s.split('.').reduce((a, o) => a * 256 + +o, 0);
+  const toStr = n => [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255].join('.');
+  const LIMIT = 65536;
+  function parseIPs(text) {
+    const items = [], issues = []; let expanded = 0, over = false;
+    z2h(text).split(/\r?\n/).forEach((line, li) => {
+      if (!line.trim()) return;
+      ITEM_RE.lastIndex = 0; let m, any = false;
+      while ((m = ITEM_RE.exec(line))) {
+        any = true; const a = toInt(m[1]); let s = a, e = a;
+        if (m[2] != null) { e = m[2].includes('.') ? toInt(m[2]) : (a - (a & 255)) + +m[2]; if (e < s) { issues.push(`${li + 1}行目：範囲の終わりが始まりより前です「${m[0]}」`); [s, e] = [e, s]; } }
+        else if (m[3] != null) { const p = +m[3]; if (p > 32) { issues.push(`${li + 1}行目：プレフィックスが不正です「${m[0]}」`); continue; } const size = 2 ** (32 - p); s = Math.floor(a / size) * size; e = s + size - 1; if (s !== a) issues.push(`${li + 1}行目：${m[0]} はネットワークアドレスではないので ${toStr(s)}/${p} として扱いました`); }
+        if (expanded + (e - s + 1) > LIMIT) { over = true; issues.push(`${li + 1}行目：件数が多すぎるため「${m[0]}」は省きました（合計${fmtN(LIMIT)}件まで）`); continue; }
+        expanded += e - s + 1; items.push({ s, e, line: li + 1 });
+      }
+      if (!any && /\d+\.\d+\.\d+/.test(line)) issues.push(`${li + 1}行目：IPアドレスとして読めません「${line.trim().slice(0, 60)}」`);
+    });
+    return { items, issues, over };
+  }
+  function toRanges(sorted) { // sorted unique ints
+    const r = []; for (const n of sorted) { const l = r[r.length - 1]; if (l && n === l[1] + 1) l[1] = n; else r.push([n, n]); } return r;
+  }
+  function rangeToCidrs(s, e) {
+    const out = [];
+    while (s <= e) {
+      let size = 1; while (size * 2 <= e - s + 1 && s % (size * 2) === 0 && size < 2 ** 32) size *= 2;
+      out.push(`${toStr(s)}/${32 - Math.log2(size)}`); s += size;
+    }
+    return out;
+  }
+  function runIp() {
+    const mode = radio('ipMode'), sort = $('ipSort').checked, dedup = $('ipDedup').checked, gp = +$('ipGroup').value;
+    const { items, issues } = parseIPs($('ipIn').value);
+    let list = []; for (const it of items) for (let n = it.s; n <= it.e; n++) list.push(n);
+    const total = list.length, cnt = new Map(); for (const n of list) cnt.set(n, (cnt.get(n) || 0) + 1);
+    const dups = [...cnt.entries()].filter(([, c]) => c > 1);
+    if (dedup || mode !== 'list') { const s = new Set(); list = list.filter(n => s.has(n) ? false : (s.add(n), true)); }
+    if (sort || mode !== 'list') list.sort((a, b) => a - b);
+    let out = [];
+    if (mode === 'list') out = list.map(toStr);
+    else if (mode === 'range') out = toRanges(list).map(([a, b]) => a === b ? toStr(a) : `${toStr(a)}-${toStr(b)}`);
+    else if (mode === 'cidr') for (const [a, b] of toRanges(list)) out.push(...rangeToCidrs(a, b));
+    else {
+      const size = 2 ** (32 - gp), groups = new Map();
+      for (const n of list) { const g = Math.floor(n / size) * size; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(n); }
+      for (const [g, ns] of groups) { if (out.length) out.push(''); out.push(`■ ${toStr(g)}/${gp}（${ns.length}件）`); out.push(...ns.map(toStr)); }
+    }
+    $('ipOut').value = out.join('\n');
+    const ranges = toRanges([...cnt.keys()].sort((a, b) => a - b));
+    $('ipStats').innerHTML = total ? `IPアドレス <b>${fmtN(total)}</b> 件（異なるもの <b>${fmtN(cnt.size)}</b> 件${dups.length ? `、<span class="warn">重複 ${fmtN(total - cnt.size)} 件</span>` : ''}）、連続した範囲 <b>${fmtN(ranges.length)}</b> か所、出力 <b>${fmtN(out.filter(x => x && !x.startsWith('■')).length)}</b> 行` : '';
+    $('ipIssues').innerHTML = [...dups.slice(0, 100).map(([n, c]) => `<div class="warn">重複：${toStr(n)}（${c}回）</div>`), ...issues.slice(0, 200).map(t => `<div>${esc(t)}</div>`)].join('');
+  }
+
+  // ---------- 画面 ----------
+  let P = {}; try { P = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+  const PREF_IDS = ['macDedup', 'macSort', 'ipSort', 'ipDedup', 'ipGroup'], PREF_RADIOS = ['macFmt', 'macCase', 'macMode', 'ipMode'];
+  for (const id of PREF_IDS) if (P[id] != null) { const el = $(id); if (el.type === 'checkbox') el.checked = P[id]; else el.value = P[id]; }
+  for (const n of PREF_RADIOS) if (P[n]) { const el = document.querySelector(`input[name=${n}][value=${P[n]}]`); if (el) el.checked = true; }
+  function savePrefs() { const o = {}; for (const id of PREF_IDS) { const el = $(id); o[id] = el.type === 'checkbox' ? el.checked : el.value; } for (const n of PREF_RADIOS) o[n] = radio(n); try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
+  let deb; const later = fn => { clearTimeout(deb); deb = setTimeout(fn, 150); };
+  $('tab-mac').addEventListener('change', () => { savePrefs(); runMac(); });
+  $('tab-ip').addEventListener('change', () => { savePrefs(); runIp(); });
+  $('macIn').addEventListener('input', () => later(runMac));
+  $('ipIn').addEventListener('input', () => later(runIp));
+  $('ipGroup').addEventListener('change', () => { document.querySelector('input[name=ipMode][value=group]').checked = true; savePrefs(); runIp(); });
+  $('macCopy').onclick = () => { if ($('macOut').value) copy($('macOut').value, 'macMsg'); };
+  $('ipCopy').onclick = () => { if ($('ipOut').value) copy($('ipOut').value, 'ipMsg'); };
+  $('macClear').onclick = () => { $('macIn').value = ''; runMac(); };
+  $('ipClear').onclick = () => { $('ipIn').value = ''; runIp(); };
+  $('macSample').onclick = () => { $('macIn').value = ['00-1A-2B-3C-4D-5E\t受付PC-01', '001a.2b3c.4d5f\t受付PC-02', '00:1a:2b:3c:4d:60\tプリンタ', '001A2B3C4D5E\t受付PC-01（重複）', '02:1A:2B:00:11:22\tスマホ', '00-1A-2B-3C-4D\t桁不足', '００：１Ａ：２Ｂ：３Ｃ：４Ｄ：６１\t全角'].join('\n'); runMac(); };
+  $('ipSample').onclick = () => { $('ipIn').value = ['192.168.10.12', '192.168.10.2', '192.168.10.10', '192.168.10.11', '192.168.10.20-192.168.10.23', '192.168.10.30-33', '192.168.11.5', '10.0.0.0/29', '192.168.10.12', '192.168.10.300'].join('\n'); runIp(); };
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => {
+    for (const x of document.querySelectorAll('.tabs button')) x.setAttribute('aria-selected', x === b);
+    $('tab-mac').classList.toggle('hidden', b.dataset.tab !== 'mac'); $('tab-ip').classList.toggle('hidden', b.dataset.tab !== 'ip');
+  });
+  runMac(); runIp();
+  window.__nl = { fmtMac, macKind, parseIPs, toRanges, rangeToCidrs, toStr, toInt, runMac, runIp };
+})();
+</script>
+</body>
+</html>
